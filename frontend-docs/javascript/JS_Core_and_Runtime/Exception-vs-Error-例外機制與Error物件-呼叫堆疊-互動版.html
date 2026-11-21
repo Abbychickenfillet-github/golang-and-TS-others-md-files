@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exception 與 Error：例外機制、Error 物件與呼叫堆疊（附 URIError 範例）</title>
+<link rel="stylesheet" href="../../../assets/note-theme.css">
+<link rel="stylesheet" href="../../../assets/notes.css">
+<style>
+:root{
+  --muted:var(--sub); --accent-soft:var(--soft);
+  --user:#4a7c59; --ai:#5b6bb5;
+}
+header.hero h1{line-height:1.4;letter-spacing:.01em}
+.meta{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.meta a{color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+.toolbar button{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:8px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);transition:.15s;
+  font-family:inherit}
+.toolbar button:hover{background:var(--accent-soft);border-color:var(--line)}
+.toolbar button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+h4{font-size:.98rem;margin:20px 0 8px;color:var(--sub)}
+pre code{font-size:inherit}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+.fig{text-align:center}
+.fig img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.missing-img{color:#b03a4a;font-size:.9em}
+@media (prefers-color-scheme: dark){
+  .missing-img{
+    color:oklch(0.80 0.120 16);
+  }
+}
+.wikilink{cursor:help}
+/* ---- 螢光筆：點一下遮起來，再點一下顯示 ---- */
+mark.hl{outline:none}
+mark.hl-core{background:var(--hl-core)}
+mark.hl-warn{background:var(--hl-warn);color:var(--hl-warn-ink)}
+mark.hl-ok{background:var(--hl-ok)}
+mark.hl-term{background:var(--hl-term)}
+mark.hl-data{background:var(--hl-data)}
+mark.hl-note{background:var(--hl-note)}
+mark.hl.masked{border-radius:4px;text-shadow:none}
+mark.hl.masked::after{pointer-events:none}
+mark.hl:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+/* ---- 對話原文 ---- */
+.turn{border-left:4px solid var(--line);padding:2px 0 2px 14px;margin:14px 0;border-radius:0 8px 8px 0}
+/* ---- 測驗 ---- */
+.qlist{counter-reset:none}
+.qq{font-weight:500;margin:0 0 10px}
+.btns button{background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:.85rem;font-family:inherit;transition:.15s}
+.btns button:hover{background:var(--accent-soft)}
+textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+  font-family:inherit;font-size:.95rem;line-height:1.6;resize:vertical;background:var(--card);color:var(--ink)}
+.fb.ref{background:var(--soft);border-left-color:#8a6db5}
+@media(max-width:640px){
+  .wrap{padding:18px 14px 60px}
+  .card{padding:18px 16px}
+  header.hero{padding:20px 18px}
+  header.hero h1{font-size:1.4rem}
+}
+/* ---- 呼叫堆疊逐步圖（cs- 開頭是這張圖專用的類別，避免跟共用樣式撞名） ---- */
+.cs-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cs-tabs button,.cs-ctl button{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);font-family:inherit}
+.cs-tabs button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.cs-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.cs-ctl button:disabled{opacity:.45;cursor:default}
+.cs-step{font-size:.85rem;color:var(--sub)}
+.cs-board{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+@media(max-width:760px){.cs-board{grid-template-columns:minmax(0,1fr)}}
+.cs-pane{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px 12px}
+.cs-pane h4{margin:0 0 8px;font-size:.9rem;color:var(--sub)}
+.cs-ln{display:flex;gap:10px;padding:2px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86rem;line-height:1.55;white-space:pre-wrap}
+.cs-no{flex:none;width:1.6em;text-align:right;color:var(--sub)}
+.cs-ln.on{background:var(--hl-core);color:var(--ink)}
+.cs-ln.on.thr{background:var(--hl-warn);color:var(--hl-warn-ink)}
+.cs-ln.on.ctch{background:var(--hl-ok);color:var(--ink)}
+.cs-stack{display:flex;flex-direction:column;gap:6px;min-height:7.5em}
+.cs-fr{border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--card);font-family:ui-monospace,Consolas,monospace;font-size:.86rem}
+.cs-fr.top{border-color:var(--accent);border-width:2px}
+.cs-fr.thr{background:var(--hl-warn);color:var(--hl-warn-ink);border-color:var(--hl-warn)}
+.cs-fr.ctch{background:var(--hl-ok);color:var(--ink)}
+.cs-empty{color:var(--sub);font-size:.85rem}
+.cs-note{margin-top:10px;padding:10px 14px;background:var(--soft);border-left:3px solid var(--accent);border-radius:0 7px 7px 0;font-size:.92rem;min-height:3.2em}
+.cs-out{margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;color:var(--sub)}
+/* ---- 書本照片與標註框（ann- 開頭是這組專用類別；紅框配白字徽章，與頁面底色、文字色高對比） ---- */
+.ann-fig{position:relative;margin:12px 0 6px;max-width:760px}
+.ann-fig img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
+.ann-box{position:absolute;border:3px solid oklch(0.55 0.22 27);border-radius:6px;box-sizing:border-box}
+.ann-no{position:absolute;left:-3px;top:-14px;min-width:22px;height:22px;border-radius:11px;background:oklch(0.55 0.22 27);color:oklch(0.99 0 0);font-size:.8rem;font-weight:700;line-height:22px;text-align:center;padding:0 4px}
+.ann-list{margin:4px 0 16px;padding-left:1.4em;font-size:.92rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <h1>Exception 與 Error：例外機制、Error 物件與呼叫堆疊（附 URIError 範例）</h1>
+  <div class="pills"><span class="pill">#gemini</span><span class="pill">#javascript</span><span class="pill">#error-handling</span></div>
+  <div class="meta">
+    <span>更新於 2026-11-21</span>
+    <span>來源：Gemini</span>
+    <a href="https://gemini.google.com/app/0d9f2ea6dd05cd7b" target="_blank" rel="noopener">原始對話 1</a><a href="https://gemini.google.com/app/7f7f6e0f59f17cde" target="_blank" rel="noopener">原始對話 2</a>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="maskAll">🙈 全部遮起來（自己考自己）</button>
+  <button id="showAll">👀 全部顯示</button>
+</div>
+
+<div class="legend">
+  <span style="background:#FFF3A3;color:oklch(0.22 0.03 260)">核心重點</span>
+  <span style="background:#FF5582;color:#4a0a1c">警告陷阱</span>
+  <span style="background:#BBFABB;color:oklch(0.22 0.03 260)">正解建議</span>
+  <span style="background:#ADCCFF;color:oklch(0.22 0.03 260)">術語定義</span>
+  <span style="background:#FFB8EB;color:oklch(0.22 0.03 260)">數據補充</span>
+  <span style="background:#D2B3FF;color:oklch(0.22 0.03 260)">次要備註</span>
+  <span>　←　點任一個螢光筆可以把它遮起來</span>
+</div>
+
+
+
+<article class="card">
+<h1 id="urierror-exception-vs-error">Exception 與 Error：例外機制、Error 物件與呼叫堆疊（附 URIError 範例）</h1>
+<p>本篇重點 a–x，共 24 個</p>
+<h2 id="exception-key-points">Exception 重點（先看這裡）</h2>
+<table>
+<thead><tr><th>問題</th><th>一句話答案</th><th>詳見</th></tr></thead>
+<tbody>
+<tr><th scope="row">Exception 是什麼</th><td>程式執行中的異常狀況，加上處理它的機制：<code>throw</code> 丟出、<code>try/catch</code> 接住。Error 是常被丟出的物件類型，不是對立的另一種東西</td><td>(e)(f)(i)</td></tr>
+<tr><th scope="row">什麼會被判斷為例外</th><td>三個來源：引擎執行規格裡寫了 throw 的操作、你自己的 <code>throw</code>、執行環境的 API；JS 很多怪操作回傳 <code>undefined</code>、<code>NaN</code> 而不是丟</td><td>(v)(w)(x)</td></tr>
+<tr><th scope="row">丟出後引擎做什麼</th><td>目前函式停止，沿呼叫堆疊往呼叫者找 <code>catch</code>；一路到全域沒人接就是 uncaught</td><td>(j)(k)</td></tr>
+<tr><th scope="row">該丟什麼</th><td>Error 或它的子類，因為帶 <code>message</code>、<code>stack</code>；丟字串沒有 <code>stack</code></td><td>(i)</td></tr>
+<tr><th scope="row"><code>catch (e)</code> 的 <code>e</code> 是什麼</th><td>接到的那個值；「誰來接」與「接到什麼」是兩件事</td><td>(r)</td></tr>
+<tr><th scope="row">什麼時候發生</th><td>解析階段只有 SyntaxError，整份檔案不執行；其他都在執行階段；<code>stack</code> 在 <code>new Error</code> 當下記下</td><td>(u)</td></tr>
+<tr><th scope="row">為什麼重要</th><td>沒處理會讓這次執行中止；吞掉錯誤會讓問題藏起來；沒有 <code>stack</code> 找不到位置</td><td>(l)(t)</td></tr>
+</tbody>
+</table>
+<h2 id="example-urierror">範例：URIError（URI 解碼失敗）</h2>
+
+<p>(a) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">URIError</mark> 是 JS 內建的 Error 子類型，當 <code>decodeURI()</code>、<code>decodeURIComponent()</code>、<code>encodeURI()</code>、<code>encodeURIComponent()</code> 收到不合法的 URI 就會拋出。<br />
+(b) 常見成因：<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">非法的百分比編碼</mark>，例如 <code>%</code> 後面不是兩位十六進位數字（<code>%3Z</code>），或字串結尾只有 <code>%</code> 或 <code>%1</code>。<br />
+(c) 範例：</p>
+<pre><code class="language-javascript">try {
+  decodeURIComponent('%3Z');          // 'Z' 不是合法十六進位
+} catch (error) {
+  console.log(error instanceof URIError); // true
+  console.log(error.message);             // &quot;URI malformed&quot;（各引擎訊息文字略有不同）
+}
+</code></pre>
+<p>逐行：<code>try</code> 圈出可能拋錯的區塊 → <code>decodeURIComponent('%3Z')</code> 解碼失敗，引擎建立 URIError 並丟出 → <code>catch (error)</code> 接住 → <code>instanceof URIError</code> 檢查它的原型鏈是否含 URIError。</p>
+<p>(d) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">解法</mark>：處理使用者輸入或外部來源的 URL 字串時一律包在 <code>try...catch</code>，避免未捕捉的 URIError 讓程式崩潰。<br />
+(e) Exception vs Error：Gemini 的說法是 Exception 為「可預期且可處理的狀況」，Error 為「嚴重且通常無法恢復的問題（如記憶體不足）」。<br />
+   ⚠️ 存疑／更正：這個二分法是 <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Java 的分類</mark>（<code>Exception</code> 與 <code>Error</code> 都是 <code>Throwable</code> 的子類）。在 JavaScript 沒有獨立的 Exception 類別，<code>throw</code> 可以丟任何值，慣例是丟 <code>Error</code> 物件，URIError、TypeError、RangeError 都是 Error 的子類，而且都可以被 catch。<br />
+(f) 結論：講「Exception handling」時指的是 <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">例外處理機制（try/catch/throw）</mark>，Error 是被丟出的物件類型之一，兩者在 JS 不是同層級的對立概念。</p>
+<h2 id="cs-section">補充：呼叫堆疊與例外冒泡（2026-11-21 追問）</h2>
+<p>貼文範例（編號是貼文標的執行順序）：</p>
+<pre><code class="language-javascript">function greetUser() { var name = getName(); return 'Hello ' + name } // 2
+function getName() { /* 這裡可能拋錯 */ }                            // 3
+var greeting = greetUser()                                           // 1
+alert(greeting)                                                      // 4
+</code></pre>
+<p>(g) 執行順序是 1 → 2 → 3 → 4，不是 4 → 1。<code>alert(greeting)</code> 需要 <code>greeting</code> 的值，所以必須等第 1 行把 <code>greetUser()</code> 跑完才輪到它；<code>alert</code> 自己不會呼叫 <code>greetUser</code>。</p>
+<p>(h) 純文字貼出的版本，兩個函式本體是空的，沒有任何一行呼叫 <code>getName</code>，所以 <code>getName</code> 不會執行（實測 <code>greeting</code> 是 <code>undefined</code>）。書上的圖（p.458）本體寫的是註解，意思是 <code>greetUser</code> 內部會呼叫 <code>getName</code>（見 (m)），不是空函式。</p>
+
+<h3 id="cs-stepper">逐步圖：呼叫堆疊怎麼長、例外怎麼往上找 catch</h3>
+<p>選一個情境，按「下一步」。右邊是呼叫堆疊（最上面是目前執行的那一格），左邊有底色的是正在執行的行。</p>
+<div class="cs-tabs" id="csTabs"></div>
+<div class="cs-ctl">
+  <button id="csPrev" type="button">上一步</button>
+  <button id="csNext" type="button">下一步</button>
+  <button id="csReset" type="button">重來</button>
+  <span class="cs-step" id="csStep"></span>
+</div>
+<div class="cs-board">
+  <div class="cs-pane"><h4>程式碼</h4><div id="csCode"></div></div>
+  <div class="cs-pane"><h4>呼叫堆疊（上面最新）</h4><div class="cs-stack" id="csStack"></div><div class="cs-out" id="csOut"></div></div>
+</div>
+<div class="cs-note" id="csNote"></div>
+
+<p>(i) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">例外與 Error 不是「一般 vs 更具體」的關係，而是兩個層面</mark>：</p>
+<table>
+<thead><tr><th></th><th>例外（exception）</th><th>Error</th></tr></thead>
+<tbody>
+<tr><th scope="row">是什麼</th><td>一個「異常狀況」，以及它觸發的控制流程：<code>throw</code> → 中斷目前函式 → 找 <code>catch</code></td><td>一種內建物件類型，帶 <code>message</code>、<code>name</code>、<code>stack</code></td></tr>
+<tr><th scope="row">在程式碼哪裡</th><td><code>throw</code>、<code>try</code>、<code>catch</code>、<code>finally</code> 這些陳述式</td><td><code>new Error('...')</code>、<code>TypeError</code>、自訂 <code>class X extends Error</code></td></tr>
+<tr><th scope="row">關係</th><td>被拋出的值就是「例外」</td><td>慣例上被拋出的就是 Error 物件</td></tr>
+<tr><th scope="row">更具體的是誰</th><td>-</td><td>Error 的子類（<code>TypeError</code>、<code>RangeError</code>、<code>URIError</code>、自訂 <code>ValidationError</code>）比 <code>Error</code> 更具體</td></tr>
+</tbody>
+</table>
+<p>MDN 的 <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/throw"><code>throw</code> 頁</a>：可以拋任何表達式，但「拋出的例外應該一律是 Error 物件或其子類實例」，因為接住的程式需要 <code>message</code> 等屬性。拋字串（實測）沒有 <code>stack</code>，除錯時看不出是哪裡丟的。</p>
+
+<p>(j) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">找 catch 走的是呼叫堆疊，不是環境鏈（作用域鏈）</mark>：</p>
+<table>
+<thead><tr><th></th><th>呼叫堆疊（call stack）</th><th>作用域鏈／環境鏈（scope chain）</th></tr></thead>
+<tbody>
+<tr><th scope="row">決定於</th><td>執行時誰呼叫誰（動態）</td><td>程式碼寫在哪裡（詞法）</td></tr>
+<tr><th scope="row">用來做什麼</th><td>例外冒泡：找最近的 <code>catch</code></td><td>變數查找：找最近的宣告</td></tr>
+<tr><th scope="row">方向</th><td>從目前函式往呼叫者走</td><td>從目前環境往外層環境走</td></tr>
+</tbody>
+</table>
+<p>實測：函式 <code>inner</code> 定義在 <code>makeInner</code> 裡，但被 <code>callerWithCatch</code> 的 <code>try</code> 呼叫，接住它的是 <code>callerWithCatch</code>（呼叫者），不是 <code>makeInner</code>（詞法外層）。</p>
+
+<p>(k) 例外冒泡的順序與「腳本結束、建立 Error」的更正：</p>
+<ol>
+<li><code>new Error(...)</code> 或引擎偵測到問題時，Error 物件已經被建立；<code>stack</code> 在建立（<code>new</code>）的當下記下，不是在 <code>throw</code> 的當下（實測）</li>
+<li>執行 <code>throw</code>：目前函式停止，沒有 <code>catch</code> 就把目前這一格執行環境彈出，交給呼叫者</li>
+<li>呼叫者若有 <code>try</code> 包住這次呼叫就接住；沒有就再往上一層</li>
+<li>一路到全域都沒人接：這是 uncaught（未捕捉）例外，瀏覽器在主控台印紅字並觸發 <code>window</code> 的 <code>error</code> 事件，只中止「這一支腳本」，之後排程的 <code>setTimeout</code> 照跑（實測 Chromium：<code>error</code> 事件觸發、<code>throw</code> 後面那行沒執行、計時器有執行）；Node 預設整個行程結束（實測 exit code 1，排程中的 <code>setTimeout</code> 也沒跑）</li>
+<li><code>finally</code> 在每一格被彈出之前都會先執行（MDN：例外在 <code>finally</code> 執行完才繼續往外拋）</li>
+</ol>
+<p>引擎自己建立的 Error 例子（實測）：<code>null.foo</code> → <code>TypeError</code>、未宣告變數 → <code>ReferenceError</code>、<code>decodeURIComponent('%3Z')</code> → <code>URIError</code>。</p>
+
+<p>(l) 重要性：</p>
+<table>
+<thead><tr><th>沒處理或處理不好</th><th>結果</th><th>好的做法</th></tr></thead>
+<tbody>
+<tr><td>完全沒 <code>catch</code></td><td>這次執行中止；Node 整個行程結束</td><td>在能決定「怎麼辦」的那一層才 <code>catch</code>，不用每層都接</td></tr>
+<tr><td><code>catch</code> 後什麼都不做</td><td>錯誤被吞掉，之後出現莫名其妙的結果</td><td>記 log、回傳明確失敗、必要時再 <code>throw</code></td></tr>
+<tr><td>拋字串或數字</td><td>沒有 <code>stack</code>，除錯找不到位置</td><td>一律拋 <code>Error</code> 或其子類</td></tr>
+<tr><td>開了資源沒關</td><td>連線、檔案外洩</td><td>放進 <code>finally</code></td></tr>
+<tr><td>驗證失敗只 log 不中止</td><td>壞資料繼續往下流</td><td>驗證失敗就 <code>throw</code>，讓流程停在這裡</td></tr>
+</tbody>
+</table>
+<p>next-one 的實例：<code>lib/line-login.js</code> 的 id_token 驗證原本在 <code>catch</code> 裡寫 <code>Promise.reject(...)</code> 而沒有 <code>throw</code>，驗證失敗仍繼續登入，而且未處理的 rejection 讓 Node 行程直接中止（2026-11-21 已修，見 <span class="wikilink" title="Obsidian 連結：3-jwt-session-login-to-verify-walkthrough">3-jwt-session-login-to-verify-walkthrough</span>）。</p>
+
+<h3 id="book-compare">書上對照：p.458「認識錯誤」與 p.459「Error 物件」（2026-11-21 補）</h3>
+<div class="ann-fig"><img src="../../../obsidian-attachment/js-book-p458-exception-search.jpg" alt="書 p.458：例外被拋出後，直譯器先找目前函式的 catch，再往呼叫者找"><div class="ann-box" style="left:8.1%;top:53.7%;width:39.0%;height:23.4%"><span class="ann-no">1</span></div><div class="ann-box" style="left:52.9%;top:55.0%;width:41.6%;height:7.0%"><span class="ann-no">2</span></div><div class="ann-box" style="left:52.9%;top:74.9%;width:41.6%;height:5.0%"><span class="ann-no">3</span></div></div>
+<ol class="ann-list"><li>示意圖：標 2、3 的函式本體是註解，代表「執行到這裡會呼叫下一個函式」與「想像這裡出錯」；標 1 呼叫標 2，標 4 的 <code>alert</code> 最後才執行。</li><li>例外被拋出時，直譯器先檢查目前函式有沒有例外處理程式碼（對應逐步圖情境 3）。</li><li>⚠️ 「到全域還沒找到才建立 Error 物件」是簡化的順序：Error 在出錯的當下就建立（見 (k)）。</li></ol>
+<div class="ann-fig"><img src="../../../obsidian-attachment/js-book-p459-error-object.jpg" alt="書 p.459：Error 物件特性、七種內建 Error、舊版 Chrome 主控台"><div class="ann-box" style="left:4.8%;top:39.0%;width:41.4%;height:12.7%"><span class="ann-no">1</span></div><div class="ann-box" style="left:50.4%;top:39.4%;width:43.2%;height:26.7%"><span class="ann-no">2</span></div><div class="ann-box" style="left:5.4%;top:72.9%;width:88.8%;height:10.2%"><span class="ann-no">3</span></div></div>
+<ol class="ann-list"><li>⚠️ 特性表：<code>name</code>、<code>message</code> 是標準；書上寫的 <code>fileNumber</code>（應是 <code>fileName</code>）與 <code>lineNumber</code> 是 Mozilla 非標準屬性，V8 沒有。</li><li>七種內建 Error 是 ES5 時代的清單；現在多了 <code>AggregateError</code>，<code>EvalError</code> 只為相容保留。</li><li>舊版 Chrome 開發者工具：紅字顯示類型與訊息，右側是「檔名:行號」；分頁名稱現在已不同。</li></ol>
+<p>(m) p.458 的圖是示意圖：圖中標 2、3 的函式本體都是註解。<code>greetUser</code> 裡的註解代表「執行到這裡（會呼叫 <code>getName</code>）」，<code>getName</code> 裡的註解代表「想像這裡出錯」，標 1 的是 <code>var greeting = greetUser()</code>，標 4 的是 <code>alert(greeting)</code>。文字也寫明 1 呼叫 2、2 再呼叫 3，所以順序是 1 → 2 → 3 → 4。</p>
+<p>(n) p.458 的文字與本篇 (k) 對照：</p>
+<table>
+<thead><tr><th>書上說法</th><th>本篇的對照與更正</th></tr></thead>
+<tbody>
+<tr><td>例外被拋出時，直譯器先檢查目前函式有沒有例外處理程式碼</td><td>一致，實測情境 3</td></tr>
+<tr><td>沒有就跳回呼叫者，一層一層往上，直到全域</td><td>一致，實測情境 2、4；找的是呼叫堆疊，不是環境鏈（見 (j)）</td></tr>
+<tr><td>到全域還沒有，「程式腳本便會停止執行，並建立 Error 物件」</td><td>⚠️ 順序是簡化：Error 物件在出錯（<code>new Error</code> 或引擎偵測到錯誤）的當下就建立，<code>stack</code> 也在那時記下；沒人接才是 uncaught 並中止（見 (k)）</td></tr>
+</tbody>
+</table>
+<p>(o) p.459 的 Error 物件特性表，與標準的對照（⚠️ 存疑／更正）：</p>
+<table>
+<thead><tr><th>書上列的特性</th><th>標準嗎</th><th>實測（Node／V8）</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>是</td><td><code>'Error'</code></td></tr>
+<tr><td><code>message</code></td><td>是</td><td><code>'x'</code></td></tr>
+<tr><td><code>fileNumber</code>（書上寫法，應是 <code>fileName</code>）、<code>lineNumber</code></td><td>否，MDN 標為 Mozilla 非標準屬性</td><td>都是 <code>undefined</code>，行號要從 <code>stack</code> 讀</td></tr>
+<tr><td>（書上沒列）<code>cause</code></td><td>是（ES2022）</td><td>有，<code>new Error('x', { cause })</code></td></tr>
+<tr><td>（書上沒列）<code>stack</code></td><td>否，MDN 標為非標準，但各主流引擎都有</td><td>有，第一行是 <code>Error: x</code></td></tr>
+</tbody>
+</table>
+<p>(p) 書上的七種內建 Error，與現在的對照；右欄是本機 Node 實測會丟出該類型的操作：</p>
+<table>
+<thead><tr><th>類型</th><th>書上說明</th><th>實測哪個操作會丟</th></tr></thead>
+<tbody>
+<tr><td><code>Error</code></td><td>一般型錯誤，其他都由它延伸</td><td><code>throw new Error('x')</code></td></tr>
+<tr><td><code>SyntaxError</code></td><td>語法錯誤</td><td><code>eval('1+')</code></td></tr>
+<tr><td><code>ReferenceError</code></td><td>參考未宣告或不在範圍內的變數</td><td>讀取未宣告的變數</td></tr>
+<tr><td><code>TypeError</code></td><td>值的型別不對、無法被轉換</td><td><code>null.f</code>、<code>1n + 1</code></td></tr>
+<tr><td><code>RangeError</code></td><td>數值超出可接受範圍</td><td><code>new Array(-1)</code>、<code>(1).toFixed(101)</code></td></tr>
+<tr><td><code>URIError</code></td><td><code>encodeURI()</code>、<code>decodeURI()</code> 等用錯</td><td><code>decodeURIComponent('%3Z')</code></td></tr>
+<tr><td><code>EvalError</code></td><td><code>eval()</code> 用錯</td><td>找不到：試了多種 <code>eval</code> 誤用，丟的都是 <code>SyntaxError</code></td></tr>
+</tbody>
+</table>
+<p>更新：七種是 ES5 時代的清單；現在多了 <code>AggregateError</code>（實測 <code>typeof</code> 是 <code>function</code>），<code>EvalError</code> 只為了相容而保留，MDN 寫引擎已不再丟出它。</p>
+<p>(q) p.459 的主控台截圖是舊版 Chrome 開發者工具（分頁還有 Timeline、Profiles、Resources、Audits），現在的分頁名稱不同。不變的是兩件事：紅字顯示錯誤類型與訊息（圖中是 <code>Uncaught SyntaxError</code>），右側顯示「檔名:行號」。</p>
+
+<h3 id="followup-catch-order">補問：catch 的參數、執行順序與 stack frame（2026-11-21）</h3>
+<p>(r) <code>catch (e)</code> 的參數與「走呼叫堆疊」講的是兩件事：</p>
+<table>
+<thead><tr><th></th><th>參數 <code>e</code></th><th>呼叫堆疊</th></tr></thead>
+<tbody>
+<tr><th scope="row">回答什麼問題</th><td>接到的「是什麼」：被丟出的那個值</td><td>「由哪一個 catch 接」：引擎往哪裡找</td></tr>
+<tr><th scope="row">發生在</th><td>已經接住之後，<code>catch</code> 區塊裡</td><td>接住之前，引擎往上找的過程</td></tr>
+<tr><th scope="row">規則</th><td>名字隨意取，只在 <code>catch</code> 區塊內有效（實測區塊外 <code>typeof</code> 是 <code>undefined</code>），這是詞法作用域</td><td>誰呼叫誰（動態），從目前函式往呼叫者找</td></tr>
+<tr><th scope="row">比喻</th><td>信件的內容</td><td>郵遞路線決定投進哪一個信箱</td></tr>
+</tbody>
+</table>
+<p>實測：同一個 <code>inner()</code> 丟出的例外，<code>callerA</code> 有 <code>try</code> 就由它接；<code>callerB</code> 沒有 <code>try</code>，就往上交給全域的 <code>catch</code>。兩次接到的都是同一個 Error，差別只在「誰接」，這由呼叫堆疊決定。</p>
+<p>(s) 四種順序不同，你猜的方向對：執行順序和 stack frame 有關。可以對照上面的逐步圖情境 1。</p>
+<table>
+<thead><tr><th>順序</th><th>本例</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">原始碼寫的順序</th><td><code>greetUser</code>、<code>getName</code>、<code>var greeting</code>、<code>alert</code></td><td>宣告在前、呼叫在後</td></tr>
+<tr><th scope="row">呼叫順序</th><td><code>greetUser</code> → <code>getName</code></td><td>誰先呼叫誰</td></tr>
+<tr><th scope="row">返回順序（後進先出）</th><td><code>getName</code> → <code>greetUser</code></td><td>最後進來的最先離開</td></tr>
+<tr><th scope="row">執行時間軸</th><td>第 6 行 → 進入 <code>greetUser</code> → 進入 <code>getName</code> → 離開 <code>getName</code> → 離開 <code>greetUser</code> → 第 7 行</td><td>程式「跳進去再跳回來」</td></tr>
+</tbody>
+</table>
+<p>stack frame 是每次呼叫推上堆疊的一格，裡面有區域變數，也記著「回到呼叫者的哪裡繼續」，所以離開 <code>getName</code> 後才能接著執行 <code>greetUser</code> 的下一行。實測順序：<code>line1 呼叫 g → call g → call h → return h → return g → line2</code>。例外的冒泡用同一個機制：一格一格把 frame 彈出，每彈一格先跑那格的 <code>finally</code>（實測 <code>離開 greetUser(finally)</code> 在全域 <code>catch</code> 之前）。</p>
+<p>(t) Error 與 Exception 的重要性，一句話：Exception 機制讓錯誤自動沿呼叫堆疊傳給有能力處理的那一層，不必每層檢查回傳值；Error 物件讓這個錯誤帶著 <code>message</code> 與 <code>stack</code>，才找得到原因。少了機制，錯誤沒地方處理；少了 Error 物件，錯誤找不到原因。詳細做法見 (i) 與 (l)。</p>
+
+<p>(u) 把「<code>stack</code> 在 <code>new Error</code> 當下記下」放回 V8 讀程式的順序，更完整的管線見
+<a href="../../../編譯與打包-學習路徑/04-V8引擎完整管線-Parse到Deoptimization-【編譯runtime】-互動版.html">04-V8引擎完整管線</a>、
+<a href="Promise是物件-NaN屬於Number-與JS編譯階段三件事.html">Promise是物件與JS編譯階段三件事</a>：</p>
+<table>
+<thead><tr><th>階段</th><th>誰做</th><th>與例外的關係</th><th>實測</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 Parse：Scanner 切 token，Parser 組成 AST</th><td>V8 的解析器</td><td>語法錯誤在這裡丟 SyntaxError，整份檔案一行都不執行，同一支腳本裡的 <code>try/catch</code> 接不到</td><td>檔案後段寫 <code>var x = ;</code>，前面的 <code>console.log</code> 一行都沒印，exit code 1</td></tr>
+<tr><th scope="row">2 產生 Bytecode</th><td>V8 的 Ignition</td><td>與例外沒有直接關係</td><td>-</td></tr>
+<tr><th scope="row">3 執行：每次呼叫推一格 stack frame（見 <a href="12-return-清理記憶體-stack-frame與閉包例外-互動版.html">12-return 清理記憶體</a>）</th><td>V8</td><td>執行到 <code>new Error()</code> 的那一刻，建構函式把「當下的呼叫堆疊」收集起來；<code>throw</code> 只是把這個物件交給引擎去找 <code>catch</code></td><td>在 <code>make()</code> 建立、在 <code>later()</code> 丟出，<code>stack</code> 第二行是 <code>make</code>，不是 <code>later</code></td></tr>
+<tr><th scope="row">4 讀取 <code>error.stack</code></th><td>V8</td><td>堆疊字串第一次讀取才格式化；預設只收集最上面 10 個 frame（<code>Error.stackTraceLimit</code>）</td><td><code>Error.stackTraceLimit</code> 是 10</td></tr>
+</tbody>
+</table>
+<p><code>eval</code> 與 <code>new Function</code> 是在執行階段才再 parse 一次，所以它們裡面的 SyntaxError 可以被 <code>catch</code>（實測）；檔案本身的語法錯誤則不行。V8 文件寫「堆疊追蹤是在 Error 建立時收集，與在哪裡、被丟幾次無關」。</p>
+
+<h3 id="what-is-exception">什麼東西會被判斷為例外</h3>
+<p>(v) 什麼東西會被判斷為例外：先看「誰在判斷」，再看「哪些操作會丟」。</p>
+<table>
+<thead><tr><th>來源</th><th>誰判斷</th><th>規則</th><th>例子（實測）</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 引擎自己</th><td>JS 引擎</td><td>規格把每個內建操作寫成演算法步驟，步驟裡寫了「throw a X exception」，執行到那一步就丟出 X</td><td><code>null.f</code> 丟 <code>TypeError</code></td></tr>
+<tr><th scope="row">2 你的程式碼</th><td>你</td><td>任何 <code>throw</code> 陳述式，丟什麼值都行</td><td><code>throw 42</code> 丟出數字 42</td></tr>
+<tr><th scope="row">3 執行環境的 API</th><td>瀏覽器或 Node</td><td>環境提供的函式自己決定要不要丟</td><td><code>fetch</code> 連不上丟 <code>TypeError: fetch failed</code></td></tr>
+</tbody>
+</table>
+<p>規格（<a href="https://tc39.es/ecma262/">ECMA-262 草稿</a>，2026-11-19）§5.2.4.2 寫：「throw」是回傳 <code>ThrowCompletion</code> 的簡寫，步驟說要丟某類型的例外，就是建立該類型的物件再丟出。規格沒有把 exception 另外定義成一個術語，可以理解為「throw completion 所攜帶的值」（此句為依上述段落的推論）。</p>
+<p>(w) 會丟例外的操作，依 Error 類型分類（Node v24／V8 實測；錯誤訊息文字各引擎不同）：</p>
+<table>
+<thead><tr><th>類型</th><th>會丟的操作</th><th>白話</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>TypeError</code></th><td><code>null.f</code>、<code>(1)()</code>、<code>const</code> 重新賦值、不用 <code>new</code> 呼叫 class、<code>1n + 1</code>、<code>Symbol() + ''</code>、<code>JSON.stringify</code> 循環參照、嚴格模式寫入唯讀屬性</td><td>這個型別的值不允許這個操作</td></tr>
+<tr><th scope="row"><code>ReferenceError</code></th><td>讀取未宣告的變數、<code>let</code> 宣告前讀取（TDZ）、嚴格模式賦值給未宣告變數</td><td>名字找不到，或還不能用</td></tr>
+<tr><th scope="row"><code>RangeError</code></th><td><code>new Array(-1)</code>、<code>(1).toFixed(101)</code>、<code>'a'.repeat(-1)</code>、沒有終點的遞迴、<code>BigInt(1.5)</code>、<code>new Date('x').toISOString()</code></td><td>型別對，但數值超出範圍</td></tr>
+<tr><th scope="row"><code>SyntaxError</code></th><td><code>JSON.parse('{')</code>、<code>eval('1+')</code>；檔案本身語法錯是在 Parse 階段（見 (u)）</td><td>文字格式不合規則</td></tr>
+<tr><th scope="row"><code>URIError</code></th><td><code>decodeURIComponent('%')</code></td><td>URI 編碼不合法</td></tr>
+<tr><th scope="row">任意值</th><td><code>throw 42</code></td><td>你自己丟的</td></tr>
+</tbody>
+</table>
+<p>(x) 看起來有問題，但不會丟例外的操作：JS 對很多「怪」的操作選擇回傳特殊值，不是丟例外。</p>
+<table>
+<thead><tr><th>操作</th><th>結果</th><th>想知道有沒有問題要怎麼檢查</th></tr></thead>
+<tbody>
+<tr><td><code>({}).missing</code>、<code>[1, 2][5]</code></td><td><code>undefined</code></td><td>檢查 <code>=== undefined</code> 或 <code>in</code></td></tr>
+<tr><td><code>1 / 0</code></td><td><code>Infinity</code></td><td><code>Number.isFinite()</code></td></tr>
+<tr><td><code>0 / 0</code>、<code>Number('abc')</code>、<code>parseInt('x')</code>、<code>Math.sqrt(-1)</code></td><td><code>NaN</code></td><td><code>Number.isNaN()</code></td></tr>
+<tr><td><code>'abc'.slice(5)</code></td><td><code>''</code></td><td>檢查長度</td></tr>
+<tr><td><code>null + 1</code>、<code>[] + {}</code></td><td><code>1</code>、<code>'[object Object]'</code></td><td>型別強制轉換，不是錯誤</td></tr>
+<tr><td><code>new Date('x')</code></td><td><code>Invalid Date</code>（建立不丟，之後 <code>.toISOString()</code> 才丟 <code>RangeError</code>）</td><td><code>Number.isNaN(date.getTime())</code></td></tr>
+<tr><td>寬鬆模式寫入唯讀屬性、賦值給未宣告變數</td><td>靜默失敗、建立全域變數；加 <code>'use strict'</code> 才丟 <code>TypeError</code>、<code>ReferenceError</code></td><td>用嚴格模式（ES module 預設就是）</td></tr>
+<tr><td><code>Promise.reject(...)</code> 當下</td><td>只回傳一個 rejected promise，不丟；<code>await</code> 它才變成例外</td><td><code>await</code> 加 <code>try/catch</code>，或 <code>.catch()</code></td></tr>
+<tr><td><code>fetch</code> 收到 HTTP 404</td><td>不丟，promise 正常完成，<code>ok</code> 是 <code>false</code></td><td>檢查 <code>response.ok</code></td></tr>
+</tbody>
+</table>
+<p>所以「怎樣會變成例外」不只看操作本身，還看執行模式與是否 <code>await</code>。實驗要注意：<code>.mjs</code>（ES module）一律是嚴格模式，用它測「寬鬆模式」會得到錯誤結論，本篇實測曾因此誤判，改用 <code>.cjs</code> 重測才更正。</p>
+
+<h3 id="cs-quiz">自我測驗</h3>
+<ol class="qlist">
+<li><p class="qq">是非：<code>alert(greeting)</code> 會去呼叫 <code>greetUser</code>。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">對</button><button class="tf" data-v="false" data-ok="false">錯</button></div>
+<div class="fb" data-ans="錯">呼叫 <code>greetUser</code> 的是第 1 行 <code>var greeting = greetUser()</code>，<code>alert</code> 只是拿 <code>greeting</code> 的值來顯示。</div></li>
+<li><p class="qq">是非：例外找 <code>catch</code> 時，沿著作用域鏈（環境鏈）往外層找。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">對</button><button class="tf" data-v="false" data-ok="false">錯</button></div>
+<div class="fb" data-ans="錯">沿著呼叫堆疊往呼叫者找；作用域鏈是用來查變數的。</div></li>
+<li><p class="qq">是非：<code>throw 'oops'</code> 和 <code>throw new Error('oops')</code> 在除錯上沒有差別。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">對</button><button class="tf" data-v="false" data-ok="false">錯</button></div>
+<div class="fb" data-ans="錯">字串沒有 <code>stack</code>，看不出是哪一行、哪個函式丟的；Error 物件有。</div></li>
+<li><p class="qq">填空：一路沒有人接住的例外叫做 <input class="blank" data-a="uncaught" placeholder="英文" size="10"> exception，瀏覽器會觸發 <code>window</code> 的 <input class="blank" data-a="error" placeholder="事件名" size="8"> 事件。</p>
+<div class="btns"><button class="chk" type="button">檢查</button><button class="rev" type="button">看答案</button></div>
+<div class="fb">第一格：uncaught；第二格：error（Promise 未處理的 rejection 走的是 unhandledrejection）。</div></li>
+</ol>
+<h2 id="_2">各對話來源</h2>
+<h3 id="urierror-2026-11-05-httpsgeminigooglecomapp0d9f2ea6dd05cd7b">URIError 解析與範例（2026-11-05 讀取）— https://gemini.google.com/app/0d9f2ea6dd05cd7b</h3>
+<p>使用者：URIError 是什麼<br />
+Gemini：JS 內建錯誤類型，URI 處理函數收到非法格式時拋出，並提供 <code>decodeURIComponent('%3Z')</code> 範例與 try...catch 建議（詳見 a–d）。</p>
+<h3 id="2026-11-05-httpsgeminigooglecomapp7f7f6e0f59f17cde">異常與錯誤的區別（2026-11-05 讀取）— https://gemini.google.com/app/7f7f6e0f59f17cde</h3>
+<p>使用者：Exception handling exception 就完全等於 error 嗎？<br />
+Gemini：不完全相同。Exception 通常指可預期並處理的狀況，Error 往往代表嚴重問題（詳見 e–f 的更正）。</p>
+<h2 id="_3">資料來源（含查證時間）</h2>
+<table>
+<thead>
+<tr>
+<th>主題</th>
+<th>連結</th>
+<th>版本／時間</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>URIError</td>
+<td><a href="https://developer.mozilla.org/zh-TW/docs/Web/JavaScript/Reference/Global_Objects/URIError">MDN URIError</a></td>
+<td>官方文件，未於本次重新抓取</td>
+</tr>
+<tr>
+<td>Error 與子類</td>
+<td><a href="https://developer.mozilla.org/zh-TW/docs/Web/JavaScript/Reference/Global_Objects/Error">MDN Error</a></td>
+<td>官方文件，未於本次重新抓取</td>
+</tr>
+<tr>
+<td>Java Exception vs Error</td>
+<td><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html">Oracle Java Throwable</a></td>
+<td>官方文件，未於本次重新抓取</td>
+</tr>
+<tr>
+<td>throw：可拋任何值、應拋 Error、沒 catch 時控制權交給呼叫堆疊上第一個 catch，沒有則程式終止</td>
+<td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/throw">MDN throw</a></td>
+<td>頁面更新 2025-07-08，2026-11-21 讀取</td>
+</tr>
+<tr>
+<td>try...catch：被呼叫的函式拋出也會跳到 catch；finally 一定執行</td>
+<td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch">MDN try...catch</a></td>
+<td>頁面更新 2026-03-09，2026-11-21 讀取</td>
+</tr>
+<tr>
+<td>Error 的 message、name、cause 是標準屬性，stack 標為非標準</td>
+<td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error">MDN Error</a>（第二筆）</td>
+<td>頁面更新 2026-10-26，2026-11-21 讀取</td>
+</tr>
+<tr>
+<td>未捕捉例外觸發 window 的 error 事件，只涵蓋同步拋出的錯誤；未處理的 promise rejection 走 unhandledrejection</td>
+<td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/error_event">MDN Window error event</a></td>
+<td>頁面更新 2026-10-26，2026-11-21 讀取</td>
+</tr>
+<tr>
+<td>EvalError 現在不再被引擎丟出，只為相容保留（搜尋結果摘要，未讀全文）</td>
+<td><a href="https://developer.mozilla.org/JavaScript/Reference/Global_Objects/EvalError">MDN EvalError</a></td>
+<td>2026-11-21 搜尋</td>
+</tr>
+<tr>
+<td>書上 p.458–459（書名未記錄，章節「錯誤處理與除錯」）</td>
+<td>使用者的相片，存於 obsidian-attachment/js-book-p458-exception-search.jpg、js-book-p459-error-object.jpg</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>錯誤物件屬性、七種類型的實測，AggregateError 存在</td>
+<td>本機 Node v24.14.0 實測</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>catch 參數的作用域、呼叫順序與返回順序、finally 在冒泡時的順序</td>
+<td>本機 Node v24.14.0 實測</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>堆疊追蹤在 Error 建立時收集、第一次讀 stack 才格式化、預設 10 個 frame</td>
+<td><a href="https://v8.dev/docs/stack-trace-api">V8 Stack trace API</a></td>
+<td>頁面無日期，2026-11-21 讀取</td>
+</tr>
+<tr>
+<td>檔案語法錯誤的 Parse 階段行為、eval／new Function 的 SyntaxError 可 catch、stackTraceLimit</td>
+<td>本機 Node v24.14.0 實測</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>throw 是回傳 ThrowCompletion 的簡寫（§5.2.4.2）；規格版本 Draft ECMA-262，2026-11-19</td>
+<td><a href="https://tc39.es/ecma262/">ECMA-262 草稿</a></td>
+<td>2026-11-21 讀取；§7.1.20 ToObject、§7.3.13 Call 的內文未讀到</td>
+</tr>
+<tr>
+<td>哪些操作會丟、哪些回傳特殊值、嚴格與寬鬆模式差異、fetch 404 與連線失敗</td>
+<td>本機 Node v24.14.0 實測（.mjs 與 .cjs 各一份）</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>呼叫順序、冒泡、stack 記錄時機、Node uncaught 行為</td>
+<td>本機 Node v24.14.0 實測</td>
+<td>2026-11-21</td>
+</tr>
+<tr>
+<td>對話原文</td>
+<td>見 frontmatter sources</td>
+<td>2026-11-05 讀取</td>
+</tr>
+</tbody>
+</table>
+<p>未查證：(q) 舊版開發者工具的分頁名稱與現在的差異依記憶；「瀏覽器其他工作照跑」MDN 沒有明說，只有 Chromium（內建瀏覽器）實測，未測 Firefox、Safari；stack 在各引擎的格式不同。</p>
+<p>相關筆記：<span class="wikilink" title="Obsidian 連結：15-ReferenceError-vs-undefined-值與錯誤的分界-互動版">15-ReferenceError-vs-undefined-值與錯誤的分界-互動版</span>（另一種 JS 內建錯誤型別 ReferenceError）。</p>
+</article>
+
+<footer>由 Gemini 對話自動整理 · 2026-11-21 補充呼叫堆疊與例外冒泡</footer>
+</div>
+<script>
+(function(){
+  // 螢光筆：點擊遮蔽／顯示
+  document.querySelectorAll('mark.hl').forEach(function(m){
+    var toggle=function(){ m.classList.toggle('masked'); };
+    m.addEventListener('click',toggle);
+    m.addEventListener('keydown',function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}
+    });
+  });
+  var maskAll=document.getElementById('maskAll');
+  var showAll=document.getElementById('showAll');
+  if(maskAll)maskAll.addEventListener('click',function(){
+    document.querySelectorAll('mark.hl').forEach(function(m){m.classList.add('masked');});
+  });
+  if(showAll)showAll.addEventListener('click',function(){
+    document.querySelectorAll('mark.hl').forEach(function(m){m.classList.remove('masked');});
+  });
+
+  // 是非題
+  document.querySelectorAll('button.tf').forEach(function(b){
+    b.addEventListener('click',function(){
+      var ok=b.dataset.ok==='true', picked=b.dataset.v==='true';
+      var li=b.closest('li');
+      li.querySelectorAll('button.tf').forEach(function(x){x.classList.remove('good','bad');});
+      b.classList.add(ok===picked?'good':'bad');
+      var fb=li.querySelector('.fb');
+      fb.classList.add('show');
+      if(!fb.dataset.done){ fb.textContent='正解 '+fb.dataset.ans+'　'+fb.textContent; fb.dataset.done='1'; }
+    });
+  });
+
+  // 填空題
+  var norm=function(s){return (s||'').trim().toLowerCase().replace(/\s+/g,'');};
+  document.querySelectorAll('button.chk').forEach(function(b){
+    b.addEventListener('click',function(){
+      var li=b.closest('li'), inp=li.querySelector('input.blank');
+      var ok=norm(inp.value)===norm(inp.dataset.a);
+      inp.classList.remove('good','bad');
+      inp.classList.add(ok?'good':'bad');
+      if(ok){ li.querySelector('.fb').classList.add('show'); }
+    });
+  });
+  document.querySelectorAll('button.rev').forEach(function(b){
+    b.addEventListener('click',function(){
+      var li=b.closest('li'), inp=li.querySelector('input.blank');
+      inp.value=inp.dataset.a; inp.classList.remove('bad'); inp.classList.add('good');
+      li.querySelector('.fb').classList.add('show');
+    });
+  });
+  document.querySelectorAll('input.blank').forEach(function(inp){
+    inp.addEventListener('keydown',function(e){
+      if(e.key==='Enter'){ e.preventDefault(); inp.closest('li').querySelector('button.chk').click(); }
+    });
+  });
+
+  // 申論題
+  document.querySelectorAll('button.rev2').forEach(function(b){
+    b.addEventListener('click',function(){
+      var fb=b.closest('li').querySelector('.fb');
+      fb.classList.toggle('show');
+      b.textContent=fb.classList.contains('show')?'收起參考答案':'顯示參考答案';
+    });
+  });
+})();
+</script>
+<script>
+/**
+ * 呼叫堆疊逐步圖：四個情境，每個情境有一份程式碼與一串「步驟」。
+ * 步驟欄位：lines 目前執行的行號、stack 呼叫堆疊（最新的在前面）、
+ * kind 目前的狀態（throw 拋出中／catch 被接住／uncaught 沒人接）、note 說明、out 輸出。
+ */
+(function(){
+  var DECL = '建立階段：兩個函式宣告先被登記（hoisting），都還沒執行。';
+
+  /** 沒有拋錯的情境（程式碼 7 行） */
+  var okCode = [
+    "function getName() { return 'Abby' }",
+    "function greetUser() {",
+    "  var name = getName()",
+    "  return 'Hello ' + name",
+    "}",
+    "var greeting = greetUser()",
+    "alert(greeting)"
+  ];
+  /** getName 拋錯、沒有任何 catch 的程式碼（7 行） */
+  var throwCode = [
+    "function getName() { throw new Error('boom') }",
+    "function greetUser() {",
+    "  var name = getName()",
+    "  return 'Hello ' + name",
+    "}",
+    "var greeting = greetUser()",
+    "alert(greeting)"
+  ];
+  /** catch 放在全域呼叫處的程式碼（10 行） */
+  var globalCatchCode = [
+    "function getName() { throw new Error('boom') }",
+    "function greetUser() {",
+    "  var name = getName()",
+    "  return 'Hello ' + name",
+    "}",
+    "try {",
+    "  var greeting = greetUser()",
+    "} catch (e) {",
+    "  alert(e.message)",
+    "}"
+  ];
+  /** catch 放在 greetUser 裡面的程式碼（10 行） */
+  var innerCatchCode = [
+    "function getName() { throw new Error('boom') }",
+    "function greetUser() {",
+    "  try {",
+    "    return 'Hello ' + getName()",
+    "  } catch (e) {",
+    "    return 'Hello guest'",
+    "  }",
+    "}",
+    "var greeting = greetUser()",
+    "alert(greeting)"
+  ];
+
+  var SCEN = [
+    { name: '1 正常（不拋錯）', code: okCode, steps: [
+      { lines: [1,2,3,4,5], stack: ['全域'], note: DECL },
+      { lines: [6], stack: ['全域'], note: '執行第 6 行：呼叫 greetUser()。alert 在第 7 行，還輪不到。' },
+      { lines: [2,3], stack: ['greetUser','全域'], note: '進入 greetUser，堆疊多一格；它的第一件事是呼叫 getName()。' },
+      { lines: [1], stack: ['getName','greetUser','全域'], note: '進入 getName，堆疊再多一格；回傳 Abby。' },
+      { lines: [4], stack: ['greetUser','全域'], note: 'getName 回傳後從堆疊彈出，回到 greetUser，name 是 Abby，回傳 Hello Abby。' },
+      { lines: [6], stack: ['全域'], note: 'greetUser 也彈出，回到全域，greeting 得到 Hello Abby。' },
+      { lines: [7], stack: ['全域'], note: '執行 alert(greeting)。', out: 'alert → Hello Abby' }
+    ]},
+    { name: '2 拋錯，catch 在全域', code: globalCatchCode, steps: [
+      { lines: [1,2,3,4,5], stack: ['全域'], note: DECL },
+      { lines: [6,7], stack: ['全域'], note: '進入 try，呼叫 greetUser()。' },
+      { lines: [2,3], stack: ['greetUser','全域'], note: '進入 greetUser，呼叫 getName()。' },
+      { lines: [1], stack: ['getName','greetUser','全域'], kind: 'throw', note: 'throw new Error：Error 物件在這一刻建立並記下目前的堆疊。getName 停止執行，往呼叫者找 catch。' },
+      { lines: [3], stack: ['greetUser','全域'], kind: 'throw', note: 'getName 被彈出。greetUser 裡沒有 try，找不到 catch，這一格也停止，第 4 行不會執行。' },
+      { lines: [7,8], stack: ['全域'], kind: 'catch', note: '回到全域，呼叫 greetUser 的地方被 try 包住，catch (e) 接住，e 就是那個 Error 物件。' },
+      { lines: [9], stack: ['全域'], note: '執行 catch 裡的 alert(e.message)。', out: 'alert → boom' }
+    ]},
+    { name: '3 拋錯，catch 在 greetUser', code: innerCatchCode, steps: [
+      { lines: [1,2,3,4,5,6,7,8], stack: ['全域'], note: DECL },
+      { lines: [9], stack: ['全域'], note: '執行第 9 行：呼叫 greetUser()。' },
+      { lines: [3,4], stack: ['greetUser','全域'], note: '進入 greetUser 的 try，呼叫 getName()。' },
+      { lines: [1], stack: ['getName','greetUser','全域'], kind: 'throw', note: 'getName 拋出 Error，停止執行，往呼叫者找 catch。' },
+      { lines: [5,6], stack: ['greetUser','全域'], kind: 'catch', note: '第一格就找到：getName 被彈出，greetUser 的 catch 接住，回傳 Hello guest。' },
+      { lines: [9], stack: ['全域'], note: '全域完全不知道發生過錯誤，greeting 得到 Hello guest。' },
+      { lines: [10], stack: ['全域'], note: '執行 alert(greeting)。', out: 'alert → Hello guest' }
+    ]},
+    { name: '4 拋錯，沒有任何 catch', code: throwCode, steps: [
+      { lines: [1,2,3,4,5], stack: ['全域'], note: DECL },
+      { lines: [6], stack: ['全域'], note: '執行第 6 行：呼叫 greetUser()。' },
+      { lines: [2,3], stack: ['greetUser','全域'], note: '進入 greetUser，呼叫 getName()。' },
+      { lines: [1], stack: ['getName','greetUser','全域'], kind: 'throw', note: 'getName 拋出 Error，停止執行，往呼叫者找 catch。' },
+      { lines: [3], stack: ['greetUser','全域'], kind: 'throw', note: 'getName 被彈出。greetUser 裡沒有 catch，這一格也停止。' },
+      { lines: [6], stack: ['全域'], kind: 'throw', note: 'greetUser 被彈出。全域也沒有 catch，沒有下一格可以找了。' },
+      { lines: [], stack: [], kind: 'uncaught', note: 'uncaught 例外。瀏覽器：主控台印紅字、window 觸發 error 事件，這支腳本停止，第 7 行 alert 不會執行。Node：行程結束，exit code 1。', out: '（沒有輸出）Uncaught Error: boom' }
+    ]}
+  ];
+
+  var cur = 0, step = 0;
+  var tabsEl = document.getElementById('csTabs');
+  var codeEl = document.getElementById('csCode');
+  var stackEl = document.getElementById('csStack');
+  var noteEl = document.getElementById('csNote');
+  var outEl = document.getElementById('csOut');
+  var stepEl = document.getElementById('csStep');
+  var prevBtn = document.getElementById('csPrev');
+  var nextBtn = document.getElementById('csNext');
+  var resetBtn = document.getElementById('csReset');
+  if (!tabsEl || !codeEl) return; // 頁面沒有這張圖就不做事
+
+  /**
+   * 畫出目前情境與步驟：程式碼行底色、呼叫堆疊、說明文字與按鈕狀態。
+   * 沒有參數；讀取外層的 cur（情境編號）與 step（步驟編號）。
+   */
+  function render() {
+    var sc = SCEN[cur];
+    var st = sc.steps[step];
+    var kind = st.kind || '';
+
+    // 程式碼：被執行的行加 on，拋出中加 thr，被接住加 ctch
+    codeEl.textContent = '';
+    sc.code.forEach(function (text, i) {
+      var row = document.createElement('div');
+      row.className = 'cs-ln';
+      if (st.lines.indexOf(i + 1) !== -1) {
+        row.className += ' on' + (kind === 'throw' ? ' thr' : '') + (kind === 'catch' ? ' ctch' : '');
+      }
+      var no = document.createElement('span');
+      no.className = 'cs-no';
+      no.textContent = String(i + 1);
+      var code = document.createElement('span');
+      code.textContent = text;
+      row.appendChild(no);
+      row.appendChild(code);
+      codeEl.appendChild(row);
+    });
+
+    // 呼叫堆疊：最上面一格加 top；拋出中的最上面一格加 thr，被接住的加 ctch
+    stackEl.textContent = '';
+    if (st.stack.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'cs-empty';
+      empty.textContent = '堆疊已空（腳本被中止）';
+      stackEl.appendChild(empty);
+    }
+    st.stack.forEach(function (name, i) {
+      var fr = document.createElement('div');
+      fr.className = 'cs-fr' + (i === 0 ? ' top' : '');
+      if (i === 0 && kind === 'throw') fr.className += ' thr';
+      if (i === 0 && kind === 'catch') fr.className += ' ctch';
+      fr.textContent = name === '全域' ? '全域（global）' : name + '()';
+      stackEl.appendChild(fr);
+    });
+
+    noteEl.textContent = st.note;
+    outEl.textContent = st.out || '';
+    stepEl.textContent = '第 ' + (step + 1) + ' / ' + sc.steps.length + ' 步';
+    prevBtn.disabled = step === 0;
+    nextBtn.disabled = step === sc.steps.length - 1;
+    Array.prototype.forEach.call(tabsEl.children, function (b, i) {
+      b.className = i === cur ? 'on' : '';
+    });
+  }
+
+  // 建立情境分頁按鈕：切換情境時回到第 1 步
+  SCEN.forEach(function (sc, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = sc.name;
+    b.addEventListener('click', function () { cur = i; step = 0; render(); });
+    tabsEl.appendChild(b);
+  });
+  prevBtn.addEventListener('click', function () { if (step > 0) { step--; render(); } });
+  nextBtn.addEventListener('click', function () {
+    if (step < SCEN[cur].steps.length - 1) { step++; render(); }
+  });
+  resetBtn.addEventListener('click', function () { step = 0; render(); });
+  render();
+})();
+</script>
+<script src="../../../assets/notes.js"></script>
+<script src="../../../assets/note-mask.js"></script>
+</body>
+</html>
