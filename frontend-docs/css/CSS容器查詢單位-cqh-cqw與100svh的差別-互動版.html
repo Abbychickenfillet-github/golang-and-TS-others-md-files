@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSS容器查詢單位-cqh-cqw與100svh的差別</title>
+<link rel="stylesheet" href="../../assets/note-interactive.css">
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<link rel="stylesheet" href="../../assets/notes.css">
+<style>
+/* 互動示範區：左邊控制項、右邊舞台；顏色全部用主題變數或 oklch */
+.demo{display:grid;gap:16px;grid-template-columns:minmax(220px,300px) 1fr;align-items:start} /* 左欄固定寬度範圍，右欄吃剩下的 */
+.demo .ctl{display:grid;gap:10px} /* 控制項垂直排列、間距 10px */
+.demo .ctl label{display:flex;gap:8px;align-items:center;cursor:pointer} /* 單選項：圓點與文字同一列 */
+.demo .stage{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px} /* 舞台底板 */
+#box{position:relative;overflow:hidden;width:100%;border:2px dashed var(--accent);border-radius:8px;background:var(--card)} /* 容器：虛線框，超出的子層切掉 */
+#inner{height:100cqh;width:50cqw;background:color-mix(in srgb,var(--accent) 35%,transparent);border-right:2px solid var(--accent)} /* 子層：用 cq 單位量容器的 100% 高、50% 寬 */
+#readout{margin:12px 0 0;font-variant-numeric:tabular-nums} /* 量測結果：數字等寬，跳動時不會左右晃 */
+@media(max-width:700px){.demo{grid-template-columns:1fr}} /* 手機寬度改成單欄 */
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>cqh、cqw 與 100svh 的差別<br>時鐘大小該跟「視窗」還是跟「容器」走</h1>
+  <div class="pills"><span class="pill">css</span><span class="pill">container-query</span><span class="pill">viewport-units</span><span class="pill">next.js</span></div>
+  <div class="meta">建立 2026-11-21 ｜ 實測環境：Chrome，Next.js 15 首頁大時鐘專案 ｜ 名詞可 hover、聚焦或點擊</div>
+  <span class="idx">本篇重點 a–f，共 6 個</span>
+</header>
+
+<h2 id="units">a. 單位對照</h2>
+<table>
+  <thead><tr><th>單位</th><th>基準</th><th>1 單位等於</th><th>記憶提示</th></tr></thead>
+  <tbody>
+    <tr><td><code>vw</code> / <code>vh</code></td><td>瀏覽器視窗</td><td>視窗寬／高的 1%</td><td>v＝viewport</td></tr>
+    <tr><td><code>svh</code></td><td>瀏覽器視窗（小視窗版）</td><td>網址列、工具列都展開時，視窗高的 1%</td><td>s＝small，手機上最保守的高度</td></tr>
+    <tr><td><code>cqw</code></td><td>容器</td><td>容器內容區寬的 1%</td><td>cq＝container query，w＝width</td></tr>
+    <tr><td><code>cqh</code></td><td>容器</td><td>容器內容區高的 1%</td><td>h＝height</td></tr>
+    <tr><td><code>cqmin</code> / <code>cqmax</code></td><td>容器</td><td><code>cqw</code>、<code>cqh</code> 較小／較大的那個</td><td>跟 vmin、vmax 一樣</td></tr>
+  </tbody>
+</table>
+<p>容器是「往上找最近一個設了 <span class="term" tabindex="0" data-def="CSS 屬性，宣告這個元素是容器。size 量寬和高，inline-size 只量寬。">container-type</span> 的祖先」。沒找到容器時，cq 單位退回視窗單位。</p>
+
+<h2 id="why">b. 為什麼這個專案不能用 100svh</h2>
+<p class="bridge">上一節說單位的基準不同。這個站的 <code>&lt;main&gt;</code> 自己有捲軸，所以「視窗高」和「首頁可看到的高」不是同一個數字。</p>
+<svg viewBox="0 0 640 250" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="視窗 900px 由導覽列 76px、main 745px、footer 露出 79px 組成">
+  <!-- 左邊的長條：視窗 900px，縮小成 225 高（比例 0.25） -->
+  <rect x="40" y="10" width="140" height="19" style="fill:var(--soft);stroke:var(--line)"/>
+  <rect x="40" y="29" width="140" height="186" style="fill:color-mix(in srgb,var(--accent) 30%,transparent);stroke:var(--accent)"/>
+  <rect x="40" y="215" width="140" height="20" style="fill:var(--soft);stroke:var(--line)"/>
+  <text x="110" y="24" text-anchor="middle" font-size="12" style="fill:var(--ink)">導覽列 76px</text>
+  <text x="110" y="126" text-anchor="middle" font-size="13" style="fill:var(--ink)">main 可視 745px</text>
+  <text x="110" y="229" text-anchor="middle" font-size="12" style="fill:var(--ink)">footer 露出 79px</text>
+  <!-- 右邊的括號與說明 -->
+  <path d="M196 10 H206 V235 H196" style="fill:none;stroke:var(--sub)"/>
+  <text x="216" y="126" font-size="14" style="fill:var(--ink)">100svh ＝ 視窗 900px</text>
+  <text x="216" y="146" font-size="12" style="fill:var(--sub)">包含導覽列與 footer，時鐘會比可視區高</text>
+  <path d="M30 29 H20 V215 H30" style="fill:none;stroke:var(--accent)"/>
+  <text x="216" y="190" font-size="14" style="fill:var(--ink)">100cqh ＝ 第 0 張投影片 745px</text>
+  <text x="216" y="210" font-size="12" style="fill:var(--sub)">＝ main 可視高度，時鐘跟實際可用空間走</text>
+</svg>
+
+<h2 id="demo">c. 親手調：容器怎麼設，cqh 才有值</h2>
+<p class="bridge">上一節說要跟容器走。容器的高度怎麼設也有差別，用下面的示範自己試。</p>
+<div class="demo">
+  <div class="ctl">
+    <label><input type="radio" name="mode" value="height" checked> 容器有明確的 height</label>
+    <label><input type="radio" name="mode" value="min"> 容器只有 min-height（height: auto）</label>
+    <label><input type="radio" name="mode" value="none"> 沒設 container-type</label>
+    <label>容器高度 <input type="range" id="h" min="120" max="320" value="200"> <b id="hVal">200</b>px</label>
+    <p class="meta">子層寫的是 <code>height: 100cqh; width: 50cqw</code>。</p>
+  </div>
+  <div class="stage">
+    <div id="box"><div id="inner"></div></div>
+    <p id="readout"></p>
+  </div>
+</div>
+
+<h2 id="formula">d. 本案的寫法</h2>
+<p class="bridge">示範看到「要明確的 height」，所以本案把第 0 張投影片設成容器並給它明確的高度，再讓時鐘用 cq 單位。</p>
+<table>
+  <thead><tr><th>位置</th><th>寫法</th><th>意思</th></tr></thead>
+  <tbody>
+    <tr><td>第 0 張投影片</td><td><code>container-type: size</code></td><td>變成容器，後代才能用 <span class="term" tabindex="0" data-def="容器內容區高度的 1%。容器要有明確的 height。">cqh</span>、<span class="term" tabindex="0" data-def="容器內容區寬度的 1%。">cqw</span></td></tr>
+    <tr><td>第 0 張投影片</td><td><code>height: var(--deck-h)</code></td><td>明確的高度，來自 <code>useSlideDeck</code> 量到的 main 可視高度</td></tr>
+    <tr><td>時鐘</td><td><code>--size: min(calc(100cqh - 150px), 90cqw)</code></td><td>高度扣掉標題與按鈕約 150px，寬度最多 90%，取較小的值，圓形長寬用同一個值</td></tr>
+    <tr><td>標題</td><td><code>font-size: clamp(1.1rem, 3.2cqh, 2rem)</code></td><td>字級跟容器高度縮放，最小 1.1rem、最大 2rem</td></tr>
+  </tbody>
+</table>
+
+<h2 id="pitfall">e. 地雷</h2>
+<p class="bridge">示範的第二個選項就是這裡踩到的地雷。</p>
+<table>
+  <thead><tr><th>現象</th><th>原因</th><th>解法</th></tr></thead>
+  <tbody>
+    <tr><td>時鐘縮成一個點，寬高 0</td><td>容器只有 <code>min-height</code>、<code>height: auto</code> 時，Chrome 把 <code>cqh</code> 算成 0</td><td>改成明確的 <code>height</code>；原本的規則是 <code>height: auto</code>，所以多疊一個 class 蓋過它</td></tr>
+    <tr><td>容器被內容撐不開</td><td><code>container-type: size</code> 的容器不看內容大小，高度只能由外面決定</td><td>高度由 <code>--deck-h</code> 提供</td></tr>
+  </tbody>
+</table>
+
+<h2 id="quiz">f. 自我測驗</h2>
+<h3>填空</h3>
+<div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
+<div id="fills"></div>
+<h3>是非題</h3>
+<div id="tf"></div>
+
+<h2 id="related">關聯筆記與關聯原因</h2>
+<table>
+  <thead><tr><th>筆記</th><th>為什麼相關</th></tr></thead>
+  <tbody>
+    <tr><td><a href="SVG-viewBox座標系統-起算點與負值平移-互動版.html">SVG viewBox 座標系統</a></td><td>時鐘錶盤是 viewBox 0 0 200 200 的 SVG，指針用中心 (100,100) 旋轉</td></tr>
+    <tr><td><a href="CSS色彩空間-色相色度明度與Oklab-Oklch-互動版.html">CSS 色彩空間與 oklch</a></td><td>時鐘的顏色全部用 oklch 寫</td></tr>
+    <tr><td><a href="文字溢出與容器排版-i18n英文變長-斷行策略-flex收縮與overflow陷阱-互動版.html">文字溢出與容器排版</a></td><td>同樣是「外層容器決定內層大小」的問題</td></tr>
+  </tbody>
+</table>
+<p><b>未查證</b>：各瀏覽器開始支援 cq 單位的版本（印象是 Chrome 105、Safari 16、Firefox 110 之後）、Safari 與 Firefox 在「只有 min-height」時是否也算成 0。上面的結論只在 Chrome 實測過，示範區可以在別的瀏覽器自己跑一次。</p>
+
+<footer>cqh、cqw 與 100svh 的差別 · 2026-11-21</footer>
+</div>
+
+<script>
+(function () {
+  // 取得示範用的元素：box 是「容器」，inner 是用 cq 單位量大小的子層
+  var box = document.getElementById('box');
+  var inner = document.getElementById('inner');
+  // out 是顯示量測結果的那一行字
+  var out = document.getElementById('readout');
+  // range 是調容器高度的滑桿，val 是旁邊顯示的數字
+  var range = document.getElementById('h');
+  var val = document.getElementById('hVal');
+
+  /** 依目前的設定重畫示範，並把子層實際量到的像素寫進說明列 */
+  function render() {
+    // 滑桿的值是字串，單位是 px
+    var h = range.value;
+    // 目前選的是哪一種容器設定
+    var mode = document.querySelector('input[name=mode]:checked').value;
+    // 把滑桿數字顯示出來
+    val.textContent = h;
+    if (mode === 'height') {
+      // 有明確的 height：容器大小確定，cqh 正常
+      box.style.cssText = 'container-type:size;height:' + h + 'px';
+    } else if (mode === 'min') {
+      // 只有 min-height：height 是 auto，Chrome 會把 cqh 算成 0
+      box.style.cssText = 'container-type:size;height:auto;min-height:' + h + 'px';
+    } else {
+      // 沒設 container-type：box 不是容器，cq 單位退回視窗單位
+      box.style.cssText = 'height:' + h + 'px';
+    }
+    // 量子層實際畫出來的寬高（像素）
+    var r = inner.getBoundingClientRect();
+    // 量容器自己的高度，說明「只有 min-height」時容器仍然被撐開
+    var b = box.getBoundingClientRect();
+    // 依模式寫出對應的說明文字
+    if (mode === 'height') {
+      out.textContent = '子層高 ' + Math.round(r.height) + 'px（容器高 ' + h + 'px × 100%），寬 ' + Math.round(r.width) + 'px（容器寬 × 50%）。';
+    } else if (mode === 'min') {
+      out.textContent = '子層高 ' + Math.round(r.height) + 'px。容器本身被 min-height 撐到 ' + Math.round(b.height) + 'px，但 100cqh 算成 0。';
+    } else {
+      out.textContent = '沒有容器，cq 單位退回視窗單位：子層高 ' + Math.round(r.height) + 'px（約等於 100svh），超出的部分被 overflow 切掉。';
+    }
+  }
+
+  // 切換選項、拖滑桿、縮放視窗時都重畫（視窗大小會影響「沒設容器」那一項）
+  document.querySelectorAll('input[name=mode]').forEach(function (el) { el.addEventListener('change', render); });
+  range.addEventListener('input', render);
+  window.addEventListener('resize', render);
+  // 第一次載入先畫一次
+  render();
+})();
+</script>
+<script src="../../assets/notes.js" defer></script>
+<script src="../../assets/note-quiz.js"></script>
+<script>
+// 掛上練習題：fills 是 [前文, 答案, 後文]；tf 的 a 是正確答案、e 是解釋
+NoteQuiz.mount({
+  fills: [
+    ['cqh 是「', '容器', '」內容區高度的 1%。'],
+    ['要讓 cqh 有值，容器要設 container-type: ', 'size', '，而且要有明確的 height。'],
+    ['沒找到容器時，cq 單位會退回', '視窗單位', '。'],
+    ['本案時鐘的 --size 是 min(calc(100cqh - ', '150px', '), 90cqw)。']
+  ],
+  tf: [
+    { q: '100svh 等於這個站首頁實際可看到的高度。', a: false, e: '錯。100svh 是整個視窗 900px，首頁可視高度只有 main 的 745px，導覽列與 footer 佔掉其餘。' },
+    { q: '容器只有 min-height、height 是 auto 時，100cqh 在 Chrome 會算成 0。', a: true, e: '對。實測時鐘縮成一個點，改成明確的 height 就正常。' },
+    { q: 'container-type: inline-size 的容器也能用 cqh。', a: false, e: '錯。inline-size 只量寬，要量高要用 size。' },
+    { q: 'min(calc(100cqh - 150px), 90cqw) 取的是兩者中較小的值。', a: true, e: '對。min() 取小，圓形時鐘長寬用同一個值，窄螢幕由寬度決定、矮視窗由高度決定。' }
+  ]
+});
+</script>
+</body>
+</html>

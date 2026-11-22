@@ -70,6 +70,9 @@ f. **CSS四大方法論（OOCSS／BEM／SMACSS／ITCSS）**：已有完整筆記
 - [[svg-basics-and-display]]：SVG是什麼、必要結構、`display`行為。
 - 這篇建議保留在原地即可，但如果之後SVG相關筆記變多，可以考慮獨立一個`svg-problem`資料夾。
 
+**版面單位（獨立技術主題，視窗單位與容器單位的差別）**
+- [[CSS容器查詢單位-cqh-cqw與100svh的差別]]：`cqh`、`cqw` 以容器為基準，`100svh` 以視窗為基準；容器只有 `min-height` 時 `100cqh` 會算成 0。
+
 **框架與除錯實務筆記（實務踩坑紀錄，不是觀念學習，屬於「用到某個框架時遇到的坑」）**
 - [[chakra-spacing-and-heading-alignment]]：Chakra UI數字間距換算成rem/px。
 - [[grid-alignment-issue]]：Grid表頭跟內容列對齊偏移的除錯過程。
