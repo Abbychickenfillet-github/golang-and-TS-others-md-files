@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腳本重複執行與初始化旗標（window 旗標守衛）</title>
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#23303b;--muted:#6b7b88;--line:#e4e8ec;--accent:#3f6f8f;--accent-soft:#eaf2f7}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.75;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-size:16.5px}
+.wrap{display:flex;gap:24px;padding:20px 2vw;align-items:flex-start}
+.toc{position:sticky;top:18px;flex:0 0 250px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 14px;font-size:.88rem}
+.toc h4{margin:0 0 8px;color:var(--muted);font-size:.75rem;letter-spacing:.1em}
+.toc ol{margin:0;padding-left:1.2em}.toc a{color:var(--ink);text-decoration:none}.toc a:hover{color:var(--accent)}
+main{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 28px;margin-bottom:20px}
+h1{font-size:1.6rem;margin:0 0 6px}h2{color:var(--accent);margin-top:0}
+pre{background:#1f2a33;color:#e8eef2;border-radius:10px;padding:14px 16px;overflow:auto;font-size:.9rem;line-height:1.6}
+.cmt{color:#9fb7c7}
+blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}thead th{background:var(--accent-soft)}
+.diagram{margin:14px 0}.cap{font-size:.85rem;color:var(--muted);text-align:center}
+.q{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+.q button{font:inherit;border:1px solid var(--accent);background:var(--card);color:var(--accent);border-radius:8px;padding:3px 12px;margin-right:6px;cursor:pointer}
+.q .ans{display:none;margin-top:8px;padding:8px 12px;background:var(--accent-soft);border-radius:8px}.q.show .ans{display:block}
+.blank{display:inline-block;min-width:7em;border-bottom:2px solid var(--accent);color:transparent;cursor:pointer;text-align:center}.blank.open{color:var(--accent);font-weight:700}
+@media(max-width:860px){.wrap{flex-direction:column}.toc{position:static;width:auto;flex:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc"><h4>大綱</h4><ol>
+<li><a href="#s1">逐行翻譯這段程式</a></li>
+<li><a href="#s2">這不是打包：發生在 runtime</a></li>
+<li><a href="#s3">什麼情況會執行兩次</a></li>
+<li><a href="#s4">沒有旗標會怎樣</a></li>
+<li><a href="#s5">自我測驗</a></li>
+<li><a href="#src">資料來源</a></li>
+</ol></nav>
+<main>
+<article class="card">
+<h1>腳本重複執行與初始化旗標（window 旗標守衛）</h1>
+<p>相關筆記：<a href="IIFE-stepper-link-pattern.md">IIFE Stepper</a>、<a href="05-作用域-scope-global-function-block-互動版.html">作用域</a>、<a href="../../../JS-嚴格模式與Property-Descriptor/嚴格模式-PropertyDescriptor-與JSON的關係.md">嚴格模式</a>。範例取自本 vault 的共用腳本 <code>assets/notes.js</code>。</p>
+</article>
+
+<article class="card">
+<h2 id="s1">1. 逐行翻譯這段程式</h2>
+<pre><code>(function () {
+  'use strict';
+  if (window.__notesInit) return;
+  window.__notesInit = true;
+  <span class="cmt">// …建目錄、綁點擊事件、載入其他元件…</span>
+})();</code></pre>
+<blockquote>「我寫一個 IIFE，定義完馬上執行，裡面的變數不會跑到全域。<br>
+函式裡第一行開啟嚴格模式，讓寫錯的地方直接報錯。<br>
+接著去看瀏覽器的全域物件 window 上有沒有一個叫 __notesInit 的屬性：<br>
+　　如果已經是 true，代表這一頁之前已經跑過一次，就 return 結束，什麼都不做。<br>
+　　如果還是 undefined，就把它設成 true，然後往下做初始化。」</blockquote>
+<table>
+<thead><tr><th>程式</th><th>意思</th><th>和底層觀念的關係</th></tr></thead>
+<tbody>
+<tr><td><code>(function () { … })();</code></td><td>IIFE，定義完立刻執行</td><td>函式有自己的作用域，裡面用 var 宣告的變數不會掛到 window 上</td></tr>
+<tr><td><code>'use strict';</code></td><td>開啟嚴格模式</td><td>只對這個函式內部生效，不影響頁面上其他腳本</td></tr>
+<tr><td><code>window.__notesInit</code></td><td>讀全域物件上的一個屬性</td><td>window 是「這一頁」的全域物件，同一頁的所有腳本共用同一個 window，所以能拿來當「跑過了沒」的記號</td></tr>
+<tr><td><code>return;</code></td><td>結束這個函式</td><td>後面的初始化程式都不會執行</td></tr>
+<tr><td><code>window.__notesInit = true;</code></td><td>立下記號</td><td>名字前面加兩個底線，是慣例上表示「內部用，不要碰」，降低和別人的變數撞名</td></tr>
+</tbody>
+</table>
+</article>
+
+<article class="card">
+<h2 id="s2">2. 這不是打包：發生在 runtime</h2>
+<p><b>這段程式碼跟打包無關。</b>打包是 build time 的事，這個旗標是 runtime 的事，而且 <code>notes.js</code> 本身沒有經過 bundler，它是原封不動被複製到網站的 <code>assets/</code> 資料夾。</p>
+<div class="diagram">
+<svg style="width:100%;height:auto;display:block;max-width:100%" viewBox="0 0 1000 300" xmlns="http://www.w3.org/2000/svg" font-family="'Noto Sans TC',sans-serif" font-size="14">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="oklch(0.5 0.08 240)"/></marker></defs>
+<rect x="10" y="10" width="980" height="120" rx="12" fill="oklch(0.62 0.09 240 / 0.07)" stroke="oklch(0.5 0.08 240)"/>
+<text x="26" y="36" font-weight="800" fill="oklch(0.38 0.08 240)">build time（上線前，在 GitHub Actions 上跑 next build）</text>
+<rect x="40" y="56" width="260" height="56" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="170" y="89" text-anchor="middle">bundler 打包 React 頁面</text>
+<rect x="370" y="56" width="280" height="56" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="510" y="82" text-anchor="middle">notes.js 不打包</text><text x="510" y="102" text-anchor="middle" font-size="12">原封不動複製到 out/assets</text>
+<path d="M300 84 L366 84" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="10" y="160" width="980" height="130" rx="12" fill="oklch(0.62 0.09 240 / 0.18)" stroke="oklch(0.5 0.08 240)"/>
+<text x="26" y="186" font-weight="800" fill="oklch(0.3 0.08 240)">runtime（讀者打開網頁，在讀者的瀏覽器裡）</text>
+<rect x="40" y="206" width="220" height="62" rx="31" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="150" y="242" text-anchor="middle">瀏覽器載入頁面</text>
+<rect x="320" y="206" width="250" height="62" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="445" y="232" text-anchor="middle">建立新的 window</text><text x="445" y="254" text-anchor="middle" font-size="12">__notesInit 一開始是 undefined</text>
+<rect x="630" y="206" width="330" height="62" fill="oklch(0.62 0.09 240 / 0.25)" stroke="oklch(0.5 0.08 240)" stroke-width="2"/><text x="795" y="232" text-anchor="middle" font-weight="700">執行 notes.js，檢查旗標</text><text x="795" y="254" text-anchor="middle" font-size="12">旗標守衛只在這一格起作用</text>
+<path d="M260 237 L316 237" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M570 237 L626 237" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar)"/>
+</svg>
+<div class="cap">上層 build time、下層 runtime：旗標只活在下層某一頁的 window 裡，頁面整頁重新載入就重來。</div>
+</div>
+<div class="diagram">
+<svg style="width:100%;height:auto;display:block;max-width:100%" viewBox="0 0 1000 250" xmlns="http://www.w3.org/2000/svg" font-family="'Noto Sans TC',sans-serif" font-size="14">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="oklch(0.5 0.08 240)"/></marker></defs>
+<rect x="20" y="30" width="170" height="54" rx="27" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="105" y="62" text-anchor="middle">開始：執行 notes.js</text>
+<polygon points="360,22 470,57 360,92 250,57" fill="oklch(0.62 0.09 240 / 0.15)" stroke="oklch(0.5 0.08 240)"/><text x="360" y="54" text-anchor="middle" font-size="13">__notesInit</text><text x="360" y="72" text-anchor="middle" font-size="13">是 true？</text>
+<rect x="540" y="30" width="190" height="54" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="635" y="62" text-anchor="middle">設 __notesInit = true</text>
+<rect x="790" y="30" width="190" height="54" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="885" y="54" text-anchor="middle">初始化</text><text x="885" y="72" text-anchor="middle" font-size="12">建目錄、綁事件、載元件</text>
+<rect x="275" y="160" width="170" height="54" rx="27" fill="oklch(0.99 0 0)" stroke="oklch(0.5 0.08 240)"/><text x="360" y="192" text-anchor="middle">return，什麼都不做</text>
+<path d="M190 57 L246 57" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar2)"/>
+<path d="M470 57 L536 57" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar2)"/><text x="500" y="48" text-anchor="middle" font-size="12">否</text>
+<path d="M730 57 L786 57" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar2)"/>
+<path d="M360 92 L360 156" stroke="oklch(0.5 0.08 240)" stroke-width="1.5" marker-end="url(#ar2)"/><text x="374" y="128" font-size="12">是（第二次執行）</text>
+</svg>
+<div class="cap">ISO 5807 流程圖：橢圓＝開始／結束，菱形＝判斷，矩形＝處理。</div>
+</div>
+</article>
+
+<article class="card">
+<h2 id="s3">3. 什麼情況會執行兩次</h2>
+<p>瀏覽器看到幾個 <code>&lt;script src="notes.js"&gt;</code> 標籤，就執行幾次。檔案只下載一次（有快取），但<b>每個標籤都會再執行一次程式</b>。旗標擋的是「同一頁、同一個 window 裡的第二次執行」。</p>
+<table>
+<thead><tr><th>環境</th><th>可能跑兩次的原因</th><th>旗標的作用</th></tr></thead>
+<tbody>
+<tr><td>正式站（Next.js 靜態網站）</td><td>layout.tsx 用 next/script 載入一次 notes.js。筆記 HTML 原本也寫了一個 script 標籤，parse-html 會把它拿掉，萬一沒拿掉就會變兩個</td><td>防呆的安全網</td></tr>
+<tr><td>正式站切換頁面</td><td>Next.js 用 client-side navigation 換頁，window 不會重建。next/script 保證同一個 layout 裡只載入一次</td><td>旗標一直是 true，所以換頁後不會重跑</td></tr>
+<tr><td>Live Server</td><td>存檔後 Live Server 讓整頁重新載入，會建立新的 window</td><td>旗標跟著舊 window 一起消失，新頁面會正常再跑一次，這是正確行為</td></tr>
+<tr><td>單篇 HTML 自己引入</td><td>頁面寫了 notes.js，又另外寫了一次，或某個元件又載入它</td><td>第二次直接 return</td></tr>
+</tbody>
+</table>
+<p><b>所以這個旗標不是針對「打字時」或「改程式碼時」。</b>改程式碼後 Live Server 整頁重新載入，旗標本來就會重置。它針對的是「同一頁的生命週期中，同一支腳本被執行了第二次」，Live Server 和正式站都適用。</p>
+</article>
+
+<article class="card">
+<h2 id="s4">4. 沒有旗標會怎樣</h2>
+<table>
+<thead><tr><th>初始化做的事</th><th>跑兩次的後果</th></tr></thead>
+<tbody>
+<tr><td>addEventListener 綁點擊事件</td><td>一次點擊觸發兩次。例如「切換顯示答案」會打開又馬上關掉，看起來像沒反應</td></tr>
+<tr><td>產生左側大綱</td><td>大綱出現兩份</td></tr>
+<tr><td>注入 &lt;style&gt;</td><td>同一份樣式插兩次，浪費但不一定看得出來</td></tr>
+<tr><td>把單字包成 hover 元件</td><td>同一個字被包兩層</td></tr>
+</tbody>
+</table>
+<p>這個寫法叫「冪等（idempotent）初始化」：執行一次和執行很多次，結果一樣。</p>
+</article>
+
+<article class="card">
+<h2 id="s5">5. 自我測驗</h2>
+<div class="q"><b>是非：</b>window.__notesInit 是 bundler 在打包時加進去的。<br><button class="reveal">看答案</button><div class="ans">錯。它是 notes.js 在讀者的瀏覽器裡、runtime 時自己設的屬性。</div></div>
+<div class="q"><b>是非：</b>Live Server 存檔重新整理後，notes.js 會因為旗標還是 true 而不執行。<br><button class="reveal">看答案</button><div class="ans">錯。整頁重新載入會建立新的 window，旗標回到 undefined，notes.js 會正常執行一次。</div></div>
+<div class="q"><b>填空：</b>同一頁有兩個 notes.js 的 script 標籤時，檔案下載 <span class="blank" tabindex="0">一次</span>，程式執行 <span class="blank" tabindex="0">兩次</span>，旗標讓初始化只做 <span class="blank" tabindex="0">一次</span>。</div>
+<div class="q"><b>申論：</b>為什麼旗標要放在 window 上，而不是用 IIFE 裡的 var 變數？<br><button class="reveal">看答案</button><div class="ans">IIFE 每次執行都會建立新的作用域，裡面的 var 每次都從頭開始，記不住上一次有沒有跑過。window 是同一頁所有腳本共用的全域物件，第二次執行時還看得到第一次留下的記號。</div></div>
+</article>
+
+<article class="card">
+<h2 id="src">資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>next/script 在同一個 layout 換頁時只載入一次</td><td><a href="https://nextjs.org/docs/app/guides/scripts">Next.js — Scripts</a></td><td>Next.js 16 文件，2026-11-16 查證</td></tr>
+<tr><td>window 全域物件</td><td><a href="https://developer.mozilla.org/zh-TW/docs/Web/API/Window">MDN — Window</a></td><td>2026-11-16 查證</td></tr>
+<tr><td>IIFE</td><td><a href="https://developer.mozilla.org/zh-TW/docs/Glossary/IIFE">MDN — IIFE</a></td><td>2026-11-16 查證</td></tr>
+<tr><td>嚴格模式</td><td><a href="https://developer.mozilla.org/zh-TW/docs/Web/JavaScript/Reference/Strict_mode">MDN — Strict mode</a></td><td>2026-11-16 查證</td></tr>
+</tbody>
+</table>
+</article>
+</main>
+</div>
+<script>
+// 是非題、申論題：點「看答案」切換顯示
+document.querySelectorAll('.q .reveal').forEach(function (b) {
+  b.addEventListener('click', function () { b.closest('.q').classList.toggle('show'); });
+});
+// 填空：點底線顯示答案，再點一次隱藏
+document.querySelectorAll('.blank').forEach(function (el) {
+  el.addEventListener('click', function () { el.classList.toggle('open'); });
+});
+</script>
+<script src="../../../assets/compare-table.js"></script>
+<script src="../../../assets/glossary.js"></script>
+</body>
+</html>
