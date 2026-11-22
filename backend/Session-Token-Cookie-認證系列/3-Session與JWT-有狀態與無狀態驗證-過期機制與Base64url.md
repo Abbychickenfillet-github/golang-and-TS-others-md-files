@@ -12,12 +12,13 @@ sources:
   - https://gemini.google.com/app/5e31f473f93dbfee
   - https://gemini.google.com/app/b6db47e361e8b160
   - https://gemini.google.com/app/8f092013fa494dbd
-updated: 2026-11-16
+  - https://gemini.google.com/app/b35c62155427eca7
+updated: 2026-11-17
 ---
 
 # Session 與 JWT：有狀態 vs 無狀態驗證、過期機制、Base64url
 
-> 本篇重點 a–x ，共 24 個。
+> 本篇重點 a–z ，共 26 個。
 > 前置概念見 [[1-Cookie-與-Session]]（Cookie 與 Session 基本運作）與 [[8-XSS竊取Cookie原理與Next-cookies-API-HttpOnly防線]]（HttpOnly 為何能擋 XSS）。關聯原因：本篇是把前兩篇的 Session ID 放進「有狀態／無狀態」這條主軸上比較。
 
 ## 一張主軸：四種做法比較（Session／JWT／JWS／iron-session）
@@ -99,6 +100,8 @@ updated: 2026-11-16
 
 > [!info] o-1. 什麼時候會用到 Base64url：token 為什麼會放進網址
 > 1. **Base64url 是為了網址傳輸設計的**：token 有時要夾在網址參數裡傳遞，用 Base64url 編碼可以確保它在路由或解析時不會因為特殊字元而壞掉。
+>
+> **編碼不是轉義**：轉義（percent-encoding）只挑出特殊字元個別改寫（空格 → %20），Base64url 把整段資料每 6 bits 查表重寫。+ → -、/ → _ 換的是字母表第 62、63 號字元，不是原文的字元。這就是「編碼變體」：同一個 Base64 演算法，換字母表與補位規則。詳見 [[3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版#encode-vs-escape]]
 >     Base64url 是**換一套字母表**，而不是轉義：`+` 換成 `-`、`/` 換成 `_`、拿掉結尾的 `=`，編碼出來的字元都是網址可以直接出現的字元，所以放進網址時不需要再做百分比編碼。
 > 2. **為什麼 token 要放在網址**：有些情境下網址是唯一能帶資料的地方。
 >     - Email 驗證連結、重設密碼連結：使用者點下去時可能已經不在原本的登入狀態，或換了瀏覽器，沒有 cookie 可以帶，所以把 token 放進網址完成一次性的身分確認。
@@ -115,8 +118,14 @@ updated: 2026-11-16
 **r.** 純 JWT 不含傳統的 Session ID。伺服器不在資料庫存狀態（Stateless），使用者身分、權限、過期時間都打包在 Header.Payload.Signature 裡，伺服器用密鑰驗簽章就能信任內容。常見混合用法：在 Payload 放 `jti`（JWT ID，token 識別碼）做黑名單，或搭配存在資料庫的 Refresh Token，此時 Refresh Token 的運作就很像 Session。
 
 **s.** 簽 JWT 用 EdDSA 時，header 正確寫法是 `{ alg: 'EdDSA' }`，沒有 `EdDSA256` 這個名稱。ES256、ES384、ES512 帶數字，是因為 ECDSA 可搭 P-256、P-384、P-521 多種曲線；EdDSA 在 RFC 8037 預設搭 Ed25519 曲線，演算法名稱就叫 `EdDSA`。
+	⚠️ 更正（2026-11-17）：RFC 9864（2025-10）已把 `EdDSA` 標為 Deprecated，新程式碼改寫 `{ alg: 'Ed25519' }`，詳見 [[17-Curve25519-Ed25519-X25519-質數2的255次方減19]]。
 
-**t.** 非對稱金鑰不是字串，也不是像 HS256 那樣直接傳 `'my-secret-key'`。流程是：PEM 文字（DER 二進位經 Base64 編碼、再加 `-----BEGIN ...-----` 頭尾）→ 用 jose 的 `importPKCS8`（私鑰）或 `importSPKI`（公鑰）轉成金鑰物件 → 交給 `.sign()` 或 `jwtVerify()`。私鑰常見格式是 PKCS#8，公鑰是 SPKI；舊版 RSA 私鑰標頭是 `BEGIN RSA PRIVATE KEY`（PKCS#1）。多行 PEM 放進 `.env` 時，換行要寫成 `\n` 或用引號包住多行。
+**t.** 非對稱金鑰不是字串，也不是像 HS256 那樣直接傳 `'my-secret-key'`。PEM 全名 Privacy-Enhanced Mail，
+原本是 1993 年 RFC 1421 為加密電子郵件設計的格式，郵件標準早已沒人用，只留下「Base64 加上 `-----BEGIN ...-----` 頭尾」這個文字外框；現行規格是 [RFC 7468](https://www.rfc-editor.org/rfc/rfc7468)（2015），存金鑰、憑證仍天天在用，值得學。流程是：PEM 文字（DER 二進位經 Base64 編碼、再加 `-----BEGIN ...-----` 頭尾）→ 用 jose 的 `importPKCS8`（私鑰）或 `importSPKI`（公鑰）轉成金鑰物件 → 交給 `.sign()` 或 `jwtVerify()`。私鑰常見格式是 PKCS#8，公鑰是 SPKI；舊版 RSA 私鑰標頭是 `BEGIN RSA PRIVATE KEY`（PKCS#1）。多行 PEM 放進 `.env` 時，換行要寫成 `\n` 或用引號包住多行。
+
+	PEM 裡面一層包一層：PEM 文字 → Base64 解碼成 DER → 私鑰是 PKCS#8（version、演算法 OID、私鑰本體），公鑰是 X.509 的 SPKI（演算法 OID、subjectPublicKey）。OID 用數字當演算法名字（Ed25519＝1.3.101.112），避免大小寫與縮寫不一致。PKCS#8 另有加密版（BEGIN ENCRYPTED PRIVATE KEY）。PEM 每 64 個「字元」換行，是沿用郵件系統的行長上限。結構圖與細節見 [[3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版#pem-inside]]。
+
+	X.509 憑證＝CA 簽過名的文件（tbsCertificate 裡有 issuer、subject、validity、SPKI，外加 CA 簽章）。只用 SPKI 存公鑰不等於有憑證。你的專案有兩層：HTTPS 層的 CA 由 Vercel 自動處理；JWT 層的 issuer 與 verifier 都是你的後端，沒有 CA。見 [[3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版#x509-cert]]。
 
 ```javascript
 import { generateKeyPair, SignJWT, jwtVerify } from 'jose'
@@ -150,6 +159,18 @@ const { payload } = await jwtVerify(jwt, publicKey, { algorithms: ['EdDSA'] })
 (x) <mark style="background: #ADCCFFA6;">kid（Key ID，金鑰識別碼）</mark>：Header 裡的提示欄位，告訴驗證方這份簽章用哪一把金鑰簽的。
     因為伺服器會定期輪替金鑰（Key Rotation），手上可能同時有多把公鑰（常放在 JWK Set）。有 kid 時驗證方先讀 kid，直接去金鑰庫取對應公鑰驗章
     沒有 kid 就得每把公鑰逐一試驗，效率差。（出處：RFC 7515，見文末資料來源）
+
+### 追加 2026-11-17：公鑰驗證簽章的角色分工、Base64URL 算不算「轉譯」
+
+(y) 公開金鑰驗證簽章的角色：
+a. 發行者（持有私鑰的一方）用私鑰簽署，產物是 signature。
+  b. 接收者拿發行者公開的公鑰驗證，能驗證的是「這份資料確實由持有私鑰者簽的、沒被改過」，被證明未被冒用的是「發行者」的身份。
+c. 發行公鑰的不一定是 server，也可以是憑證機構、軟體開發者等任何要證明身分的實體。接收者也不一定是瀏覽器，可以是應用程式或後端 server。
+
+(z) Base64URL 與「轉譯（transpile）」的區別：
+a. Base64URL 是 Base64 的編碼變體，把 `+` 換成 `-`、`/` 換成 `_`（並常省略 `=` 補位），目的是讓字元能安全放進網址。
+  b. 這是「編碼」不是 transpile（transpile 指原始碼→原始碼，例如 JSX/TS→JS），兩者資料本質都沒變，只是表示法不同。
+c. ⚠️ 存疑：Abby 提到 Cloudflare 說它不算轉譯，Gemini 只推測「應該指編碼變體」，並未查證該出處，請回頭核對 Cloudflare 原文。
 
 ## 各對話來源（原文摘錄）
 
@@ -193,6 +214,15 @@ Gemini：正確寫法 `alg: 'EdDSA'`；金鑰是 PEM（DER 經 Base64）轉成�
 
 使用者：JWS Compact Serialization 意思是什麼跟 JWS JSON Serialization 差在哪、protected 跟 header 存放的東西差異、kid 是什麼
 Gemini：見上方追加 (v)(w)(x)，摘要版（未逐字收錄）。
+
+### 破解密碼學學習焦慮（2026-11-17）— https://gemini.google.com/app/b35c62155427eca7
+
+使用者：公開的東西為什麼能驗證 signature 身份沒被冒用？接收者是 client 還是 server？
+Gemini：X
+使用者：發行公鑰的一定是 server，接收的是瀏覽器嗎？
+Gemini：不一定。發行者可以是憑證機構、軟體開發者等，接收者含瀏覽器、應用程式、後端 server。
+使用者：Base64URL 有把加號改負號、斜線改底線，Cloudflare 說它不算轉譯。
+Gemini：指編碼變體而非程式碼轉譯，只替換字元以維持網址相容，資料本質相同。
 
 ## 練習題（LeetCode／NeetCode）
 

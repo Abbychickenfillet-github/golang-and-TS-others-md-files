@@ -10,12 +10,27 @@
 - JWT 的 `alg` 欄位只是「簽章家族 + 雜湊」的名字
 
 > 名詞全稱（縮寫先攤開，避免忘記）：
-> - **MAC ＝ Message Authentication Code，訊息鑑別碼**：統稱，凡是「用金鑰算出驗證碼、證明資料沒被改過」的做法都叫 MAC。HMAC 是其中一種，其他還有 CMAC（用 AES 算）、Poly1305（搭配 ChaCha20）。AES-GCM 的 Authentication Tag 也是內建的 MAC。
-> - **digest（摘要）**：雜湊函式的輸出，沒有金鑰、誰都算得出來。MAC 可以想成「加了金鑰的 digest」。
+> - **MAC ＝ Message Authentication Code，訊息鑑別碼**：統稱，==凡是「用金鑰算出驗證碼、證明資料沒被改過」的做法都叫 MAC==。
+> 	- HMAC 是其中一種，
+> 	- 其他還有 CMAC（用 AES 算）、
+> 	- Poly1305（搭配 ChaCha20）。
+> 	- AES-GCM 的 Authentication Tag 也是內建的 MAC。
+> 	- tag = MAC(k,m)
+> 	
+> - **digest（摘要）**：雜湊函式的輸出，沒有金鑰、誰都算得出來。
+> 	- MAC 可以想成「加了金鑰的 digest」。
+> 
 > - 嚴格來說 HS256 算出的是 MAC（對稱），RS256／ES256／EdDSA 算出的才是數位簽章（非對稱）。JWT 規格把兩種都叫 signature。
 > - **HMAC ＝ Hash-based Message Authentication Code，雜湊訊息鑑別碼**：拿一把共享金鑰（secret）搭配雜湊函式，算出一段「防偽章」。驗章的人要有**同一把金鑰**才驗得過，所以它是對稱的。
 > - **SHA ＝ Secure Hash Algorithm，安全雜湊演算法**；`SHA-256` 代表輸出 256 位元的雜湊值。
-> - **RSA**：三位發明人 Rivest–Shamir–Adleman 的姓氏縮寫（非對稱）。
+#### - **RSA**：三位發明人 Rivest–Shamir–Adleman 的姓氏縮寫（非對稱）。
+> RSA 金鑰怎麼來：隨機抽兩個大質數 p、q → n ＝ p × q 放進公鑰 (n, e) → 用 p、q 算出私鑰 d。安全性靠「只拿到 n 分解不回 p、q」。迷你例子見 [[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#rsa-primes]]。
+> 	  主要：<mark style="background: #FFB8EBA6;">加密資料</mark>、<mark style="background: #D2B3FFA6;">進行數位簽章</mark>
+> 	  Issuer公鑰加密的資料只能用接收方的私鑰去解密。發行者的私鑰進行簽署sign, 但公開的公鑰則是讓其他人用來驗證這份簽署，
+> 	  <mark style="background: #FF5582A6;">NOT：加密私鑰本身。</mark>
+> 	  保護傳輸安全方式：用一對公鑰與私鑰。
+> 	  用途：傳輸敏感資訊、驗證身分。
+> 	  
 > - **ECDSA ＝ Elliptic Curve Digital Signature Algorithm，橢圓曲線數位簽章演算法**。
 > - **EdDSA ＝ Edwards-curve Digital Signature Algorithm，愛德華曲線數位簽章演算法**。
 >
@@ -40,20 +55,89 @@
 - 換數字就是換 SHA:384／512 版本(HS384、ES512…)用的是 SHA-384／SHA-512(摘要 384／512 位元)。
 
 
-### JWT 是 JWS 的一種：所以 JWT 不能用 b64:false
+### 雜湊：signature 的核心（文氏圖與互動在互動版）
+- 雜湊函式把任意長度的輸入轉成固定長度的輸出，SHA-256 固定 256 bits。
+- 三個特點：determinism（確定性，核心）一樣的輸入一定有一樣的輸出。one-way（有去無回）無法從雜湊值反推原文，叫抗原像性。迭代結構：無法寫成代數公式，SHA-256 用 Merkle–Damgård，SHA-3 用海綿結構。
+- 內部用位移、AND、OR、XOR、模加法反覆攪碎，每個 512-bit 區塊跑 64 輪。每一步都是固定規則，所以才有確定性。
+- SHA-256 內部：8 個 32-bit 狀態值（8 × 32 ＝ 256 bits，所以輸出固定 32 bytes）、padding 三樣材料、每輪只算 a 與 e 兩個新值、Ch／Maj／ROTR／mod 2³²，互動逐輪展示在 [[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#sha-state]]
+- 初始值 H0 ＝ `6a09e667` 的算法（H1～H7 同理，用 3、5、7、11、13、17、19 的平方根；本機逐一算過都對）：
 
-```
-JWS（通用簽章格式，RFC 7515）
-├─ 一般 JWS：可以用 b64:false，此時只有 payload 不編碼
-└─ JWT（RFC 7519）：RFC 7797 第 7 節規定不得用 b64:false
-     → header、payload、signature 三段全部 Base64url 編碼
+```text
+√2 ＝ 1.41421356…        取小數部分 0.41421356…
+0.41421356… × 2³² ＝ 1779033703.95…   取整數 1779033703
+1779033703 轉 16 進位 ＝ 0x6a09e667
 ```
 
-- RFC 7519：JWT 是把 claims 寫成 JSON 物件，編碼進 JWS 或 JWE 裡。每一段都是 base64url 編碼的值。
-- RFC 7797：更新 RFC 7519，規定 JWT 不得把 "b64" 設成 false。
-- JWS 是「整個簽過章的物件」的名稱（header、payload、signature 三段都算），不是只指簽章那一段。JWT 用 JWS 當外殼裝 claims，也可以改用 JWE。
-- 講 JWT 時 header 和 payload 一定要編碼。講一般 JWS 時 payload 才可以不編碼。
-- 來源：[RFC 7519](https://rfc-editor.org/rfc/rfc7519)、[RFC 7797](https://www.rfc-editor.org/rfc/rfc7797.html)，2026-11-16 查證。
+  選平方根是常見的「nothing-up-my-sleeve」做法：常數任何人都能自己算出來，證明沒有藏後門。（此理由為常見說法；FIPS 180-4 §5.3.3 的取法依記憶，未重新對照原文）
+- 互動版有即時 SHA-256 計算與位元實驗室：[[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#hash-intro]]
+- 來源：FIPS 180-4、FIPS 202，2026-11-17 查證。⚠️ 更正 Gemini：HS256 是對稱式簽章不是加密，HMAC 沒有不可否認性。
+
+### HMAC-SHA256 內部：兩次 SHA-256
+`HMAC(secret, message) = SHA-256( (K' ⊕ opad) ‖ SHA-256( (K' ⊕ ipad) ‖ message ) )`
+
+`⊕` 是 XOR（逐位元），`‖` 是串接。HMAC 不是 SHA-256 的別名：它是「用金鑰把 SHA-256 包兩層」的做法，SHA-256 是裡面的引擎（也可以換成 SHA-512 等）。只做 `SHA-256(SHA-256(m))` 沒有金鑰，不是 HMAC。
+
+```text
+步驟 0  K'    = secret 補 0x00 到 64B（超過 64B 先 SHA-256 成 32B 再補）
+步驟 1  k_in  = K' ⊕ ipad (0x36 × 64)                       64B
+步驟 2  inner = SHA-256( k_in ‖ message )
+              64B + 83B = 147B ──▶ SHA-256 ──▶ 32B
+步驟 3  k_out = K' ⊕ opad (0x5C × 64)                       64B
+步驟 4  HMAC  = SHA-256( k_out ‖ inner )      ← 就是 HS256 的 signature
+              64B + 32B =  96B ──▶ SHA-256 ──▶ 32B
+
+SHA-256 裡面（以步驟 2 的 147B 為例）：輸入再長，輸出都是「狀態值」的大小 32B
+  147B ─補 padding→ 192B ＝ 3 塊 × 64B
+  H0(32B) ─塊1(64B)→ H1(32B) ─塊2(64B)→ H2(32B) ─塊3(64B)→ H3(32B) ＝ inner
+  每一塊 64B 被「混進」32B 的狀態，狀態大小不變，所以最後一定是 32B
+```
+
+| 名詞 | 規則 |
+|---|---|
+| `K'` | secret 補 `0x00` 到 64 bytes（SHA-256 的區塊大小）；超過 64 先 SHA-256 成 32 再補（RFC 2104 §2） |
+| `ipad`、`opad` | inner pad、outer pad 的縮寫；`0x36`、`0x5C` 各重複 64 次，與 K' 逐 byte XOR，得到內外兩把不同的子鑰匙。它們不負責補長度 |
+| SHA-256 padding | 輸入尾端補 `0x80`、補 0、再補 8 bytes 長度，湊成 64 的倍數；內外層各做一次。1 位元的 1 是「資料到此結束」的記號；原文是整數個 byte，所以它從下一個 byte 最左邊開始，加 7 個 0 湊成 `1000 0000` ＝ `0x80`（十進位 128）。例：`abc` 補成 `61 62 63 80 00…00 18`，`18`（16 進位）＝ 24 位元的長度 |
+
+- 64B ＝ 區塊大小（`K'`、`k_in`、`k_out`）；32B ＝ 輸出長度（`inner`、HMAC）；輸入長度不限。JWT 要求 secret 至少 32 bytes（RFC 7518 §3.2）
+- XOR 例：`0x64`（字母 d）⊕ `0x36` ＝ `0110 0100` ⊕ `0011 0110` ＝ `0101 0010` ＝ `0x52`（字母 R）。`0x` 是 16 進位前綴，64、36、52 都是「一個 byte 的值」，不是 bytes 數
+- 數字（secret 35B、message 83B，本機實測）：83 ＝ 20 + 1 + 62（header、`.`、payload 的 Base64url）；147 ＝ 64 + 83，補 9B 進位成 192B；96 ＝ 64 + 32，進位成 128B。35 只是測試字串的長度，HS256 的 secret 是原始位元組，沒有 DER
+- 先內層、後外層：外層的輸入要用到 inner。要兩層是為了擋長度延伸攻擊（只做 `SHA-256(secret ‖ message)`，知道雜湊值就能接資料）
+- JWT 的 message 是簽章輸入：`base64url(header) + "." + base64url(payload)` 的 ASCII 文字（RFC 7515 §2 定義、§5.1 使用）
+- 一步一步看長度的互動動畫（與瀏覽器內建 HMAC 比對）：[[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#hmac-data-flow]]
+- 來源：[RFC 2104](https://www.rfc-editor.org/rfc/rfc2104)（1997 年 2 月；ipad／opad、金鑰補齊；未提 SHA-256，區塊 64B 與輸出 32B 依 FIPS 180-4）、[RFC 7518 §3.2](https://www.rfc-editor.org/rfc/rfc7518)（2015 年 5 月）、[RFC 7515](https://www.rfc-editor.org/rfc/rfc7515)（2015 年 5 月；§5.1 原文未逐字讀到），2026-11-21 以程式實測對照；RFC 2104、7518 已分別被 RFC 6151、RFC 9864 更新，未讀更新內容
+
+### JWT 三段的編碼規則
+- JWT 三段 header、payload、signature 一律 Base64url 編碼，強制（MUST）。出處是 RFC 7515 §7.1 與 RFC 7519 §1，都在 2015 年 5 月發布。Base64url 編碼本身定義在 RFC 4648 §5（2006 年 10 月）。
+- signature 是 32 bytes 二進位（HS256），也要 Base64url 編碼才能放進 token。RFC 7797（2016 年 2 月）的 b64:false 只豁免一般 JWS 的 payload，JWT 不得使用。
+- 互動版可點三個色塊看編碼前後，也有發行者與接收者的對稱圖：[[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#jwt-shape]]、[[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#issuer-receiver]]
+
+### JWT 與 JWS 的關係（文氏圖在互動版）
+
+一句話：**JWS 是信封，JWT 是信封裡的內容規格。**
+
+| | 只有 JWS 才有 | JWT 借用 JWS 的 | 只有 JWT 才有 |
+|---|---|---|---|
+| 寫法 | JSON Serialization，可蓋多個簽章 | Compact 三段 header.payload.signature | 只能用 Compact |
+| 內容 | payload 可以是任何位元組 | payload 受簽章保護 | payload 必須是 claims JSON 物件 |
+| 編碼 | 可用 b64:false、detached payload | 每段 Base64url | 不得用 b64:false |
+
+- **JWT 沒有 JWS 的全部特性**，它只借 Compact 那一種寫法。
+- 借來的部分完全一樣：HS256 的 JWT 給任何 JWS 函式庫驗章都會通過。
+- **JWT 是「JSON-based」，但整顆 token 不是 JSON。**header 和 claims 是 JSON，各自 Base64url 編碼後用點串成一行，這叫 Compact。整顆用 JSON 物件表示的是 JSON Serialization，JWT 不用。
+- 規格現況（2026-11）：RFC 7519 是現行標準，被 RFC 7797、RFC 8725 updated（補充），沒有被 obsoleted（取代）。RFC 8725 是安全最佳實務，正由草案 draft-ietf-oauth-rfc8725bis 修訂中。
+- 文氏圖與點擊單字解釋：[[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#jwt-jws-venn]]
+
+### claims 和 payload（酬載）差在哪
+
+RFC 7519 第 1 節：「The claims in a JWT are encoded as a JSON object that is used as the payload of a JWS structure or as the plaintext of a JWE structure.」
+
+- **JWT 的 claims 先寫成一個 JSON 物件，這個物件再拿去當 JWS 的 payload。**
+- payload 是 JWS 的用語，指「信封裡那一段」，不管裝什麼。
+	- 記憶提示：pay＋load＝卡車上真正收錢的貨。
+- claims 是 JWT 的用語，指「一條條對使用者的陳述」，例如 sub、exp。
+	- 記憶提示：claim＝「我宣稱」，這張票宣稱持有人是 42 號。
+- 用語不同是因為兩層規格。換成 JWE 外殼時，JWE 改叫 plaintext，JWT 仍叫 claims。
+- 來源：[RFC 7519 §1](https://www.rfc-editor.org/rfc/rfc7519#section-1)、[RFC 7515 §7](https://www.rfc-editor.org/rfc/rfc7515#section-7)、[RFC 7797](https://www.rfc-editor.org/rfc/rfc7797.html)，2026-11-16 查證。
 
 ### b64:false 只影響 payload（RFC 7797）
 
@@ -113,6 +197,10 @@ JWS 允許不編碼，主要是為了支援：
 - 需要 key rotation 並讓驗證端自動抓新公鑰（`kid` + JWKS）
 
 ## 四、驗證時為何要指定 `algorithms: ['HS256']`
+
+- RFC 8725 §2.1 兩種攻擊：攻擊者把 alg 改成 "none"，或把 RS256 改成 HS256 並拿 RSA 公鑰當 HMAC secret（CVE-2015-9235，jsonwebtoken 4.2.2 以前）。用公鑰當 HMAC secret 驗章是漏洞，不是功能。
+- RFC 8725 §2.2：HS256 用人記得住的密碼當 secret，拿到 token 就能離線暴力猜。secret 要用密碼學亂數產生 32 bytes。
+- 256 bits 是 SHA-256 的輸出長度，2048 bits 是 RSA 金鑰長度，單位相同、量的東西不同。詳見 [[4-jwt-signing-algorithms-and-access-refresh-flow-互動版#bits-256-vs-2048]]
 
 - 擋 `alg: none`：攻擊者把 header 改成 `none`、拿掉簽章
 - 擋演算法混淆：把 `RS256` 改成 `HS256`，用公開的公鑰當 HMAC secret 簽章

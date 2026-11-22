@@ -116,6 +116,17 @@ new SignJWT(payload)                          // 要簽的資料
 
 ## i. 自我檢查：用了 session？JWS？是最新的嗎？
 
+2026-11-21 更新：`lib/jwt-session.js` 在工作區（尚未 commit）已從 HS256 改成 Ed25519 金鑰對，用 `JWT_PRIVATE_KEY` 簽章、`JWT_PUBLIC_KEY` 驗章，兩把都從環境變數讀；已 commit 的版本（HEAD）仍是 HS256 加寫在 `server.config.js` 的 secret。以下表格與 j 段的 HS256 說明，指的是 HEAD 版本。
+
+| 登入流程的哪一步 | 用 `lib/jwt-session.js` 的哪個函式 | 位置 |
+|---|---|---|
+| 登入成功，發 token | `createSession(payload, '3d', 'ACCESS_TOKEN')` | `auth/local/login`、`auth/google/login`、`auth/line/callback` |
+| 之後每個請求驗證 | `decrypt(cookie)`，取 `result.payload.userId` | 約 29 個檔案 import 這支 |
+| 登出 | `deleteSession('ACCESS_TOKEN')` | `auth/local/logout`、`auth/line/logout`、`logout` |
+| 另外簽 token | `signSession(...)` 簽 LINE Pay 的訂單暫存 | `payment/line-pay/request` |
+| 延長有效期 | `updateSession`：現在會重簽新 token，但全專案沒有人呼叫 | 只有定義 |
+
+
 | 問題 | 答案 | 依據 |
 |---|---|---|
 | 有用 session 嗎 | 有，但是「無狀態的 JWT session」：登入狀態整包放在 cookie，伺服器不存任何東西 | `createSession` 只寫 cookie，沒有 DB / Redis |
@@ -202,7 +213,10 @@ iron-session 文件在哪：
 
 - iron-session 管「登入過程中」的短暫狀態，JWT 管「登入之後」的身份
 - 專案裡 JWT 有兩個套件：`jose`（自己簽 `ACCESS_TOKEN`）與 `jsonwebtoken`（驗 LINE 的 id_token）
-- 疑點：`callback` 的 `catch` 裡寫 `Promise.reject(new Error(...))`，沒有 `throw` 或 `return`，id_token 或 nonce 驗證失敗只會 log，流程仍往下走。未實際執行驗證
+- 已修（2026-11-21）：舊版 `callback` 的 `catch` 裡寫 `Promise.reject(new Error(...))`，沒有 `throw`，id_token 或 nonce 驗證失敗只會 log，仍把 token 回傳給登入流程
+  - 實測舊程式：簽名錯誤的 id_token 照樣回傳；未處理的 rejection 還讓 Node 行程直接中止
+  - 修法：`throw`；沒有 `access_token` 或沒有 id_token 也視為失敗；`nonce` 缺少視為失敗；`state`／`nonce` 不論成敗都在 `finally` 刪除；移除會把 token 印進 log 的 `console.log(token_response)`
+  - 測試：`test/line-login-callback.test.js`，9 項通過（簽名、`aud`、`nonce`、缺 id_token、LINE 回錯、`state` 不符、無暫存）
 
 專案裡 iron-session 的實際用途：
 
