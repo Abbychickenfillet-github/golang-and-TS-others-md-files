@@ -25,7 +25,7 @@
     // 每一組是 [元件檔名, 該元件初始化後在 window 上設定的旗標名稱]
     //   pair[0]：元件檔名，用來組出元件網址
     //   pair[1]：旗標名稱，window[pair[1]] 為 true 代表頁面已經自己載入過這個元件，就不重複載
-    [['compare-table.js', '__compareTableInit'], ['term-cards.js', '__termCardsInit'], ['link-lines.js', '__linkLinesInit']].forEach(function (pair) {
+    [['compare-table.js', '__compareTableInit'], ['term-cards.js', '__termCardsInit'], ['link-lines.js', '__linkLinesInit'], ['glossary.js', '__glossaryInit']].forEach(function (pair) {
       if (window[pair[1]]) return;      // 這裡的 return 只是跳過這一組，繼續處理下一組
       var s = document.createElement('script');
       // String.prototype.replace(要找的東西, 換成什麼)：

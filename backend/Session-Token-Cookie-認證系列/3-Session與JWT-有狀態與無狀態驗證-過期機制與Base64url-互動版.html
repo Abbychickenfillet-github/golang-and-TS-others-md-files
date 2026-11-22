@@ -66,6 +66,7 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
   <h1>Session 與 JWT：有狀態 vs 無狀態驗證、過期機制、Base64url</h1>
   <div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#session</span><span class="pill">#jwt</span><span class="pill">#stateless</span><span class="pill">#cookie</span><span class="pill">#base64url</span><span class="pill">#owasp</span></div>
   <div class="meta">
+    <a href="../../index.html">← 筆記首頁</a>
     <span>更新於 2026-11-16</span>
     <span>來源：Gemini</span>
     <a href="https://gemini.google.com/app/9118a11b50bbd667" target="_blank" rel="noopener">原始對話 1</a><a href="https://gemini.google.com/app/287b2caf42deb314" target="_blank" rel="noopener">原始對話 2</a><a href="https://gemini.google.com/app/fba7a832cdf298fe" target="_blank" rel="noopener">原始對話 3</a><a href="https://gemini.google.com/app/b2a539467cfc9322" target="_blank" rel="noopener">原始對話 4</a><a href="https://gemini.google.com/app/5e31f473f93dbfee" target="_blank" rel="noopener">原始對話 5</a><a href="https://gemini.google.com/app/b6db47e361e8b160" target="_blank" rel="noopener">原始對話 6</a>
@@ -164,6 +165,34 @@ payload 其實是裸的：只做 Base64url 編碼，任何人都看得到內容�
 <p><b>o-1. 什麼時候會用到 Base64url：token 為什麼會放進網址</b></p>
 <p>1. <b>Base64url 是為了網址傳輸設計的</b>：token 有時要夾在網址參數裡傳遞，用 Base64url 編碼可以確保它在路由或解析時不會因為特殊字元而壞掉。<br>
 　　Base64url 是<b>換一套字母表</b>，而不是轉義：把 <code>+</code> 換成 <code>-</code>、<code>/</code> 換成 <code>_</code>、拿掉結尾的 <code>=</code>，編碼出來的字元全部屬於網址可以直接出現的字元，所以<mark style="background: #BBFABBA6;">放進網址時根本不需要再做百分比編碼（percent-encoding）</mark>。</p>
+<div class="enc-vs-esc" id="encode-vs-escape">
+<p><b>為什麼 + 換成 -、/ 換成 _ 不算轉義：被換掉的是「輸出用的字母表」，不是「你的原始資料」</b></p>
+<table class="compare-table">
+<thead><tr><th></th><th>轉義（percent-encoding，RFC 3986）</th><th>Base64url 編碼（RFC 4648 §5）</th></tr></thead>
+<tbody>
+<tr><th scope="row">處理對象</th><td>原始文字裡的「特殊字元」，其他字元原封不動</td><td>原始資料的「每一個位元組」，全部重新表示</td></tr>
+<tr><th scope="row">怎麼處理</th><td>把一個字元改寫成 % 加兩位 16 進位，例如空格 → %20、+ → %2B</td><td>每 3 bytes（24 bits）切成 4 組 6 bits，每組 0～63 查表換成一個字元</td></tr>
+<tr><th scope="row">+ 和 - 的關係</th><td>原文裡的 + 會被改寫成 %2B</td><td>原文裡的 + 不會變成 -。- 是查表時「第 62 號」用的字元，一般 Base64 的第 62 號用 +，Base64url 改用 -</td></tr>
+<tr><th scope="row">= 消失</th><td>沒有這回事</td><td>= 是一般 Base64 湊滿 4 個字元用的補位（padding），Base64url 在 JWT 裡直接省略</td></tr>
+<tr><th scope="row">輸入 a+b c</th><td><code>a%2Bb%20c</code>，還看得出原文</td><td><code>YStiIGM</code>，完全看不出原文</td></tr>
+<tr><th scope="row">能處理二進位嗎</th><td>主要用在文字</td><td>可以，32 bytes 的簽章、亂數都能編</td></tr>
+</tbody>
+</table>
+<p class="plain">記憶提示：<b>轉義是「挑出麻煩的字元個別改寫」，Base64url 是「整段資料重新用 64 個字母寫一遍」。</b>Base64url 只是在挑 64 個字母時，把會惹麻煩的 + / 換成 - _，所以 - 和 _ 是字母表的成員，不是 + / 的替身。<br>
+　　驗證：一般 Base64 編 2 個 bytes <code>0xFB 0xFF</code> 得到 <code>+/8=</code>，Base64url 得到 <code>-_8</code>。兩者算出的 6-bit 數字完全一樣（62、63、60），差別只在第 62、63 號查到的字元和有沒有補 =。<br>
+　　<b>這就是「編碼變體」的意思</b>：Base64url 是 Base64 的一個變體，演算法（每 6 bits 查一次表）完全相同，只差在字母表和補位規則。RFC 4648 稱它為「URL and Filename safe」字母表。其他常見變體還有 MIME 用的 Base64（每 76 個字元強制換行，RFC 2045）。變體之間不能混用解碼器，例如用一般 Base64 解碼器去解含有 - _ 的字串會失敗。<br>
+　　📖 來源：<a href="https://www.rfc-editor.org/rfc/rfc4648#section-5">RFC 4648 §5（Base64url 字母表）</a>、<a href="https://www.rfc-editor.org/rfc/rfc2045#section-6.8">RFC 2045 §6.8（MIME Base64）</a>、<a href="https://www.rfc-editor.org/rfc/rfc3986#section-2.1">RFC 3986 §2.1（percent-encoding）</a>，2026-11-17 查證，兩份皆為現行標準。</p>
+</div>
+<div class="enc-vs-esc" id="reset-link-token">
+<p><b>密碼重設、信箱驗證連結：重點是「網址裡帶一顆 token」，Base64url 只是讓它能安全放進網址的編碼</b></p>
+<ul>
+<li>這類連結的本體是一顆<b>臨時通行證</b>：伺服器產生 token，寄到使用者信箱，使用者點連結時把 token 帶回伺服器，證明「這個人收得到這個信箱」。</li>
+<li>這顆 token 通常<b>不是 JWT</b>，而是一串密碼學安全的亂數，例如 <code>randomBytes(32).toString('base64url')</code>。和產生 HS256 secret 是同一行語法，只是用途不同。</li>
+<li>OWASP Forgot Password Cheat Sheet 的要求：用密碼學安全的亂數產生、夠長、綁定單一使用者、資料庫只存它的雜湊值、只能用一次、一段時間後失效。也可以用 JWT 取代亂數，但 OWASP 提醒這會帶來 JWT 自己的漏洞。</li>
+<li>Base64url 在這裡的角色：把亂數的二進位結果變成網址安全的文字，讓 <code>?token=…</code> 不會因為 + / = 壞掉。</li>
+</ul>
+<p class="plain">📖 來源：<a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">OWASP Forgot Password Cheat Sheet</a>，2026-11-17 查證，OWASP 持續維護中的現行指南。</p>
+</div>
 <p>2. <b>為什麼 token 要放在網址</b>：因為有些情境下網址是唯一能帶資料的地方。</p>
 <ul>
 <li><b>Email 驗證連結、重設密碼連結</b>：信件只能給一個連結。使用者點下去時，可能已經不在原本的登入狀態，或是換了瀏覽器，沒有 cookie 可以帶，所以要把 token 放進網址，讓伺服器直接完成一次性的身分確認。</li>
@@ -181,7 +210,95 @@ payload 其實是裸的：只做 Base64url 編碼，任何人都看得到內容�
 <p><strong>q.</strong> <code>create session</code> 譯成「建立工作階段」或「建立會話」，不要譯成「創造一個對話」。session 在後端指伺服器與客戶端之間的一段互動期間，不是 ChatGPT 那種聊天 Chat。情境對照：一般網路架構譯「建立工作階段」，登入認證譯「建立登入狀態」，資料庫或網路連線譯「建立連線」。</p>
 <p><strong>r.</strong> 純 JWT 不含傳統的 Session ID。伺服器不在資料庫存狀態（Stateless），使用者身分、權限、過期時間都打包在 Header.Payload.Signature 裡，伺服器用密鑰驗簽章就能信任內容。常見混合用法：在 Payload 放 <code>jti</code>（JWT ID，token 識別碼）做黑名單，或搭配存在資料庫的 Refresh Token，此時 Refresh Token 的運作就很像 Session。</p>
 <p><strong>s.</strong> 簽 JWT 用 EdDSA 時，header 正確寫法是 <code>{ alg: 'EdDSA' }</code>，沒有 <code>EdDSA256</code> 這個名稱。ES256、ES384、ES512 帶數字，是因為 ECDSA 可搭 P-256、P-384、P-521 多種曲線；EdDSA 在 RFC 8037 預設搭 Ed25519 曲線，演算法名稱就叫 <code>EdDSA</code>。</p>
-<p><strong>t.</strong> 非對稱金鑰不是字串，也不是像 HS256 那樣直接傳 <code>'my-secret-key'</code>。流程是：PEM 文字（DER 二進位經 Base64 編碼、再加 <code>-----BEGIN ...-----</code> 頭尾）→ 用 jose 的 <code>importPKCS8</code>（私鑰）或 <code>importSPKI</code>（公鑰）轉成金鑰物件 → 交給 <code>.sign()</code> 或 <code>jwtVerify()</code>。私鑰常見格式是 PKCS#8，公鑰是 SPKI；舊版 RSA 私鑰標頭是 <code>BEGIN RSA PRIVATE KEY</code>（PKCS#1）。多行 PEM 放進 <code>.env</code> 時，換行要寫成 <code>\n</code> 或用引號包住多行。</p>
+<p style="margin-left:1.6em">⚠️ 更正（2026-11-17）：<a href="https://www.rfc-editor.org/rfc/rfc9864.html">RFC 9864</a>（2025-10）已把 <code>EdDSA</code> 標為 Deprecated，新程式碼改寫 <code>{ alg: 'Ed25519' }</code>，詳見 <a href="延伸/17-Curve25519-Ed25519-X25519-質數2的255次方減19-互動版.html">延伸 17：Curve25519 與 Ed25519</a>。</p>
+<p><strong>t.</strong> 非對稱金鑰不是字串，也不是像 HS256 那樣直接傳 <code>'my-secret-key'</code>。PEM 全名 Privacy-Enhanced Mail，原本是 1993 年 RFC 1421 為加密電子郵件設計的格式，郵件標準早已沒人用，只留下「Base64 加上 <code>-----BEGIN ...-----</code> 頭尾」這個文字外框；現行規格是 <a href="https://www.rfc-editor.org/rfc/rfc7468">RFC 7468</a>（2015），存金鑰、憑證仍天天在用，值得學。流程是：PEM 文字（DER 二進位經 Base64 編碼、再加 <code>-----BEGIN ...-----</code> 頭尾）→ 用 jose 的 <code>importPKCS8</code>（私鑰）或 <code>importSPKI</code>（公鑰）轉成金鑰物件 → 交給 <code>.sign()</code> 或 <code>jwtVerify()</code>。私鑰常見格式是 PKCS#8，公鑰是 SPKI；舊版 RSA 私鑰標頭是 <code>BEGIN RSA PRIVATE KEY</code>（PKCS#1）。多行 PEM 放進 <code>.env</code> 時，換行要寫成 <code>\n</code> 或用引號包住多行。</p>
+<div id="pem-inside" style="margin:10px 0 18px 1.6em">
+<p><b>PEM 裡面裝什麼：一層包一層</b>（以 Ed25519 實測：私鑰 DER 48 bytes，公鑰 DER 44 bytes）</p>
+<svg viewBox="0 0 1200 330" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="PEM、DER、PKCS#8 與 SPKI 的外框包內框結構">
+<g font-size="14" fill="var(--ink,#23303b)">
+<rect x="6" y="6" width="1188" height="318" rx="14" fill="none" stroke="var(--accent,#3f6f8f)" stroke-width="2.4"/>
+<text x="24" y="32" font-weight="700">PEM 文字外框：-----BEGIN PRIVATE KEY----- ＋ Base64（每行 64 個字元）＋ -----END PRIVATE KEY-----</text>
+<rect x="24" y="48" width="1152" height="262" rx="12" fill="none" stroke="var(--accent,#3f6f8f)" stroke-width="1.6"/>
+<text x="42" y="74" font-weight="700">Base64 解碼後：DER（唯一編碼規則）二進位，結構用 ASN.1（抽象語法標記法）描述</text>
+<rect x="42" y="90" width="560" height="204" rx="10" fill="var(--soft,#eef3f7)" stroke="var(--line,#ccd)" stroke-width="1.6"/>
+<text x="60" y="116" font-weight="700">私鑰：PKCS#8 PrivateKeyInfo</text>
+<rect x="60" y="130" width="160" height="40" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="72" y="155">version ＝ 0</text>
+<rect x="232" y="130" width="352" height="40" rx="6" fill="var(--card,#fff)" stroke="var(--warn,#c2455e)" stroke-width="2"/><text x="244" y="155">algorithm：OID 1.3.101.112（Ed25519）</text>
+<rect x="60" y="182" width="524" height="40" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="72" y="207">privateKey：32 bytes 私鑰本體</text>
+<text x="60" y="250" font-size="12" fill="var(--sub,#556)">加密版 EncryptedPrivateKeyInfo：再用密碼加密整包，</text><text x="60" y="270" font-size="12" fill="var(--sub,#556)">PEM 標頭變成 BEGIN ENCRYPTED PRIVATE KEY</text>
+<rect x="616" y="90" width="544" height="204" rx="10" fill="var(--soft,#eef3f7)" stroke="var(--line,#ccd)" stroke-width="1.6"/>
+<text x="634" y="116" font-weight="700">公鑰：SPKI SubjectPublicKeyInfo（來自 X.509）</text>
+<rect x="634" y="130" width="508" height="40" rx="6" fill="var(--card,#fff)" stroke="var(--warn,#c2455e)" stroke-width="2"/><text x="646" y="155">algorithm：OID 1.3.101.112（Ed25519）</text>
+<rect x="634" y="182" width="508" height="40" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="646" y="207">subjectPublicKey：32 bytes 公鑰本體</text>
+<text x="634" y="250" font-size="12" fill="var(--sub,#556)">PEM 標頭是 BEGIN PUBLIC KEY</text><text x="634" y="270" font-size="12" fill="var(--sub,#556)">紅框的 OID 告訴程式「這是哪種演算法的鑰匙」</text>
+</g></svg>
+<p id="der-bytes"><b>DER 是什麼</b>：DER（Distinguished Encoding Rules，唯一編碼規則，ITU-T X.690）是把 ASN.1（Abstract Syntax Notation One，抽象語法標記法：用來描述「這個結構有哪些欄位、各是什麼型別」的規格語言）定義的結構，轉成一串位元組的規則。Distinguished 的意思是同一個值只有唯一一種編法，所以對它算簽章或雜湊時，結果永遠一樣。</p>
+<p class="indent">DER 的每個欄位都寫成「Tag（型別）、Length（長度）、Value（內容）」三段，簡稱 TLV。下面是一把 Ed25519 私鑰實際匯出的 48 bytes，逐段拆開：</p>
+<pre><code>30 2e                     // Tag 30＝SEQUENCE（一組欄位），Length 0x2e＝46 bytes
+   02 01 00               // INTEGER，長 1，值 0 → version ＝ 0
+   30 05                  // SEQUENCE，長 5：演算法識別
+      06 03 2b 65 70      // OID，長 3，值 2b 65 70 → 1.3.101.112（Ed25519）
+   04 22                  // OCTET STRING（位元組串），長 34
+      04 20 02 ec ff … 22 // 裡面再包一層 OCTET STRING，長 0x20＝32：私鑰本體 32 bytes</code></pre>
+<p class="indent">白話：最外層說「後面 46 bytes 是一組」，裡面依序放版本號、演算法 OID、私鑰本體。這就是 PKCS #8 的箱子，Base64 編碼後再加上頭尾，就是你在 .env 裡看到的 PEM。</p>
+<p class="indent"><b>為什麼這裡面放的是私鑰</b>：因為這是用 <code>privateKey.export({ type: 'pkcs8' })</code> 匯出的私鑰檔，箱子的用途就是存私鑰。公鑰用 <code>publicKey.export({ type: 'spki' })</code> 另外匯出成另一個 PEM，裡面放的是公鑰本體。一個 PEM 只裝一把鑰匙。Ed25519 的私鑰箱只放 32 bytes 的私鑰，沒有附公鑰，需要時再從私鑰算出來。</p>
+<ol>
+<li><b>PKCS 是一整個系列，不是全都在講私鑰</b>：PKCS（Public-Key Cryptography Standards，公鑰密碼學標準）是 RSA 公司（RSA Data Security，1982 年由 RSA 演算法的三位發明人 Rivest、Shamir、Adleman 創立）旗下的 RSA Laboratories 在 1990 年代發布的一系列編號標準，例如 #1 講 RSA 演算法、#12 講把私鑰和憑證打包成一個檔。其中 <b>PKCS #8 專門規定「私鑰要怎麼裝箱」</b>：版本、演算法 OID、私鑰本體三個欄位。有了統一的箱子，OpenSSL、Node.js、Java、瀏覽器之間才能互相交換任何演算法的私鑰。PKCS #8 後來交給 IETF，現行版本是 <a href="https://www.rfc-editor.org/rfc/rfc5958">RFC 5958</a>（2010），現在仍天天在用。</li>
+<li><b>OID：用數字當演算法的名字</b>。OID（Object Identifier）是全球共用登記表裡的一串數字，Ed25519 是 1.3.101.112。用數字不用英文名稱，是因為名稱會有大小寫、縮寫、語言的差異（例如 node:crypto 寫 ed25519、jose 寫 Ed25519、舊的 JWT 寫 EdDSA），PEM 裡沒有寫「Ed25519」這個演算法名稱：頭尾的 BEGIN PRIVATE KEY 只說明「這是私鑰」，中間的 Base64 解開是 DER 二進位（不是雜湊過的密碼），演算法只用 OID 這串數字表示。ed25519、Ed25519 只是各函式庫自己的叫法，讀檔時由函式庫把 OID 翻成自己的名字。數字只有一種寫法、永遠不改、全球不重複，編成二進位也只要 3 bytes（<code>2b 65 70</code>）。Ed25519 公鑰 PEM 一定以 <code>MCowBQYDK2Vw</code> 開頭，其中 <code>K2Vw</code> 解碼就是這 3 bytes。</li>
+<li><b>為什麼私鑰可以再加密</b>：私鑰檔常常要存在硬碟或在團隊間傳，PKCS #8 另外定義了加密版，先用密碼推導出金鑰，再用 AES 把整包私鑰加密。只有匯出時指定 <code>cipher</code> 和 <code>passphrase</code> 才會產生：<code>privateKey.export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: '…' })</code>，標頭會變成 <code>BEGIN ENCRYPTED PRIVATE KEY</code>。讀取要用 <code>crypto.createPrivateKey({ key, passphrase })</code>；jose 的 <code>importPKCS8</code> 不吃加密版（實測會報 must be PKCS#8 formatted string）。放進 .env 或 Secret Manager 的私鑰通常不加密，因為解密用的密碼也得存在同一台伺服器上，加密的意義不大。</li>
+<li><b>X.509 是數位憑證的標準</b>：1988 年由 ITU-T（國際電信聯盟）制定，網際網路用的版本是 <a href="https://www.rfc-editor.org/rfc/rfc5280">RFC 5280</a>。HTTPS 網站的憑證就是 X.509 憑證，內容是「CA 擔保：這把公鑰屬於這個網域」。SPKI 是 X.509 憑證裡「放公鑰的那個欄位」的格式，後來也被單獨拿來存公鑰。</li>
+<li><b>為什麼叫 subjectPublicKey</b>：X.509 憑證裡有兩個角色，issuer（簽發者，也就是 CA）和 subject（主體，憑證在講的那個網站或人）。憑證要擔保的是「主體的公鑰」，所以欄位叫 subjectPublicKey。例如 example.com 的憑證寫著「這把公鑰屬於 example.com」，對應的私鑰只存在 example.com 的伺服器上。單獨存公鑰時沿用了同一個名字。</li>
+<li><b>每行 64 是 64 個字元，不是 64 bits</b>：<a href="https://www.rfc-editor.org/rfc/rfc7468">RFC 7468</a> 規定產生 PEM 時 Base64 每 64 個字元換一行。Base64 一個字元代表 6 bits，所以一行 64 字元 ＝ 384 bits ＝ 48 bytes。Ed25519 私鑰的 DER 剛好 48 bytes，所以它的 PEM 本體只有一行。這是 Node.js 匯出時固定的格式，讀取端多半不在乎每行多長，不需要去改。</li>
+<li><b>為什麼要限制每行長度</b>：PEM 原本是為電子郵件設計的，郵件系統對每行長度有上限（SMTP 規定一行最多 1000 個字元，更早的系統更短）。超過上限的行可能被郵件伺服器硬切斷或截掉，內容就壞了。所以限制的是「長度」，要避免的後果是「內容被破壞」。現在多半不是透過郵件傳，但格式沿用至今。</li>
+</ol>
+</div>
+<div id="x509-cert" style="margin:10px 0 18px 1.6em">
+<p class="bridge" style="padding:8px 14px;border-left:4px solid var(--accent,#3f6f8f);background:var(--soft,#eef3f7)"><b>為什麼接著講</b>：上面說 SPKI 來自 X.509。SPKI 只是憑證裡「放公鑰的那一格」，要分清楚「用了 SPKI 格式」和「有一張憑證」是兩回事，就得看整張憑證長什麼樣。</p>
+<p><b>X.509 憑證的定義</b>（<a href="https://www.rfc-editor.org/rfc/rfc5280#section-4.1">RFC 5280 §4.1</a>，2008，現行標準）：憑證是一份<b>由 CA 簽過名的文件</b>，內容是「這把公鑰屬於這個主體」。它由三大塊組成：</p>
+<svg viewBox="0 0 1200 300" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="X.509 憑證結構：tbsCertificate 包住 SPKI，外加 CA 簽章">
+<g font-size="14" fill="var(--ink,#23303b)">
+<rect x="6" y="6" width="1188" height="288" rx="14" fill="none" stroke="var(--accent,#3f6f8f)" stroke-width="2.4"/>
+<text x="24" y="32" font-weight="700">Certificate（整張憑證，例如 example.com 的 HTTPS 憑證）</text>
+<rect x="24" y="46" width="820" height="234" rx="12" fill="var(--soft,#eef3f7)" stroke="var(--line,#ccd)" stroke-width="1.6"/>
+<text x="42" y="72" font-weight="700">① tbsCertificate（to be signed，要被 CA 簽的內容）</text>
+<rect x="42" y="86" width="250" height="38" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="54" y="110">issuer：Let's Encrypt 的 R10</text>
+<rect x="304" y="86" width="250" height="38" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="316" y="110">subject：example.com</text>
+<rect x="566" y="86" width="260" height="38" rx="6" fill="var(--card,#fff)" stroke="var(--line,#ccd)"/><text x="578" y="110">validity：有效期間（約 90 天）</text>
+<rect x="42" y="136" width="784" height="80" rx="8" fill="var(--card,#fff)" stroke="var(--warn,#c2455e)" stroke-width="2"/>
+<text x="56" y="160" font-weight="700">subjectPublicKeyInfo（SPKI）：只有這一格是你在 .env 裡用到的格式</text>
+<text x="56" y="184">algorithm OID ＋ subjectPublicKey（example.com 的公鑰）</text>
+<text x="56" y="204" font-size="12" fill="var(--sub,#556)">另有 version、serialNumber、extensions（例如可用的網域清單）</text>
+<text x="42" y="246" font-size="13" fill="var(--sub,#556)">這一整塊編碼後，就是 CA 要簽名的內容</text>
+<rect x="862" y="46" width="314" height="110" rx="12" fill="var(--soft,#eef3f7)" stroke="var(--line,#ccd)" stroke-width="1.6"/>
+<text x="880" y="72" font-weight="700">② signatureAlgorithm</text><text x="880" y="96">CA 用哪種演算法簽</text><text x="880" y="118" font-size="12" fill="var(--sub,#556)">例如 ECDSA with SHA-256</text>
+<rect x="862" y="170" width="314" height="110" rx="12" fill="var(--hl-ok,#d8f5d8)" stroke="var(--ink,#23303b)" stroke-width="1.6"/>
+<text x="880" y="196" font-weight="700">③ signatureValue</text><text x="880" y="220">CA 用自己的私鑰</text><text x="880" y="242">對 ① 算出的簽章</text>
+</g></svg>
+<p class="indent">所以 <b>CA 的簽章只是憑證裡的第 ③ 塊</b>，不等於整張憑證。<b>SPKI 只是第 ① 塊裡的一格</b>：只拿 SPKI 存公鑰，等於只借用了「放公鑰的格子」的寫法，沒有主體、沒有期限、沒有 CA 簽名，所以不是憑證。</p>
+
+<p><b>三個常被混在一起的名詞</b>：</p>
+<ol>
+<li><b>CA（Certificate Authority，憑證機構）</b>：發憑證的<b>機構</b>，例如 Let's Encrypt（非營利組織 ISRG 經營，免費、自動化）。不是 Certified Associates。</li>
+<li><b>憑證（certificate）</b>：CA 發出來的<b>文件</b>，也就是上圖整張。網站掛著它，像店裡牆上掛的營業登記證。</li>
+<li><b>JWT（token）</b>：你的後端在使用者<b>登入後</b>發給他的通行證，像店家發給客人的會員卡。憑證證明「這個網站是誰」，token 證明「這個使用者是誰」，兩者無關。</li>
+</ol>
+
+<p><b>瀏覽器檢查憑證的流程</b>，伺服器和瀏覽器就是一般的 Web 架構：你的 Next.js 部署在 Vercel 上（伺服器），使用者開 Chrome（瀏覽器）。每次 HTTPS 連線，在送出任何 HTTP 請求之前的 TLS 握手階段就會做：</p>
+<ol>
+<li>伺服器把自己的憑證（以及中繼 CA R10 的憑證）傳給瀏覽器。</li>
+<li>瀏覽器用 R10 的公鑰驗證網站憑證上的簽章，再用根 CA（ISRG Root X1，事先內建在作業系統與瀏覽器）驗證 R10 的憑證。這一串叫憑證鏈。</li>
+<li>檢查 subject 是不是正在連的網域、有沒有過期。</li>
+<li>都通過，瀏覽器才相信「這把公鑰屬於 example.com」，接著用 X25519 協商出共同秘密，開始加密傳輸。</li>
+</ol>
+<p class="indent">Certbot 是自己架伺服器時用的代辦軟體：它向 Let's Encrypt 證明網域是你的、把憑證領回來裝進 Nginx，並在約 90 天到期前自動續期。部署在 Vercel 時，Vercel 已自動做完這些事。</p>
+
+<p><b>在你自己的專案裡，誰是 issuer、verifier、CA</b>：有兩層，各自獨立。</p>
+<ol>
+<li><b>HTTPS 層（X.509 憑證）</b>：主體＝你的網域（例如 xxx.vercel.app）；CA＝Vercel 替你申請憑證的機構；verifier＝使用者的瀏覽器。部署到 Vercel 就自動存在，你不用寫程式。本機開發用 http://localhost 時沒有這一層。</li>
+<li><b>JWT 層（Ed25519 或 HS256）</b>：issuer＝你的後端（呼叫 SignJWT 的那段程式，也可以寫進 <code>iss</code> claim）；verifier＝你的後端自己（jwtVerify），或其他拿到公鑰的服務；<b>沒有 CA</b>。驗章方信任哪把公鑰，是你直接寫在 .env 或 JWKS 設定裡決定的，不需要第三方擔保。本機開發就有這一層。</li>
+</ol>
+<p class="indent">所以不是要等到生產環境才有這些角色：JWT 層一開始就有，而且 issuer 和 verifier 都是你自己；HTTPS 層是部署後由 Vercel 和 CA 自動處理。</p>
+</div>
 <pre><code>import { generateKeyPair, SignJWT, jwtVerify } from &#x27;jose&#x27;
 
 // 1. 在記憶體產生 Ed25519（EdDSA）公私鑰對

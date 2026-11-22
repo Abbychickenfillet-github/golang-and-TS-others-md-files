@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Curve25519、Ed25519、X25519 — 質數 2^255 − 19 與官方曲線圖</title>
+<link rel="stylesheet" href="../../../assets/note-theme.css">
+<style>
+:root{ --muted:var(--sub); --accent-soft:var(--soft); }
+header.hero h1{line-height:1.4}
+.meta{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.meta a{color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+.toolbar button,.tabs button,.ctl button{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:7px 13px;font-size:.85rem;cursor:pointer;color:var(--ink);font-family:inherit;transition:.15s}
+.toolbar button:hover,.tabs button:hover,.ctl button:hover{background:var(--soft)}
+.tabs button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+mark.hl{outline:none} mark.hl-core{background:var(--hl-core)} mark.hl-warn{background:var(--hl-warn);color:var(--hl-warn-ink)}
+mark.hl-ok{background:var(--hl-ok)} mark.hl-term{background:var(--hl-term)} mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
+.indent{margin-left:1.6em;color:var(--sub)}
+.big{font-size:2.1rem;font-weight:700;color:var(--accent);letter-spacing:.02em;line-height:1.2}
+.small{font-size:.82rem;color:var(--sub)}
+.mono{font-family:"JetBrains Mono",Consolas,monospace;word-break:break-all}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+.kpi{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .v{font-size:1.4rem;font-weight:700;color:var(--accent)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.ctl label{font-size:.88rem;color:var(--sub)}
+.ctl input[type=range]{width:220px}
+.ctl select,.ctl input[type=text]{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card);color:var(--ink);font-family:inherit}
+.plot{width:100%;display:block;border:1px solid var(--line);border-radius:12px;background:var(--fig-bg);cursor:crosshair}
+.steps{counter-reset:none;margin:8px 0;padding-left:1.4em}
+.steps li{margin:4px 0}
+.fig img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+.qq{font-weight:500;margin:0 0 10px}
+textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-family:inherit;font-size:.95rem;background:var(--card);color:var(--ink)}
+.fb.ref{background:var(--soft)}
+.bridge{margin:-4px 0 14px;padding:8px 14px;border-left:4px solid var(--accent);background:var(--soft);border-radius:0 8px 8px 0;color:var(--sub)}
+</style>
+<link rel="stylesheet" href="../../../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <h1>Curve25519、Ed25519簽章、X25519 — 質數 2<sup>255</sup> − 19 與官方曲線圖</h1>
+  <div class="pills"><span class="pill">#backend</span><span class="pill">#密碼學橢圓曲線簽章</span><span class="pill">#jwt</span><span class="pill">#Ed25519</span><span class="pill">#X25519</span></div>
+  <div class="meta">
+    <span>更新於 2026-11-17</span>
+    <span>系列：Session / Token / Cookie 認證（延伸 17）</span>
+    <a href="https://gemini.google.com/share/9c9cac78809e" target="_blank" rel="noopener">原始 Gemini 對話</a>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="maskAll">🙈 全部遮起來（自己考自己）</button>
+  <button id="showAll">👀 全部顯示</button>
+</div>
+
+<section class="card" id="map">
+<p style="font-weight:700;font-size:1.1rem;margin-top:0">全篇地圖：從你的 input 到 JWT 的 output</p>
+<p>整篇只在回答一個問題：<b>header 寫 <code>alg: 'Ed25519'</code> 之後，.env 裡的私鑰和 header.payload 是怎麼變成 JWT 第 3 段簽章的</b>。下圖每個方塊都標了負責解釋它的章節，點方塊可以跳過去。</p>
+<svg viewBox="0 0 1200 330" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="全篇地圖：input 到 output">
+<defs><marker id="fm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)"/></marker></defs>
+<g font-size="14" fill="var(--ink)" text-anchor="middle">
+<text x="14" y="22" text-anchor="start" font-size="13" fill="var(--sub)">input</text>
+<a href="#s6"><polygon points="30,40 230,40 210,120 10,120" fill="var(--hl-term)" stroke="var(--ink)" stroke-width="1.6"/><text x="120" y="72" font-weight="700">輸入 ①</text><text x="120" y="94" font-size="12">.env 的 JWT_PRIVATE_KEY</text><text x="120" y="110" font-size="11" fill="var(--sub)">第 7 節產生</text></a>
+<a href="#s5-2"><rect x="262" y="40" width="200" height="80" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/><text x="362" y="72">SHA-512 展開</text><text x="362" y="94" font-size="12">→ 私密純量 s</text><text x="362" y="110" font-size="11" fill="var(--sub)">第 6 節</text></a>
+<a href="#s0-2"><rect x="494" y="40" width="250" height="80" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/><text x="619" y="66">s × B：點加法重複 s 次</text><text x="619" y="86" font-size="12">加法規則：第 1 節　mod p：第 2 節</text><text x="619" y="104" font-size="12">用 edwards25519 寫法：第 3 節</text></a>
+<a href="#s5"><polygon points="796,40 1006,40 986,120 776,120" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.6"/><text x="891" y="72" font-weight="700">輸出 ②：公鑰 A</text><text x="891" y="94" font-size="12">寫成 JWK 給驗章方</text><text x="891" y="110" font-size="11" fill="var(--sub)">第 6 節</text></a>
+<line x1="222" y1="80" x2="258" y2="80" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fm)"/>
+<line x1="462" y1="80" x2="490" y2="80" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fm)"/>
+<line x1="744" y1="80" x2="780" y2="80" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fm)"/>
+<a href="#s0"><polygon points="30,200 230,200 210,280 10,280" fill="var(--hl-term)" stroke="var(--ink)" stroke-width="1.6"/><text x="120" y="232" font-weight="700">輸入 ②</text><text x="120" y="254" font-size="12">header.payload 的字串</text><text x="120" y="270" font-size="11" fill="var(--sub)">alg 寫什麼：第 8 節</text></a>
+<a href="#s5-3"><rect x="262" y="200" width="482" height="80" fill="var(--soft)" stroke="var(--warn)" stroke-width="2.4"/><text x="503" y="230" font-weight="700">SignJWT 簽章：R ＝ r × B，S ＝ r ＋ k·s</text><text x="503" y="252" font-size="12">用到上排的 s（私鑰），所以要常數時間：第 1 節側通道</text><text x="503" y="270" font-size="11" fill="var(--sub)">完整步驟：第 6 節流程圖</text></a>
+<a href="#s5-3"><polygon points="796,200 1006,200 986,280 776,280" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.6"/><text x="891" y="232" font-weight="700">輸出 ①：簽章 R ‖ S</text><text x="891" y="254" font-size="12">64 bytes → 86 字元</text><text x="891" y="270" font-size="11" fill="var(--sub)">JWT 第 3 段</text></a>
+<line x1="222" y1="240" x2="258" y2="240" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fm)"/>
+<line x1="744" y1="240" x2="780" y2="240" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fm)"/>
+<path d="M362 120 L362 196" fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#fm)"/><text x="372" y="165" text-anchor="start" font-size="12" fill="var(--sub)">s 也拿來簽章</text>
+<text x="1100" y="160" font-size="13" fill="var(--sub)">選 Ed25519 還是</text><text x="1100" y="178" font-size="13" fill="var(--sub)">HS256：第 4 節</text>
+</g></svg>
+</section>
+
+<!-- ===================================================== 0：橢圓曲線基本定義（2026-11-19 加入） -->
+<section class="card">
+<h2 id="s0">橢圓曲線是什麼：定義、點的加法、Edwards 寫法的意義</h2>
+<p class="bridge"><b>在流程中的位置：</b>簽章時的 s × B、r × B，「×」就是曲線上的點加法重複做很多次。<br><b>為什麼接著講：</b>要知道 .env 私鑰怎麼變成簽章，得先知道曲線上的點怎麼相加。</p>
+<h3 id="s0-1">基本定義</h3>
+<p><mark class="hl hl-core" tabindex="0">橢圓曲線是滿足 y² ＝ x³ ＋ a·x ＋ b 的所有點 (x, y)，再加上一個「無窮遠點 O」</mark>。a、b 是事先選好的常數，要滿足 4a³ ＋ 27b² ≠ 0。</p>
+<p class="indent">這個條件保證曲線沒有尖角、也不會自己交叉，每一點都畫得出唯一的切線，後面的加法才能定義。</p>
+<p class="indent">名字和橢圓無關。它來自計算橢圓周長時出現的「橢圓積分」，數學家研究那個積分時遇到了這種方程式。</p>
+<p class="indent"><b>冷知識：橢圓的周長沒有簡單公式</b>。圓的周長是 2πr，橢圓（長半軸 a、短半軸 b）的周長卻要寫成積分：周長 ＝ 4a × ∫₀^(π/2) √(1 − e²·sin²θ) dθ，e² ＝ 1 − b²／a² 代表橢圓有多扁。這個積分叫「第二類完全橢圓積分」，化不成有限個加減乘除、根號與三角函數，只能用數值方法逼近。拉馬努金（Ramanujan）1914 年給的近似式 π × [3(a ＋ b) − √((3a ＋ b)(a ＋ 3b))] 誤差非常小，把 a ＝ b 代進去剛好得到 2πa。</p>
+<p class="indent">積分是把很多很小的片段加起來，算出總量，例如曲線長度或面積。</p>
+<h4 id="s0-1b">正式定義與判別式</h4>
+<p>維基百科的正式定義是「<b>光滑的、射影的、虧格為一的代數曲線，上面有一個特定的點 O</b>」，拆開來看：</p>
+<ul>
+<li>代數曲線：用多項式方程式定義的曲線，例如 y² ＝ x³ ＋ a·x ＋ b。</li>
+<li>光滑：沒有尖角、沒有自己交叉，每一點都有唯一的切線。</li>
+<li>射影：在平面之外補上「無窮遠的點」，無窮遠點 O 就是這樣補進來的。</li>
+<li>虧格為一：虧格大致是在數圖形上有幾個洞。放到複數裡看，橢圓曲線的形狀是一個甜甜圈，所以虧格為一。</li>
+<li>特定的點 O：指定它當加法的零元素。</li>
+</ul>
+<p><b>4a³ ＋ 27b² ≠ 0 在檢查「光滑」</b>。4a³ ＋ 27b² 叫判別式，等於 0 代表 x³ ＋ a·x ＋ b 有重複的根，曲線會出現奇異點：</p>
+<p class="indent">a ＝ 0、b ＝ 0 時曲線是 y² ＝ x³，原點有尖角。a ＝ −3、b ＝ 2 時曲線是 y² ＝ (x − 1)²(x ＋ 2)，在 (1, 0) 自己打結。奇異點上的切線不只一條，P ＋ P 不知道用哪一條，加法規則在那裡失效。</p>
+<p class="indent">短式 y² ＝ x³ ＋ a·x ＋ b 是從一般三次式配方化簡來的，過程要除以 2 和除以 3。數字系統的「特徵」是 2 或 3 時（1 加 2 次或 3 次就變回 0），不能除以 2 或 3，只能用長式 y² ＋ a₁xy ＋ a₃y ＝ x³ ＋ a₂x² ＋ a₄x ＋ a₆。Curve25519 的特徵是 p ＝ 2²⁵⁵ − 19，不受這個限制。</p>
+<p>密碼學用它的原因只有一個：<b>曲線上的點可以「相加」，而且相加的結果還在曲線上</b>。有了加法，就能定義純量乘法 k × P（把 P 自己加 k 次），正著算快、反推 k 難。</p>
+
+<h3 id="s0-2">點的加法：畫一條線，找第三個交點，再上下翻轉</h3>
+<p>在實數平面上，P ＋ Q 的作法是：</p>
+<ol class="steps">
+<li>畫一條直線穿過 P 和 Q。這條線一定會碰到曲線上的第三個點 R′。</li>
+<li>把 R′ 對 x 軸上下翻轉，得到的點就是 P ＋ Q。</li>
+</ol>
+<p class="indent">P 加自己（P ＋ P）時沒有「兩點」可以連線，改用 P 點的切線。P 和它的上下翻轉點相加時，連線是垂直線，碰不到第三點，結果定義成無窮遠點 O，O 的角色就像加法裡的 0。</p>
+<p><b>為什麼要上下翻轉</b>：規則是「一條直線碰到曲線的三個點，三點相加等於 O」。所以 P ＋ Q ＋ R′ ＝ O，移項得到 P ＋ Q ＝ −R′。在這條曲線上，一個點的「負」就是上下翻轉的那一點。</p>
+<p class="indent">不翻轉、直接規定 P ＋ Q ＝ R′ 的話，P ＋ O 不再等於 P，零元素就失效了。翻轉後的點也一定還在曲線上，因為方程式左邊是 y²，y 換成 −y 結果一樣。</p>
+<p><b>O 的用途</b>：把 O 當成曲線世界的「0」就好，不必想像它在哪裡。有了 O，任何點加 O 還是自己，每個點都有相反點，兩者相加等於 O。這兩條成立，k × G 這種「一直加」才定義得清楚。</p>
+<p class="indent">實務上會碰到 O：基點 G 一直加，加到第 n 次回到 O，n 就是第 5 節表格裡的子群階。X25519 若算出全零的共同秘密，通常代表對方給了不合法的公鑰，函式庫會拒絕。</p>
+<p><b>輸入的資料不會直接變成 x、y</b>：</p>
+<ol class="steps">
+<li>基點 G 的座標寫在規格裡，大家共用。</li>
+<li>私鑰是 32 bytes 隨機數展開成的純量 k，只代表「要加幾次」。</li>
+<li>公鑰 ＝ k × G，由加法公式一步步算出新的 x、y，所以一定落在曲線上。</li>
+<li>要簽的訊息先經過 SHA-512 變成一個大數字，也當成純量用，不會變成點。</li>
+<li>公鑰存成 32 bytes 時只存 y 和 x 的正負號，對方把 y 代回方程式解出 x，就還原成點。</li>
+</ol>
+<div class="ctl">
+  <label>P 的 x ＝ <b id="wPx"></b></label><input type="range" id="wP" min="-2.2" max="2.6" step="0.01" value="-1.6"><button id="wPs">P 換上／下</button>
+  <label>Q 的 x ＝ <b id="wQx"></b></label><input type="range" id="wQ" min="-2.2" max="2.6" step="0.01" value="0.6"><button id="wQs">Q 換上／下</button>
+  <button id="wSame">讓 Q ＝ P（切線）</button>
+</div>
+<canvas id="cvW" class="plot"></canvas>
+<p class="small" id="wNote"></p>
+<p>拉動時注意下方提示寫的「用了哪一條公式」：這種寫法（Weierstrass 形式）至少要分<b>割線、切線、垂直線（結果是 O）、其中一個是 O</b> 四種情況，程式裡就會出現 if／else。</p>
+
+<h3 id="s0-3">同一條曲線的三種寫法</h3>
+<table>
+<thead><tr><th>寫法</th><th>方程式</th><th>加法公式要不要分情況</th><th>誰用它</th></tr></thead>
+<tbody>
+<tr><th scope="row">Weierstrass（短形式）</th><td>y² ＝ x³ ＋ a·x ＋ b</td><td>要，割線、切線、O 各一套</td><td>P-256（ES256）、secp256k1（比特幣）</td></tr>
+<tr><th scope="row">Montgomery</th><td>B·v² ＝ u³ ＋ A·u² ＋ u</td><td>只用 u 座標時有固定步驟的 Montgomery ladder</td><td>Curve25519 → X25519</td></tr>
+<tr><th scope="row">twisted Edwards</th><td>a·x² ＋ y² ＝ 1 ＋ d·x²·y²</td><td>不用，一條公式通吃</td><td>edwards25519 → Ed25519（a ＝ −1）</td></tr>
+</tbody>
+</table>
+<p class="indent">三種寫法之間可以用代數換座標互相轉換，換的是座標系統，不是換成另一群點。第 3 節的外框圖就是 Curve25519 和 edwards25519 這一對。</p>
+
+<h3 id="s0-4">Edwards 曲線的意義：加法公式是「完整」的</h3>
+<p>Edwards 曲線是橢圓曲線的一種寫法，2007 年由數學家 Harold Edwards 提出。<mark class="hl hl-core" tabindex="0">它的意義在於加法公式是「完整」的：兩個不同的點相加、同一個點加兩次，都用同一條公式，不用分情況判斷</mark>。這樣運算更快，每次花的時間也固定，不容易被測量時間的側通道攻擊猜出私鑰，所以 Ed25519 才選它來做簽章。</p>
+<div class="si-calc mono" style="background:var(--soft);border-radius:10px;padding:10px 12px">(x₁, y₁) ＋ (x₂, y₂) ＝ ( (x₁y₂ ＋ y₁x₂) ／ (1 ＋ d·x₁x₂y₁y₂) ，(y₁y₂ − a·x₁x₂) ／ (1 − d·x₁x₂y₁y₂) )</div>
+<p class="indent">零元素是 (0, 1)，不是無窮遠點。把 d 設成 0、a 設成 1，方程式變成 x² ＋ y² ＝ 1，就是單位圓，上面的加法公式也變成三角函數的「角度相加」公式。Edwards 曲線可以想成被 d 這個係數「捏扁」的圓。</p>
+<p class="indent">Bernstein 與 Lange 在 2007 年證明，當 d 選得適當時，這條公式對曲線上任意兩點都成立：不必為 P ＋ P、P ＋ O、P ＋ (−P) 另外寫例外。edwards25519 的 d ＝ −121665／121666 就是照這個條件選的。</p>
+
+<h3 id="s0-5">測量時間的側通道攻擊是什麼</h3>
+<p><mark class="hl hl-term" tabindex="0">側通道攻擊不破解數學，而是觀察程式執行時「漏出來」的物理資訊</mark>：花了多少時間、耗了多少電、發出什麼電磁波。<b>時序攻擊（timing attack）</b>是其中測量時間的那一種。</p>
+<p class="indent">1996 年 Paul Kocher 發表論文，說明只要仔細量私鑰運算花的時間，就可能找出 Diffie–Hellman 的指數、分解 RSA 金鑰。</p>
+<p class="indent">Diffie–Hellman（1976）讓兩人在公開網路上算出同一把秘密，公式是 g<sup>x</sup> mod p，g 和 p 公開，指數 x 就是私鑰，X25519 是它的橢圓曲線版本（指數換成純量 k）。RSA（1977，Rivest、Shamir、Adleman）的公鑰含一個大數 n ＝ p × q，「分解 RSA 金鑰」就是找出秘密質數 p、q。論文標題裡的 DSS 是美國 NIST 的數位簽章標準，其中的 DSA（Digital Signature Algorithm）建在「指數很難反推」上，ECDSA（ES256）是它的橢圓曲線版本。</p>
+<p>它怎麼猜出私鑰：最直覺的純量乘法是「逐位元看私鑰 k，每一位都做一次倍乘，遇到 1 才多做一次加法」（double-and-add）。</p>
+<p class="indent">私鑰的 1 越多，總時間越長。例如 k ＝ 1011 要做 4 次倍乘、3 次加法，k ＝ 1000 只做 4 次倍乘、1 次加法。如果加法公式還要判斷「這兩點一樣嗎」，花的時間又會隨資料不同。攻擊者對同一把私鑰量幾千、幾萬次，就能用統計把每一位推出來。</p>
+<p><b>對策是常數時間（constant-time）</b>：不管私鑰或輸入是什麼，執行的步驟和時間都一樣。Montgomery ladder 每一位都固定做「一次加法＋一次倍乘」。Edwards 的完整公式沒有 if／else，兩者都是為了這件事。</p>
+<p><b>「保護」指的是：讓執行時間不洩漏私鑰</b>。Edwards 公式本身不加密，它的特點是每次點加法都走一樣的步驟、花一樣的時間，不會因為輸入不同而變快變慢。</p>
+<p class="indent">Ed25519 有三種運算會用到這條公式，差別在輸入裡有沒有秘密：</p>
+<ol class="steps">
+<li><b>算公鑰 A ＝ s × B</b>：輸入有私密純量 s。時間如果跟著 s 變，攻擊者量時間就能推出 s。</li>
+<li><b>簽章 R ＝ r × B、S ＝ r ＋ k·s</b>：輸入有 s 和由私鑰算出的 r。同樣怕時間洩漏。</li>
+<li><b>驗章 S × B、k × A</b>：輸入全是公開的資料（token 裡的 R、S，公鑰 A，基點 B）。時間就算有差異，洩漏的也只是大家本來就看得到的東西。</li>
+</ol>
+<p class="indent">所以時序攻擊真正要防的是第 1、2 種。Edwards 公式在三種運算裡都一樣快、一樣固定，被它「保護到」的是有私鑰參與的那兩種。</p>
+<p><b>後端最常碰到的例子：伺服器比對 HMAC 簽章</b>。伺服器收到一張 HS256 的 JWT，會用自己的 secret 重算一次正確簽章，再和 token 第 3 段帶來的簽章比對（伺服器用點把 token 切成三段，對前兩段的原樣字串重算，不必先解開 payload，步驟見 <a href="../4-jwt-signing-algorithms-and-access-refresh-flow-互動版.html#verify-split">第 4 篇驗章流程</a>）。用 <code>===</code> 比字串時，比到第一個不同的字元就回傳 false。</p>
+<p class="indent">攻擊者沒有 secret，但可以自己造 token，在第 3 段填一個猜的簽章送給伺服器，然後量伺服器多久回應「驗章失敗」。第 1 個字猜對時，伺服器要多比一個字才發現不同，回應就慢一點點。攻擊者不是自己在比字串，而是從伺服器的回應時間推出「前面猜對了幾個字」，再一個字一個字往下猜。</p>
+<p class="indent">Ed25519 驗章是檢查 S × B ＝ R ＋ k × A 這個等式，不是比對字串，這個問題主要出現在 HS256 這類 HMAC 簽章。下面的模擬把「伺服器比了幾個字元」當成時間：</p>
+<div class="ctl">
+  <label>伺服器重算出的正確簽章：<code>a9F3kQ7zLm2X</code>　攻擊者送來的猜測簽章</label>
+  <input type="text" id="tGuess" value="a9F0000000000" maxlength="12" size="16">
+</div>
+<pre id="tOut" class="mono"></pre>
+<pre><code>// Node.js：比對 HMAC 簽章要用常數時間比較
+import { timingSafeEqual } from 'node:crypto'
+const ok = expected.length === received.length          // 長度不同直接判錯（長度本身不是秘密）
+  &amp;&amp; timingSafeEqual(Buffer.from(expected), Buffer.from(received)) // 一定比完全部位元組才回答</code></pre>
+<p>白話：<code>timingSafeEqual</code> 不管第幾個位元組不同，都比完整串才回傳結果，回應時間就不會洩漏「猜對了幾個字」。jose 驗 HS256 時內部已經這樣做，自己手寫比對時才要記得。</p>
+</section>
+
+<!-- ===================================================== 1 -->
+<section class="card">
+<h2 id="s1">25519 是一個質數：p ＝ 2²⁵⁵ − 19</h2>
+<p class="bridge"><b>在流程中的位置：</b>每一次點加法裡的加、減、乘、除都要 mod p；.env 私鑰是 32 bytes，也是因為 p 只有 255 bits。<br><b>為什麼接著講：</b>上一節的曲線畫在實數上，但電腦存不了無限精度的小數，所以真正的座標改成 0 到 p − 1 的整數，p 就是 2²⁵⁵ − 19。</p>
+<p><mark class="hl hl-core" tabindex="0">25519 是質數 2<sup>255</sup> − 19 的縮寫</mark>：取 255 和 19 兩個數字並排。</p>
+<p class="indent">質數的英文是 prime number，簡稱 prime。這個 p 決定了曲線上所有運算的「時鐘」大小：每次加、減、乘之後都要 mod p。</p>
+<div class="kpis">
+  <div class="kpi"><div class="small">位元數</div><div class="v" id="kBits">255 bits</div><div class="small">放進 32 bytes 後，最高 1 bit 永遠是 0</div></div>
+  <div class="kpi"><div class="small">十進位位數</div><div class="v" id="kDigits">77 位</div><div class="small">大約 5.79 × 10<sup>76</sup>：計算機顯示 5.7896…e76，e76 就是 × 10<sup>76</sup>。log<sub>10</sub>2<sup>255</sup> ＝ 255 × 0.30103 ≈ 76.76，10<sup>0.76</sup> ≈ 5.79</div></div>
+  <div class="kpi"><div class="small">十六進位結尾</div><div class="v mono">…ffed</div><div class="small">0x100 − 0x13 ＝ 0xed，也就是減 19</div></div>
+  <div class="kpi"><div class="small">安全強度</div><div class="v">約 128 bits</div><div class="small">曲線的子群階約 2<sup>252</sup>，最好的通用攻擊（Pollard rho）約要 2<sup>126</sup> 步</div></div>
+</div>
+<div class="ctl"><button id="btnPrime">用瀏覽器 BigInt 算一次 p 並做質數測試</button></div>
+<pre id="primeOut" class="mono">（按上面的按鈕）</pre>
+
+<h3 id="s1-2">為什麼挑「2 的次方減一個小數字」</h3>
+<p>因為 <mark class="hl hl-term" tabindex="0">2<sup>255</sup> ≡ 19（mod p）</mark>。</p>
+<p class="indent">p ＝ 2<sup>255</sup> − 19，移項就得到 2<sup>255</sup> ＝ p ＋ 19，所以 2<sup>255</sup> 除以 p 餘 19。</p>
+<p>為什麼偏偏是 19：<b>19 是讓 2<sup>255</sup> − c 成為質數的最小 c</b>，所以 p 是小於 2<sup>255</sup> 的最大質數（c ＝ 1 到 18 都是合數，下一個可用的是 31）。Bernstein 在 <a href="https://cr.yp.to/ecdh/curve25519-20060209.pdf">Curve25519 原始論文（2006）</a>第 4 節比較了 2<sup>255</sup>＋95、2<sup>255</sup>−19、2<sup>255</sup>−31、2<sup>254</sup>＋79、2<sup>253</sup>＋51、2<sup>253</sup>＋39 六個候選，選了偏移量最小的 19。</p>
+<p class="indent">偏移量越小，化簡時「乘 c」的那一步越便宜，進位也越少。選 255 而不是 256，是為了讓 32 bytes 留下 1 個空 bit 承接進位。</p>
+<p>CPU 做 mod p 時不必真的做除法：把大數切成「高位 hi」和「低 255 bits 的 lo」，用 lo ＋ 19 × hi 取代原數。這只需要位移、乘 19、加法。</p>
+<div class="ctl">
+  <label>任意大整數 n（十進位）</label>
+  <input type="text" id="redIn" size="60" value="">
+  <button id="btnRed">一步一步化簡 n mod p</button>
+</div>
+<ol class="steps" id="redOut"></ol>
+</section>
+
+<!-- ===================================================== 2 -->
+<section class="card">
+<h2 id="s2">同一條曲線，兩種寫法，兩種用途</h2>
+<p class="bridge"><b>在流程中的位置：</b>決定 header 的 alg 寫 Ed25519（output 是簽章），還是用 X25519（output 是共同秘密，拿去加密）。<br><b>為什麼接著講：</b>有了 p 還要選一條方程式，25519 家族用了兩種寫法，各自產生不同的 output。</p>
+<p>RFC 7748 定義 <b>Curve25519</b>（Montgomery 形式），RFC 8032 定義 <b>edwards25519</b>（twisted Edwards 形式）。兩者用<mark class="hl hl-term" tabindex="0">雙有理映射（birational map）</mark>一一對應，是同一群點換了座標。</p>
+<p class="indent">X25519 是建在 Curve25519 上的「金鑰協商函式」。Ed25519 是建在 edwards25519 上的「簽章演算法」。名字的前綴 X、Ed 告訴你用途，25519 告訴你是同一個質數體。</p>
+<svg viewBox="0 0 1200 420" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="25519 家族外框包內框結構圖">
+  <rect x="10" y="10" width="1180" height="400" rx="18" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+  <text x="30" y="44" font-size="20" font-weight="700" fill="var(--ink)">有限體 F<tspan baseline-shift="sub" font-size="13">p</tspan>，p ＝ 2²⁵⁵ − 19（所有座標都是 0 到 p−1 的整數，運算都 mod p）</text>
+  <!-- 左：Montgomery -->
+  <rect id="boxMont" x="40" y="70" width="500" height="320" rx="14" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/>
+  <text x="60" y="104" font-size="19" font-weight="700" fill="var(--accent)" data-gl="Curve25519">Curve25519（Montgomery 形式）</text>
+  <text x="60" y="134" font-size="16" fill="var(--ink)">v² ＝ u³ ＋ 486662·u² ＋ u</text>
+  <text x="60" y="160" font-size="14" fill="var(--sub)">基點 u ＝ 9，cofactor（餘因子）＝ 8，規格：RFC 7748</text>
+  <rect x="70" y="190" width="440" height="180" rx="12" fill="var(--card)" stroke="var(--accent)" stroke-width="1.6"/>
+  <text x="90" y="224" font-size="18" font-weight="700" fill="var(--ink)" data-gl="X25519">X25519：Diffie–Hellman 函式</text>
+  <text x="90" y="254" font-size="15" fill="var(--ink)">輸入：自己的私鑰（32 bytes）＋ 對方公鑰（32 bytes）</text>
+  <text x="90" y="280" font-size="15" fill="var(--ink)">輸出：共同秘密（32 bytes）</text>
+  <text x="90" y="312" font-size="14" fill="var(--sub)">只用 u 座標，演算法叫 Montgomery ladder</text>
+  <text x="90" y="338" font-size="14" fill="var(--sub)">用途：金鑰協商（TLS 1.3、SSH、WireGuard）</text>
+  <!-- 中：映射 -->
+  <line x1="548" y1="230" x2="652" y2="230" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#ah)" marker-start="url(#ah2)"/>
+  <text x="600" y="214" font-size="14" text-anchor="middle" fill="var(--ink)">雙有理映射</text>
+  <text x="600" y="256" font-size="12" text-anchor="middle" fill="var(--sub)">u ＝ (1＋y)/(1−y)</text>
+  <!-- 右：Edwards -->
+  <rect id="boxEd" x="660" y="70" width="500" height="320" rx="14" fill="var(--soft)" stroke="var(--line)" stroke-width="2"/>
+  <text x="680" y="104" font-size="19" font-weight="700" fill="var(--accent)">edwards25519（twisted Edwards 形式）</text>
+  <text x="680" y="134" font-size="16" fill="var(--ink)">−x² ＋ y² ＝ 1 ＋ d·x²·y²</text>
+  <text x="680" y="160" font-size="14" fill="var(--sub)">d ＝ −121665 / 121666（mod p），規格：RFC 8032</text>
+  <rect x="690" y="190" width="440" height="180" rx="12" fill="var(--card)" stroke="var(--accent)" stroke-width="1.6"/>
+  <text x="710" y="224" font-size="18" font-weight="700" fill="var(--ink)" data-gl="Ed25519">Ed25519：EdDSA 簽章</text>
+  <text x="710" y="254" font-size="15" fill="var(--ink)">私鑰 32 bytes → 公鑰 32 bytes</text>
+  <text x="710" y="280" font-size="15" fill="var(--ink)">簽章 64 bytes（R 32 ＋ S 32），內建 SHA-512</text>
+  <text x="710" y="312" font-size="14" fill="var(--sub)">Edwards 加法公式不必分「相同點／不同點」兩種情況</text>
+  <text x="710" y="338" font-size="14" fill="var(--sub)">用途：簽章（JWT、SSH 金鑰、Git commit）</text>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+    <marker id="ah2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="var(--accent)"/></marker>
+  </defs>
+</svg>
+<p><mark class="hl hl-warn" tabindex="0">同一個人的 Ed25519 金鑰和 X25519 金鑰要分開產生</mark>。</p>
+<p class="indent">兩條曲線雖然可以互相換座標，但一把金鑰同時拿來簽章與協商，會讓兩種協定的安全證明互相干擾。這也是 RFC 8725 §3.1「一把金鑰只配一種演算法」的精神。</p>
+<h3 id="s2-2">Ed25519 只簽章，曲線本身不加密</h3>
+<p><mark class="hl hl-core" tabindex="0">Ed25519 只負責簽章，不加密</mark>。用 Ed25519 簽的 JWT，payload 只做了 Base64url 編碼，任何人都能解開來看。</p>
+<p class="indent">簽章保護的是「沒被改過、確實是持有私鑰的人發的」，不保護「別人看不到」。</p>
+<p>曲線提供的是一道難題：<b>已知 G 和 k × G，反推 k 很難</b>（橢圓曲線離散對數問題）。簽章和金鑰協商都建立在這道難題上，曲線不會直接把明文變成密文。</p>
+<p>需要加密時，是三棒接力：X25519 先讓雙方算出同一把共同秘密 → HKDF（金鑰衍生函式）把共同秘密展開成對稱金鑰 → AES-256-GCM 或 ChaCha20-Poly1305 用這把金鑰加密內容。HTTPS、JWE 的 <code>ECDH-ES</code>、HPKE（<a href="https://www.rfc-editor.org/rfc/rfc9180">RFC 9180</a>）都是這個結構。</p>
+<svg viewBox="0 0 1200 170" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="曲線加密的三棒接力流程圖">
+  <defs><marker id="fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)"/></marker></defs>
+  <g font-size="15" fill="var(--ink)" text-anchor="middle">
+  <polygon points="30,50 210,50 190,120 10,120" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="110" y="80">自己的私鑰</text><text x="110" y="102">＋ 對方的公鑰</text>
+  <line x1="205" y1="85" x2="250" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fb)"/>
+  <rect x="252" y="50" width="190" height="70" fill="var(--hl-term)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="347" y="80" font-weight="700">X25519</text><text x="347" y="102" font-size="13">曲線只在這一棒</text>
+  <line x1="442" y1="85" x2="487" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fb)"/>
+  <rect x="489" y="50" width="190" height="70" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="584" y="80" font-weight="700">HKDF</text><text x="584" y="102" font-size="13">秘密 → 對稱金鑰</text>
+  <line x1="679" y1="85" x2="724" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fb)"/>
+  <rect x="726" y="50" width="210" height="70" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="831" y="80" font-weight="700">AES-256-GCM</text><text x="831" y="102" font-size="13">真正加密明文的一棒</text>
+  <line x1="936" y1="85" x2="981" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fb)"/>
+  <polygon points="1003,50 1190,50 1170,120 983,120" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="1086" y="90">密文</text>
+  <text x="600" y="150" font-size="13" fill="var(--sub)">平行四邊形＝資料，矩形＝處理（ISO 5807）</text>
+  </g>
+</svg>
+</section>
+
+<!-- ===================================================== 3 -->
+<section class="card">
+<h2 id="s3">實務上什麼場合用哪一個</h2>
+<p class="bridge"><b>在流程中的位置：</b>決定你的 .env 放一把 HS256 secret，還是放一對 Ed25519 公私鑰。<br><b>為什麼接著講：</b>知道兩種寫法各做什麼，接著看自己的專案該選哪一個。</p>
+<p>判斷只看一件事：<mark class="hl hl-core" tabindex="0">要證明「這是我簽的」就用 Ed25519，要和對方算出「同一把秘密」就用 X25519</mark>。</p>
+<svg viewBox="0 0 1200 600" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="選擇 Ed25519 或 X25519 的流程圖（ISO 5807）">
+  <defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)"/></marker></defs>
+  <g font-size="15" fill="var(--ink)" text-anchor="middle">
+  <!-- 起點：橢圓 -->
+  <ellipse cx="600" cy="40" rx="150" ry="28" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="600" y="46">開始：要用公私鑰做什麼？</text>
+  <line x1="600" y1="68" x2="600" y2="100" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <!-- 判斷 1：菱形 -->
+  <polygon points="600,102 760,160 600,218 440,160" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="600" y="155">目的是簽章，</text><text x="600" y="176">還是金鑰協商？</text>
+  <line x1="440" y1="160" x2="300" y2="160" stroke="var(--ink)" stroke-width="1.6"/>
+  <line x1="300" y1="160" x2="300" y2="230" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <text x="372" y="150" font-size="13" fill="var(--sub)">簽章</text>
+  <line x1="760" y1="160" x2="900" y2="160" stroke="var(--ink)" stroke-width="1.6"/>
+  <line x1="900" y1="160" x2="900" y2="290" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <text x="830" y="150" font-size="13" fill="var(--sub)">金鑰協商</text>
+  <!-- 判斷 2 -->
+  <polygon points="300,232 470,290 300,348 130,290" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="300" y="285">簽和驗都在</text><text x="300" y="306">同一個後端？</text>
+  <line x1="130" y1="290" x2="80" y2="290" stroke="var(--ink)" stroke-width="1.6"/>
+  <line x1="80" y1="290" x2="80" y2="400" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <text x="106" y="280" font-size="13" fill="var(--sub)">是</text>
+  <line x1="300" y1="348" x2="300" y2="400" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <text x="318" y="378" font-size="13" fill="var(--sub)">否</text>
+  <!-- 處理：直角矩形 -->
+  <rect x="10" y="402" width="140" height="56" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="80" y="426">HS256 也夠</text><text x="80" y="446" font-size="12" fill="var(--sub)">一把 secret</text>
+  <rect x="200" y="402" width="200" height="56" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="300" y="436" font-weight="700">Ed25519 簽章</text>
+  <rect x="800" y="292" width="200" height="56" fill="var(--hl-term)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="900" y="326" font-weight="700">X25519 協商</text>
+  <line x1="300" y1="458" x2="300" y2="490" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <line x1="900" y1="348" x2="900" y2="390" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fa)"/>
+  <!-- 資料：平行四邊形 -->
+  <polygon points="140,492 520,492 480,588 100,588" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="310" y="518" font-size="14">JWT：alg 寫 Ed25519（舊寫法 EdDSA）</text>
+  <text x="310" y="542" font-size="14">SSH 登入金鑰：ssh-ed25519</text>
+  <text x="310" y="566" font-size="14">Git commit 簽章、套件發布簽章</text>
+  <polygon points="700,392 1180,392 1140,520 660,520" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>
+  <text x="920" y="420" font-size="14">HTTPS（TLS 1.3）：X25519MLKEM768 混合協商</text>
+  <text x="920" y="444" font-size="14">SSH 連線：curve25519-sha256</text>
+  <text x="920" y="468" font-size="14">WireGuard VPN、Signal 端對端加密</text>
+  <text x="920" y="492" font-size="14">JWE：alg ECDH-ES ＋ crv X25519</text>
+  </g>
+</svg>
+<p>後端寫 Session／JWT 時，大多數人只會直接碰到左邊那條路：<b>自己的 API 自己簽、自己驗，用 HS256 就夠</b>。</p>
+<p class="indent">要讓別的服務只拿公鑰就能驗（微服務、第三方、前端驗簽），才需要換成 Ed25519 或 ES256。HTTPS 底下的 X25519 由瀏覽器和伺服器的 TLS 函式庫自動處理，寫應用程式時通常不用自己呼叫。</p>
+<p><b>Ed25519 和 ES256（P-256）怎麼選</b>：兩者安全強度同為約 128 bits。Ed25519 的簽章是確定性的（同訊息同金鑰，簽出來一樣），不靠每次的隨機數，少一個實作出錯的地方。ES256 的優點是硬體（HSM、手機安全晶片、舊版雲端 KMS）支援較早。2023 年 NIST 發布 FIPS 186-5，EdDSA 已列入核准的簽章演算法。</p>
+</section>
+
+<!-- ===================================================== 4 -->
+<section class="card">
+<h2 id="s4">官方曲線圖：v² ＝ u³ ＋ 486662·u² ＋ u</h2>
+<p class="bridge"><b>在流程中的位置：</b>圖 B 的 k × G，就是「.env 私鑰 → 公鑰」那一步的縮小版。<br><b>為什麼接著講：</b>選定 Ed25519 之後，用圖看第 1 節的點加法怎麼一步步跳出公鑰。</p>
+<p>RFC 7748 §4.1 的官方參數只有幾個數字，曲線圖要分兩個世界來看。</p>
+<div class="tabs ctl">
+  <button class="on" data-tab="real">A. 實數平面上的形狀</button>
+  <button data-tab="ff">B. 有限體上的點雲（真正用來算的樣子）</button>
+</div>
+
+<div id="tab-real">
+  <div class="ctl">
+    <label>A ＝ <b id="aVal">6</b></label>
+    <input type="range" id="aRange" min="2.2" max="12" step="0.1" value="6">
+    <button id="aReal">切到官方 A ＝ 486662</button>
+  </div>
+  <canvas id="cvReal" class="plot"></canvas>
+  <p class="small" id="realNote"></p>
+</div>
+
+<div id="tab-ff" hidden>
+  <div class="ctl">
+    <label>迷你質數 p</label>
+    <select id="pSel">
+      <option value="61">61 ＝ 2⁶ − 3</option>
+      <option value="109" selected>109 ＝ 2⁷ − 19（和真的一樣「減 19」）</option>
+      <option value="251">251 ＝ 2⁸ − 5</option>
+    </select>
+    <label>私鑰 k ＝ <b id="kVal">1</b></label>
+    <input type="range" id="kRange" min="1" max="10" value="1">
+    <button id="btnWalk">播放 G、2G、3G…</button>
+  </div>
+  <canvas id="cvFF" class="plot"></canvas>
+  <p class="small" id="ffNote"></p>
+</div>
+
+<h3 id="s4-2">怎麼讀這兩張圖</h3>
+<p>(a) 圖 A 是把 u、v 當實數畫出來的形狀。官方 A ＝ 486662 很大，左邊那圈「蛋」落在 u ≈ −486662 到 u ≈ −0.000002 之間，和右邊的分支放在同一張圖會看不到，所以先用小 A 看形狀。</p>
+<p>(b) 圖 B 才是密碼學真正用的曲線：u、v 都是 0 到 p−1 的整數，「在曲線上」的意思是 v² 和 u³ ＋ A·u² ＋ u 除以 p 的餘數相同。點會散成一片雲，沒有連續的線。</p>
+<p class="indent">點雲上下對稱：(u, v) 在曲線上，(u, p−v) 也在，因為 (p−v)² ≡ v²（mod p）。</p>
+<p>(c) 公鑰的產生方式是 <mark class="hl hl-core" tabindex="0">公鑰 ＝ k × G</mark>：從基點 G 出發，用曲線加法跳 k 次。正著跳很快，從終點反推 k（離散對數問題）在 p ≈ 2<sup>255</sup> 時算不出來。</p>
+<p class="indent"><b>k × G 讀作「k 倍的 G」</b>：把點 G 自己加 k 次。不能反過來讀成「G 倍的 k」，因為 k 是數字（次數），G 是點，次數只能是數字。</p>
+<p class="indent"><b>純量（scalar）</b>是一個普通整數，用來和「曲線上的點」區分。曲線密碼學裡有兩種東西：數字和點。點可以和點相加，點可以乘上一個純量（＝自己加自己很多次，叫純量乘法），但兩個點不能相乘。私鑰是純量，公鑰是點，所以 Ed25519 的私鑰展開後那個 s 要特別叫「私密純量」：它是要拿來乘基點的那個數字。</p>
+<p class="indent">圖 B 預設的 G 是「階最大」的點，跳躍路線最長。以 p ＝ 109 為例，u ＝ 9 的點只要跳 8 次就回到原點，階太小、不適合當基點：私鑰只有 8 種可能，一下就猜完。真的 Curve25519 選 u ＝ 9，是因為它在那條曲線上的階是約 2<sup>252</sup> 的大質數。</p>
+<p>(d) 真曲線的官方參數：</p>
+<table>
+<thead><tr><th>參數</th><th>值</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">p</th><td class="mono">2²⁵⁵ − 19</td><td>座標所在的質數體</td></tr>
+<tr><th scope="row">A</th><td class="mono">486662</td><td>Montgomery 方程式的係數，是滿足安全條件的最小值</td></tr>
+<tr><th scope="row">基點 u</th><td class="mono">9</td><td>所有人共用的起點 G</td></tr>
+<tr><th scope="row">子群階 order</th><td class="mono">2²⁵² ＋ 0x14def9dea2f79cd65812631a5cf5d3ed</td><td>從 G 跳幾次會回到原點</td></tr>
+<tr><th scope="row">cofactor</th><td class="mono">8</td><td>整條曲線的點數 ＝ 8 × order，所以 X25519 會把私鑰最低 3 bits 清成 0</td></tr>
+</tbody>
+</table>
+</section>
+
+<!-- ===================================================== 5 -->
+<section class="card">
+<h2 id="s5">crv 欄位：JWK 用它說明是哪條曲線</h2>
+<p class="bridge"><b>在流程中的位置：</b>output 端：公鑰 A 寫成 JWK 給驗章方，簽章寫進 JWT 第 3 段。本節的流程圖把兩個 input 到兩個 output 完整接起來。<br><b>為什麼接著講：</b>公鑰算出來是一個點，要交給別的服務驗章，就得寫成 JWK 這種 JSON 格式。</p>
+<p><code>crv</code> 是 curve 的縮寫。它出現在兩個地方：jose 的 <code>generateKeyPair('EdDSA', { crv: 'Ed25519' })</code> 選項，以及 JWK（JSON Web Key，用 JSON 表示一把金鑰）的欄位。</p>
+<pre><code>// Ed25519 公鑰的 JWK（下面這段是 curve25519-demo.mjs 實際跑出來的）
+{ "kty": "OKP", "crv": "Ed25519", "x": "Lq5Dd-tAPt7vQVosnIpN7dPiLcOwNR0YIPWPXgzk4-s" }
+// X25519 公鑰：同樣是 OKP，crv 換成 X25519
+{ "kty": "OKP", "crv": "X25519",  "x": "kNlgMfi2tq3E0ZbsaiVlco9Zhux6NWhM-XpbjIae5ko" }
+// 對照 ES256 用的 P-256：kty 是 EC，要 x、y 兩個座標
+{ "kty": "EC",  "crv": "P-256",   "x": "…", "y": "…" }
+// 對照 HS256 的 secret：kty 是 oct，沒有 crv，只有 k
+{ "kty": "oct", "k": "…" }</code></pre>
+<p>上面三段 JSON 的白話：25519 家族的公鑰本身就是 32 bytes 的字串，所以 kty 寫 OKP（Octet Key Pair，位元組金鑰對），只放一個 x。P-256 的公鑰是曲線上的點，要放 x、y 兩個座標。</p>
+<p class="indent"><b>kty 的四種值</b>：kty（key type）先分大類。oct（octet sequence，位元組序列）是對稱金鑰，例如 HS256 的 secret，它只是一串 bytes，沒有公鑰也沒有曲線，所以 JWK 只有 k 一個欄位（Base64url 後的 secret）；RSA 是 RSA 金鑰；EC 是 P-256 這類 Weierstrass 曲線；OKP（Octet Key Pair，位元組金鑰對）是 Ed25519、X25519。octet＝8 bits＝1 byte。</p>
+<p class="indent">x 欄位是 32 bytes 公鑰做 Base64url 編碼後的結果：32 bytes ＝ 10 組 3 bytes 又 2 bytes，10 × 4 ＋ 3 ＝ 43 個字元。</p>
+<p class="indent">這 32 bytes 怎麼來：Ed25519 公鑰存點的 y 座標（小於 p，所以只佔 255 bits），最高那個空出來的 bit 拿來存 x 的正負號。X25519 公鑰存 u 座標，最高 bit 固定忽略。私鑰則是 32 bytes 的隨機數，不必小於 p。</p>
+<h3 id="s5-2">私鑰怎麼展開：SHA-512 的 padding 與輪數</h3>
+<p>Ed25519 的 32 bytes 私鑰是安全亂數，跟使用者密碼無關。簽章時函式庫把它做 SHA-512，得到 64 bytes（<a href="https://www.rfc-editor.org/rfc/rfc8032#section-5.1.5">RFC 8032 §5.1.5</a>）：</p>
+<p class="indent">前 32 bytes 清掉幾個 bit 後，變成私密純量 s（見第 5 節），公鑰 ＝ s × 基點。後 32 bytes 和訊息一起再雜湊一次，產生這次簽章用的 nonce，所以同一則訊息簽出來永遠一樣。</p>
+<p><b>四樣東西不要混在一起</b>：</p>
+<ol class="steps">
+<li><b>私鑰（32 bytes）</b>：作業系統用熵（硬體雜訊等不可預測的來源）抽出的亂數。這一步<b>沒有用到 SHA-512</b>。</li>
+<li><b>SHA-512 展開（64 bytes）</b>：要算公鑰或簽章時，函式庫才把私鑰丟進 SHA-512。這種「把一把短秘密展開成好幾段材料」的做法叫金鑰衍生。</li>
+<li><b>s（前 32 bytes）</b>：清掉幾個固定的 bit 後，當成一個整數讀。s 不是佔位符，是真的算出來的數字，大約 77 位數，太長了才用 s 代稱。<b>prefix（後 32 bytes）</b>：用來產生每次簽章的 r。</li>
+<li><b>共同秘密（32 bytes）</b>：這是 <b>X25519</b> 的產物，不是上面那 64 bytes。兩個人各用「自己的私鑰 ＋ 對方的公鑰」算出同一串 32 bytes，再交給 HKDF 展開成 AES-256-GCM 的金鑰去加密（第 3 節三棒接力）。Ed25519 簽章沒有共同秘密。</li>
+</ol>
+<p class="indent"><b>為什麼 Ed25519 用 SHA-512 不用 SHA-256</b>：SHA-512 輸出 64 bytes，剛好切成 s 和 prefix 兩半；SHA-256 只輸出 32 bytes，不夠分。RFC 8032 規定 Ed25519 一定用 SHA-512。JWT 的 HS256、RS256、ES256 才是用 SHA-256。</p>
+<p class="indent"><b>「把 B 加 s 次」實際上怎麼算</b>：s 有 77 位數，真的一次一次加永遠加不完。函式庫用倍加：B ＋ B ＝ 2B，2B ＋ 2B ＝ 4B，再 8B、16B…，大約 255 次倍乘再搭配加法就湊出 s 倍。為了常數時間，實作會讓每一位都做同樣的步驟（第 1 節側通道）。</p>
+<p>SHA-512 和 SHA-256 是同一個家族：8 個狀態值、padding、一輪只算 a 與 e 兩個新值，規則相同，只是 SHA-512 每個狀態值 64 bits（8 × 64 ＝ 512 bits ＝ 64 bytes）、一塊 128 bytes、跑 80 輪。內部怎麼運作統整在 <a href="../4-jwt-signing-algorithms-and-access-refresh-flow-互動版.html#sha-state">第 4 篇的雜湊段落</a>（可逐輪播放）。</p><p class="indent">輪數是設計者留的安全餘裕：公開攻擊只對減少輪數的 SHA-256 找到碰撞，2024 年的紀錄是 31 步碰撞與 39 步半自由起點碰撞，完整 64 輪仍沒被攻破。</p>
+<div class="fig"><img src="../../../obsidian-attachment/%E5%AD%B8%E7%BF%92-Cookie%E8%88%87Session%E8%AA%8D%E8%AD%89%20(2026-11)/Cookie%E8%88%87Session%E8%AA%8D%E8%AD%89_%E7%B7%A8%E8%BC%AF%E5%99%A8_jwt-session%E7%9A%84signSession%E8%A8%AD%E5%AE%9AHS256_2026-11-15.png" alt="jwt-session 的 signSession 設定 HS256 截圖"><p class="small">票務系統專案的 signSession 用 <code>setProtectedHeader({ alg: 'HS256' })</code>，這就是本系列追問 Ed25519 的起點（截圖 2026-11-15）。</p></div>
+<h3 id="s5-3">兩把鑰匙怎麼來、header.payload 怎麼簽、怎麼驗</h3>
+<p>曲線和 JWT 的連接點只有一個：<b>私鑰是純量，公鑰、簽章裡的 R 是曲線上的點，header.payload 先經過 SHA-512 變成純量</b>。曲線上真正被執行的動作，只有第 1 節的點加法（重複做就是純量乘法）。完整步驟依 <a href="https://www.rfc-editor.org/rfc/rfc8032#section-5.1">RFC 8032 §5.1</a>，B 是基點，L 是子群階：</p>
+<p><b>A ＝ s × B 每個符號是什麼</b>：</p>
+<ul>
+<li><b>B（基點）</b>：規格寫死的一個固定點，全世界用 Ed25519 的人都用同一個 B。它是起點，不是秘密。</li>
+<li><b>s（私密純量）</b>：一個很大的整數，由 .env 私鑰經過 SHA-512 算出來。它是要保密的「次數」。</li>
+<li><b>×（純量乘法）</b>：把 B 自己加 s 次，每加一次用第 1 節的點加法。</li>
+<li><b>A（公鑰）</b>：加完落腳的那一點，存成 32 bytes，可以公開。</li>
+</ul>
+<p class="indent">比喻：大富翁的起點格是 B，你偷偷決定走 s 步，停下來的格子是 A。大家都看得到起點和停下來的位置，但這個棋盤是第 5 節圖 B 那種看不出規律的點雲，從位置推不回你走了幾步。</p>
+<svg viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="Ed25519 金鑰產生、簽章、驗章流程圖（ISO 5807）">
+<defs><marker id="fk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)"/></marker></defs>
+<g font-size="14" fill="var(--ink)" text-anchor="middle">
+<text x="14" y="30" text-anchor="start" font-weight="700" font-size="16" fill="var(--accent)">A. 產生兩把鑰匙（只做一次）</text>
+<polygon points="34,50 214,50 194,120 14,120" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="114" y="80">作業系統亂數</text><text x="114" y="100" font-weight="700">私鑰 32 bytes</text>
+<rect x="250" y="50" width="200" height="70" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/><text x="350" y="80">SHA-512 展開</text><text x="350" y="100" font-size="12">得到 64 bytes</text>
+<rect x="486" y="50" width="200" height="70" fill="var(--soft)" stroke="var(--warn)" stroke-width="2.4"/><text x="586" y="80">前半清幾個 bit</text><text x="586" y="100" font-size="12">→ 私密純量 s；後半 → prefix</text>
+<rect x="722" y="50" width="220" height="70" fill="var(--hl-term)" stroke="var(--warn)" stroke-width="2.4"/><text x="832" y="80" font-weight="700">A ＝ s × B</text><text x="832" y="100" font-size="12">Edwards 加法重複做</text>
+<polygon points="998,50 1186,50 1166,120 978,120" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="1082" y="80" font-weight="700">公鑰 A</text><text x="1082" y="100" font-size="12">存成 32 bytes（JWK 的 x）</text>
+<line x1="208" y1="85" x2="246" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="450" y1="85" x2="482" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="686" y1="85" x2="718" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="942" y1="85" x2="984" y2="85" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/>
+
+<text x="14" y="190" text-anchor="start" font-weight="700" font-size="16" fill="var(--accent)">B. 簽章（每發一張 JWT 做一次，簽發端用 s 與 prefix）</text>
+<polygon points="34,210 214,210 194,280 14,280" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="114" y="240">M ＝</text><text x="114" y="260" font-size="12">header.payload 的 ASCII</text>
+<rect x="250" y="210" width="200" height="70" fill="var(--soft)" stroke="var(--warn)" stroke-width="2.4"/><text x="350" y="240">r ＝ SHA-512(prefix ‖ M)</text><text x="350" y="260" font-size="12">mod L，每則訊息不同</text>
+<rect x="486" y="210" width="200" height="70" fill="var(--hl-term)" stroke="var(--warn)" stroke-width="2.4"/><text x="586" y="240" font-weight="700">R ＝ r × B</text><text x="586" y="260" font-size="12">Edwards 加法重複做</text>
+<rect x="722" y="210" width="220" height="70" fill="var(--soft)" stroke="var(--warn)" stroke-width="2.4"/><text x="832" y="240">k ＝ SHA-512(R ‖ A ‖ M)</text><text x="832" y="260" font-size="12">S ＝ (r ＋ k·s) mod L</text>
+<polygon points="998,210 1186,210 1166,280 978,280" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="1082" y="240" font-weight="700">簽章 R ‖ S</text><text x="1082" y="260" font-size="12">64 bytes → JWT 第 3 段</text>
+<line x1="208" y1="245" x2="246" y2="245" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="450" y1="245" x2="482" y2="245" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="686" y1="245" x2="718" y2="245" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="942" y1="245" x2="984" y2="245" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/>
+
+<text x="14" y="350" text-anchor="start" font-weight="700" font-size="16" fill="var(--accent)">C. 驗章（任何拿到公鑰 A 的服務都能做，不碰私鑰）</text>
+<polygon points="34,370 234,370 214,440 14,440" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="124" y="400">收到 R ‖ S</text><text x="124" y="420" font-size="12">＋ 公鑰 A ＋ M</text>
+<rect x="270" y="370" width="200" height="70" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/><text x="370" y="400">k ＝ SHA-512(R ‖ A ‖ M)</text><text x="370" y="420" font-size="12">和簽發端算法一樣</text>
+<polygon points="680,360 850,405 680,450 510,405" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><text x="680" y="400">S × B ＝</text><text x="680" y="420">R ＋ k × A ？</text>
+<ellipse cx="960" cy="380" rx="80" ry="24" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.6"/><text x="960" y="385">是：簽章有效</text>
+<ellipse cx="960" cy="440" rx="80" ry="24" fill="var(--hl-warn)" stroke="var(--ink)" stroke-width="1.6"/><text x="960" y="445">否：拒絕</text>
+<line x1="228" y1="405" x2="266" y2="405" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><line x1="470" y1="405" x2="506" y2="405" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/>
+<path d="M850 405 L870 405 L870 380 L876 380" fill="none" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/><path d="M870 405 L870 440 L876 440" fill="none" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#fk)"/>
+<rect x="14" y="490" width="22" height="16" fill="none" stroke="var(--warn)" stroke-width="2.4"/><text x="44" y="503" text-anchor="start" font-size="13" fill="var(--sub)">紅框＝用到私鑰（s 或 prefix）的步驟，必須常數時間。平行四邊形＝資料，矩形＝處理，菱形＝判斷，橢圓＝結束（ISO 5807）。</text>
+</g></svg>
+<p><b>為什麼驗得過</b>：S × B ＝ (r ＋ k·s) × B ＝ r × B ＋ k × (s × B) ＝ R ＋ k × A。簽發端用私鑰 s 湊出 S，驗章端只用公開的 A 就能檢查這個等式。不知道 s 的人湊不出符合等式的 S，因為從 A 反推 s 是離散對數問題。</p>
+<p class="indent">header.payload 改一個字，M 就變了，k 跟著變，等式就不成立，這就是「竄改會被發現」。簽章 64 bytes 經 Base64url 編碼成 86 個字元，放在 JWT 第 3 段。</p>
+<p><b>Edwards 加法公式不「簽發」任何鑰匙</b>。私鑰是亂數，不是公式產生的。公式只負責「點加點」，上圖三個藍底步驟（A ＝ s × B、R ＝ r × B、驗章的兩次純量乘法）都在重複使用它。簽章端的運算混入了私鑰 s，所以要常數時間；驗章端只用公開資料，量到時間也洩漏不了秘密。</p>
+<p><b>判別式在這裡沒有出場</b>。它是曲線設計者在選曲線時檢查一次的條件，確認曲線光滑、加法能定義。edwards25519 早已通過檢查並寫進規格，產生金鑰、簽章、驗章時都不會再算它。知道判別式的用途，是理解「為什麼這條曲線能用」，不是寫程式時要做的步驟。</p>
+</section>
+
+<!-- ===================================================== 6 -->
+<section class="card">
+<h2 id="s6">程式碼示範：Node.js 內建 crypto</h2>
+<p class="bridge"><b>在流程中的位置：</b>你實際要寫的程式：產生 .env 金鑰、讀進來、簽發 JWT、驗章。<br><b>為什麼接著講：</b>前面的數學都由函式庫在內部做完，寫程式時只會碰到這幾個函式。</p>
+<p><b>第一步：產生 .env 用的私鑰</b>。執行同資料夾的 <code>gen-ed25519-env-key.mjs</code>（<code>node gen-ed25519-env-key.mjs</code>），它印出兩行，直接貼進 .env：</p>
+<pre><code>import { generateKeyPairSync } from 'node:crypto'                    // 一定要先 import，它不是全域函式
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')        // 內部向作業系統要 32 bytes 亂數當私鑰
+privateKey.export({ type: 'pkcs8', format: 'pem' })                       // 私鑰 → PEM 文字（BEGIN PRIVATE KEY）
+publicKey.export({ type: 'spki', format: 'pem' })                         // 公鑰 → PEM 文字（BEGIN PUBLIC KEY）
+// 壓成一行，換行改寫成 \n（理由見下方白話）：JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMC4C…\n-----END PRIVATE KEY-----"</code></pre>
+<p>白話：Node.js 內建的 <code>generateKeyPairSync('ed25519')</code> 一次產生一對鑰匙，再匯出成 PEM 文字存進 .env。私鑰只放簽發 token 的後端，不進 Git。</p>
+<p class="indent"><b>一定要壓成一行嗎</b>：不一定。Next.js 讀 .env 時，用雙引號包住的值可以直接寫多行，雙引號裡的 <code>\n</code> 也會自動變成真正的換行（以 @next/env 實測）。壓成一行是為了相容：Vercel 後台的環境變數欄位、Docker 的 <code>--env-file</code>、CI 的 secret 設定，常常只收單行，或把 <code>\n</code> 原樣當成兩個字。所以讀取時才加 <code>.replace(/\\n/g, '\n')</code>：值已經是真正的換行時，這行什麼都不會改；值是兩個字的 <code>\n</code> 時，就把它換回換行。兩種來源都能用。</p>
+<p class="indent"><b>為什麼寫成 <code>'\\n'</code>（兩個反斜線）</b>：在 JavaScript 字串裡，<code>\</code> 是跳脫字元，<code>'\n'</code> 會被解讀成「1 個換行字元」。想要字串裡真的出現反斜線，就得在它前面再放一個反斜線跳脫它：<code>'\\n'</code> ＝ 反斜線 ＋ 字母 n，共 2 個字元。實測 <code>'\n'.length</code> 是 1，<code>'\\n'.length</code> 是 2。多出來的那個反斜線不會出現在結果裡，它只是告訴 JavaScript「後面這個反斜線要照字面保留」。</p>
+<p class="indent"><b>generateKeyPairSync 和 'ed25519' 各管什麼</b>：<code>generateKeyPairSync</code> 是通用函式，能產生 RSA、P-256、Ed25519、X25519 等各種金鑰對。第一個參數 <code>'ed25519'</code> 指定要哪一種，函式才知道接下來要做什麼：</p>
+<ol class="steps">
+<li>向作業系統要 32 bytes 安全亂數，當私鑰。</li>
+<li>用 Ed25519 的規則算出公鑰：SHA-512 展開成 s，再算 A ＝ s × B（第 6 節流程圖 A 排）。</li>
+<li>把兩把鑰匙包成 KeyObject，並記住「這是 Ed25519 金鑰」，之後匯出 PEM、簽章時才知道用哪套規則。</li>
+</ol>
+<p class="indent">只要亂數的話，<code>crypto.randomBytes(32)</code> 就夠了，那是 HS256 的 secret。Ed25519 需要的不只亂數，還要配對的公鑰和正確的金鑰格式，所以用 <code>generateKeyPairSync('ed25519')</code> 一次做完。jose 的 <code>generateKeyPair('Ed25519')</code> 做的是同一件事。</p>
+<p class="indent">⚠️ 兩個常見錯誤：(a) 忘了 <code>import { generateKeyPairSync } from 'node:crypto'</code>，會出現 <code>ReferenceError: generateKeyPairSync is not defined</code>，因為它不是全域函式。(b) node:crypto 的金鑰種類要寫小寫 <code>'ed25519'</code>，寫成 <code>'Ed25519'</code> 會出現 <code>ERR_INVALID_ARG_VALUE</code>。大寫 <code>Ed25519</code> 是 jose 和 JWT header 的 alg 寫法，兩邊大小寫不同。</p>
+<p class="indent"><b>為什麼用同步版 generateKeyPairSync</b>：Sync 會讓程式停下來等金鑰產生完。產生金鑰的腳本只在部署前跑一次，停一下沒關係。伺服器處理請求時不要每次都產生新金鑰，金鑰應該從 .env 讀進來；真的要在伺服器裡產生，改用非同步的 <code>generateKeyPair</code>，才不會卡住其他請求（event loop）。PEM 的全名與格式見 <a href="../3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版.html">第 3 篇</a> t 點。</p>
+<p class="indent"><b>選了 Ed25519 就一定是公私鑰</b>：Ed25519 只有「私鑰簽、公鑰驗」這一種用法，沒有「一把 secret 共用」的模式。它是簽章，不是加密，payload 仍然誰都能解開。</p>
+<pre><code>// 後端讀 .env，把 \n 還原成真正的換行，再交給 jose
+const privateKey = await importPKCS8(process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n'), 'Ed25519')
+const jwt = await new SignJWT({ sub: '42' }).setProtectedHeader({ alg: 'Ed25519' }).setExpirationTime('2h').sign(privateKey)</code></pre>
+<p>白話：<code>importPKCS8</code> 把 PEM 文字變回金鑰物件，<code>SignJWT</code> 用它簽出 JWT。以 jose 6.2.18 實測，簽出的第 3 段是 86 個字元。若專案仍用 HS256，secret 改用 <code>crypto.randomBytes(32).toString('base64url')</code> 產生。</p>
+<p>同資料夾的 <code>curve25519-demo.mjs</code> 只用 <code>node:crypto</code>，執行 <code>node curve25519-demo.mjs</code> 會依序做三件事：算出 p、用 Ed25519 簽章與驗章、用 X25519 讓兩方算出同一把秘密。</p>
+<pre><code>// Ed25519：Node.js 用 sign(null, …)，因為 Ed25519 內部固定用 SHA-512，不能另外指定雜湊
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const signature = sign(null, message, privateKey)           // 64 bytes
+verify(null, message, publicKey, signature)                  // true
+
+// X25519：兩邊各用「自己的私鑰 ＋ 對方的公鑰」
+const s1 = diffieHellman({ privateKey: alice.privateKey, publicKey: bob.publicKey })
+const s2 = diffieHellman({ privateKey: bob.privateKey,   publicKey: alice.publicKey })
+s1.equals(s2)                                                // true，32 bytes</code></pre>
+<p>白話：第一段用私鑰蓋章、用公鑰檢查章是不是真的，內容改一個字就驗不過。第二段兩個人只交換公鑰，各自算完卻得到同一串 32 bytes，這串就是後續對稱加密的鑰匙。</p>
+<p>jose 簽 JWT 的新寫法（jose v6 起支援 <code>Ed25519</code> 這個 alg 名稱）：</p>
+<pre><code>const { privateKey, publicKey } = await generateKeyPair('Ed25519')    // 第一個參數就是 alg 名稱
+const jwt = await new SignJWT({ sub: '42' })
+  .setProtectedHeader({ alg: 'Ed25519' })                          // RFC 9864 的完整指定名稱
+  .setExpirationTime('2h')
+  .sign(privateKey)
+await jwtVerify(jwt, publicKey, { algorithms: ['Ed25519'] })       // 白名單只放一種，呼應 RFC 8725 §3.1</code></pre>
+<p><b>寫應用程式的人要做的事</b>：(a) 用函式庫產生金鑰（generateKeyPair 內部用作業系統的安全亂數），不要自己湊位元組或用密碼推導。(b) 私鑰存進環境變數、Secret Manager 或 KMS，不進 Git。(c) 公鑰用 JWKS 發布，搭配 kid 方便輪換。(d) 驗章白名單鎖死 alg。曲線運算、mod p、點加法全部由函式庫完成，應用程式碼不會直接碰到。</p>
+<p>白話：產生金鑰時直接講明要 Ed25519，簽章時 header 寫同一個名字，驗章時用 algorithms 白名單鎖死只收這一種。</p>
+</section>
+
+<!-- ===================================================== 7 -->
+<section class="card">
+<h2 id="s7">⚠️ 存疑／更正</h2>
+<p class="bridge"><b>在流程中的位置：</b>header 裡 alg 欄位要填的值。<br><b>為什麼接著講：</b>程式裡 alg 寫哪個名字，取決於規格最新版本。</p>
+<p>(a) Gemini 說 header 標準寫法是 <code>{ alg: 'EdDSA' }</code>。這在 RFC 8037（2017）是對的，但 <b>RFC 9864（2025-10）已把 EdDSA 標為 Deprecated</b>，改用完整指定的 <code>Ed25519</code>、<code>Ed448</code>。</p>
+<p class="indent">原因：EdDSA 只說「Edwards 曲線簽章」，沒說是哪條曲線，驗章方看到 EdDSA 無法確定要用 Ed25519 還是 Ed448。新程式碼寫 <code>Ed25519</code>，要和舊系統互通時才保留 <code>EdDSA</code>。此更正也寫進了第 3 篇的 s 點。</p>
+<p class="indent">兩種寫法簽出來的 64 bytes 完全相同，差別只在 header 的名字。Ed25519 是 EdDSA 家族的成員，好處是驗章方看名字就知道曲線，algorithms 白名單可以精確到一條曲線，也能在 JWKS、OIDC discovery 等設定中明確宣告支援哪一種。過渡期若要和只認 EdDSA 的舊系統互通，驗章白名單可暫時同時放 Ed25519 和 EdDSA。</p>
+<p>(b) Gemini 說 25519 的安全強度「相當於 3072 位元的 RSA」：這與 NIST SP 800-57 的對照（128 bits 安全強度 ≈ RSA 3072）一致，可以採用。</p>
+<p>(c) Gemini 把截圖裡的內容說成 RFC 8725 §3.1，內容正確：函式庫必須讓呼叫端指定允許的演算法清單，而且每把金鑰只能配一種演算法。</p>
+</section>
+
+<!-- ===================================================== 8 -->
+<section class="card quiz">
+<h2 id="s8">自我測驗</h2>
+<h3>是非題</h3>
+<ol class="qlist">
+<li><p class="qq">25519 代表曲線上有 25519 個點。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">25519 是質數 2²⁵⁵ − 19 的縮寫，點的數量約是 8 × 2²⁵²。</div></li>
+<li><p class="qq">TLS 1.3 協商共同秘密時用的是 X25519，不是 Ed25519。</p><div class="btns"><button class="tf" data-ok="true" data-v="true">○ 對</button><button class="tf" data-ok="true" data-v="false">✕ 錯</button></div><div class="fb" data-ans="○ 對">X 開頭是金鑰協商，Ed 開頭是簽章。現在瀏覽器預設用 X25519MLKEM768 混合協商。</div></li>
+<li><p class="qq">Ed25519 的 JWK 和 P-256 一樣有 x、y 兩個座標。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Ed25519 是 kty OKP，只有 x（32 bytes 公鑰）。</div></li>
+<li><p class="qq">新寫的 jose 程式碼，JWT header 建議寫 alg: 'Ed25519'。</p><div class="btns"><button class="tf" data-ok="true" data-v="true">○ 對</button><button class="tf" data-ok="true" data-v="false">✕ 錯</button></div><div class="fb" data-ans="○ 對">RFC 9864 把 EdDSA 標為 Deprecated。</div></li>
+</ol>
+<h3>填空題</h3>
+<ol class="qlist">
+<li><p class="qq">Curve25519 的 Montgomery 方程式係數 A ＝ <input class="blank" data-a="486662" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">v² ＝ u³ ＋ 486662·u² ＋ u。</div></li>
+<li><p class="qq">因為 p ＝ 2²⁵⁵ − 19，所以 2²⁵⁵ mod p ＝ <input class="blank" data-a="19" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">這就是能快速取餘數的原因。</div></li>
+<li><p class="qq">Ed25519 簽章的長度是 <input class="blank" data-a="64" placeholder="填答案" autocomplete="off"> bytes。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">R 32 bytes ＋ S 32 bytes。</div></li>
+<li><p class="qq">Curve25519 的基點 u 座標是 <input class="blank" data-a="9" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">RFC 7748 §4.1。</div></li>
+</ol>
+<h3>申論題</h3>
+<ol class="qlist">
+<li><p class="qq">面試官問：「你的 JWT 為什麼用 HS256，不用 Ed25519？什麼情況你會換？」</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：(1) HS256 是對稱式，簽與驗用同一把 secret，只有自己的後端簽、自己的後端驗時最簡單。(2) 當別的服務需要驗 token、但不該拿到簽發能力時，就要換非對稱：私鑰留在簽發端，公鑰（可用 JWKS 發布）給驗證端。(3) 非對稱裡選 Ed25519：簽章確定性、不靠每次隨機數、公鑰與簽章都短（32／64 bytes）；選 ES256 則是硬體或舊平台相容性較好。(4) 換了之後 header 寫 alg: 'Ed25519'，驗章時用 algorithms 白名單鎖死。</div></li>
+<li><p class="qq">用自己的話解釋：為什麼曲線圖在實數上是一條線，在密碼學裡卻是一片點雲？</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：實數可以無限細分，所以滿足方程式的點連成一條線。密碼學的座標只能是 0 到 p−1 的整數，等號改成「除以 p 的餘數相等」，滿足條件的整數點分散在格子上，看起來沒有規律，這種「看不出規律」正是從公鑰反推私鑰很難的直覺來源。</div></li>
+</ol>
+</section>
+
+<!-- ===================================================== 9 -->
+<section class="card">
+<h2 id="s9">相關筆記</h2>
+<p>(a) <a href="../3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版.html">3-Session與JWT</a>：s 點寫 alg 名稱與 jose 示範，本篇第 8 節補上 RFC 9864 的更正。</p>
+<p>(b) <a href="../4-jwt-signing-algorithms-and-access-refresh-flow-互動版.html">4-JWT 簽章演算法</a>：HS256／RS256／ES256 的比較，本篇把 Ed25519 補成第四個選項。</p>
+<p>(c) <a href="../../JWT-簽章-HS-RS-ES256-與驗章流程.html">JWT 簽章 HS/RS/ES256 與驗章流程</a>：ES256 用的 P-256 和本篇第 6 節的 JWK 對照。</p>
+<p>(d) <a href="16-AES-256-的256是金鑰位元數-與SHA-256摘要長度不同.md">AES-256 的 256 與 SHA-256 不同</a>：同樣是「數字代表什麼」的辨析，25519 代表質數，256 代表位元數。</p>
+<p>LeetCode 相關練習（模運算與快速冪，是曲線運算的基本功）：<a href="https://leetcode.com/problems/powx-n/">50. Pow(x, n)</a>、<a href="https://leetcode.com/problems/super-pow/">372. Super Pow</a>、<a href="https://leetcode.com/problems/count-primes/">204. Count Primes</a>。</p>
+</section>
+
+<!-- ===================================================== 10 -->
+<section class="card">
+<h2 id="s10">資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間（查證 2026-11-17）</th></tr></thead>
+<tbody>
+<tr><th scope="row">Curve25519 參數、X25519</th><td><a href="https://www.rfc-editor.org/rfc/rfc7748">RFC 7748</a></td><td>2016-01，現行標準</td></tr>
+<tr><th scope="row">Ed25519／EdDSA</th><td><a href="https://www.rfc-editor.org/rfc/rfc8032">RFC 8032</a></td><td>2017-01，現行標準</td></tr>
+<tr><th scope="row">JOSE 裡的 EdDSA、OKP、crv</th><td><a href="https://www.rfc-editor.org/rfc/rfc8037">RFC 8037</a></td><td>2017-01，alg EdDSA 部分已被 RFC 9864 更新</td></tr>
+<tr><th scope="row">alg Ed25519 取代 EdDSA</th><td><a href="https://www.rfc-editor.org/rfc/rfc9864.html">RFC 9864</a></td><td>2025-10，現行標準</td></tr>
+<tr><th scope="row">JWT 最佳實務 §3.1</th><td><a href="https://www.rfc-editor.org/rfc/rfc8725">RFC 8725</a></td><td>2020-02，現行</td></tr>
+<tr><th scope="row">SSH curve25519-sha256</th><td><a href="https://www.rfc-editor.org/rfc/rfc8731">RFC 8731</a></td><td>2020-02，現行</td></tr>
+<tr><th scope="row">X25519MLKEM768 成為瀏覽器預設</th><td><a href="https://security.googleblog.com/2024/09/a-new-path-for-kyber-on-web.html">Google Security Blog</a></td><td>2024-09</td></tr>
+<tr><th scope="row">EdDSA 列入 FIPS 186-5</th><td><a href="https://doi.org/10.6028/NIST.FIPS.186-5">NIST FIPS 186-5</a></td><td>2023-02</td></tr>
+<tr><th scope="row">jose 支援 Ed25519 alg、RFC 9864</th><td><a href="https://github.com/panva/jose">panva/jose</a></td><td>v6.x README，2026-11 查證</td></tr>
+<tr><th scope="row">128 bits 安全強度 ≈ RSA 3072</th><td><a href="https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final">NIST SP 800-57 Part 1 Rev. 5</a></td><td>2020-05，現行</td></tr>
+<tr><th scope="row">SHA-2 padding、輪數、K 常數</th><td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td><td>2015-08，現行</td></tr>
+<tr><th scope="row">減少輪數的 SHA-256 碰撞紀錄</th><td><a href="https://arxiv.org/abs/2406.20072">Alamgir 等，arXiv 2406.20072</a></td><td>2024-06，整理 31 步碰撞與 39 步半自由起點碰撞</td></tr>
+<tr><th scope="row">HPKE（曲線加密的標準結構）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9180">RFC 9180</a></td><td>2022-02，現行</td></tr>
+<tr><th scope="row">Edwards 完整加法公式</th><td><a href="https://www.iacr.org/archive/asiacrypt2007/48330030/48330030.pdf">Bernstein &amp; Lange, Faster addition and doubling on elliptic curves</a></td><td>ASIACRYPT 2007（Edwards 原文：Bulletin of the AMS 44, 2007）</td></tr>
+<tr><th scope="row">時序攻擊</th><td><a href="https://paulkocher.com/doc/TimingAttacks.pdf">Kocher, Timing Attacks on Implementations of Diffie-Hellman, RSA, DSS</a></td><td>CRYPTO 1996</td></tr>
+<tr><th scope="row">timingSafeEqual</th><td><a href="https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b">Node.js crypto 文件</a></td><td>2026-11 查證</td></tr>
+<tr><th scope="row">原始問答</th><td><a href="https://gemini.google.com/share/9c9cac78809e">Gemini 分享對話</a></td><td>2026-11-15 建立、2026-11-17 發布</td></tr>
+</tbody>
+</table>
+<p>標準現況（2026）：RFC 7748、RFC 8032 仍是現行標準，值得學。RFC 8037 仍有效，但其中 alg 名稱 EdDSA 已由 RFC 9864 取代，新程式碼改寫 Ed25519。</p>
+</section>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  /* ---------- 共用：螢光筆遮蔽 ---------- */
+  document.querySelectorAll('mark.hl').forEach(function(m){
+    m.addEventListener('click',function(){ m.classList.toggle('masked'); }); // 點一下遮起來／打開
+  });
+  document.getElementById('maskAll').onclick=function(){ document.querySelectorAll('mark.hl').forEach(function(m){m.classList.add('masked');}); };
+  document.getElementById('showAll').onclick=function(){ document.querySelectorAll('mark.hl').forEach(function(m){m.classList.remove('masked');}); };
+
+  /* ---------- 第 2 節：p 的計算與質數測試 ---------- */
+  var P = 2n ** 255n - 19n; // BigInt：一般 Number 只有 53 bits 精度，裝不下 255 bits
+
+  /**
+   * 模冪：算 base^exp mod m（平方乘法，每輪看 exp 的一個 bit）
+   * @param {bigint} base 底數
+   * @param {bigint} exp 指數
+   * @param {bigint} m 模數
+   * @returns {bigint} 結果
+   */
+  function modPow(base, exp, m){
+    var r = 1n; base %= m;
+    while (exp > 0n){
+      if (exp & 1n) r = r * base % m; // 這個 bit 是 1 才乘進結果
+      base = base * base % m;          // 底數平方，對應下一個 bit
+      exp >>= 1n;
+    }
+    return r;
+  }
+
+  /**
+   * Miller–Rabin 質數測試（機率式）：每個底數都通過，合數被誤判的機率小於 4^-輪數
+   * @param {bigint} n 要測的奇數
+   * @param {bigint[]} bases 測試用的底數
+   * @returns {boolean} true 代表「極可能是質數」
+   */
+  function millerRabin(n, bases){
+    var d = n - 1n, s = 0;
+    while ((d & 1n) === 0n){ d >>= 1n; s++; } // 把 n−1 拆成 d × 2^s，d 是奇數
+    outer: for (var i = 0; i < bases.length; i++){
+      var x = modPow(bases[i], d, n);
+      if (x === 1n || x === n - 1n) continue;
+      for (var r = 1; r < s; r++){
+        x = x * x % n;
+        if (x === n - 1n) continue outer;
+      }
+      return false; // 找到證據：n 一定是合數
+    }
+    return true;
+  }
+
+  document.getElementById('btnPrime').onclick = function(){
+    var bases = [2n,3n,5n,7n,11n,13n,17n,19n,23n,29n,31n,37n];
+    var t0 = performance.now();
+    var ok = millerRabin(P, bases);
+    var ms = (performance.now() - t0).toFixed(1);
+    document.getElementById('primeOut').textContent =
+      'p（十進位）＝ ' + P.toString() + '\n' +
+      'p（十六進位）＝ 0x' + P.toString(16) + '\n' +
+      '位元數 ＝ ' + P.toString(2).length + ' bits\n' +
+      'Miller–Rabin 12 個底數：' + (ok ? '全部通過，極可能是質數' : '是合數') + '（花了 ' + ms + ' ms）\n' +
+      '2^255 mod p ＝ ' + modPow(2n, 255n, P).toString();
+  };
+
+  /* ---------- 第 2 節：快速化簡 n mod p ---------- */
+  var MASK = (1n << 255n) - 1n; // 低 255 bits 全是 1 的遮罩
+  document.getElementById('redIn').value = ((P - 1n) * (P - 1n) + 12345n).toString(); // 預設給一個約 510 bits 的大數
+
+  document.getElementById('btnRed').onclick = function(){
+    var out = document.getElementById('redOut'); out.innerHTML = '';
+    var n;
+    try { n = BigInt(document.getElementById('redIn').value.trim()); } catch(e){ out.innerHTML = '<li>請輸入十進位整數</li>'; return; }
+    var orig = n, step = 1;
+    /**
+     * 新增一行步驟說明
+     * @param {string} html 要顯示的內容
+     */
+    function add(html){ var li = document.createElement('li'); li.innerHTML = html; out.appendChild(li); }
+    while (n >> 255n > 0n){
+      var hi = n >> 255n, lo = n & MASK; // hi＝右移 255 bits 剩下的高位；lo＝低 255 bits
+      add('步驟 ' + step + '：n 有 ' + n.toString(2).length + ' bits，切成 hi（' + hi.toString(2).length + ' bits）與 lo，改成 lo ＋ 19 × hi');
+      n = lo + 19n * hi; step++;
+    }
+    if (n >= P){ add('步驟 ' + step + '：結果 ≥ p，再減一次 p'); n -= P; }
+    add('結果 ＝ <span class="mono">' + n.toString() + '</span>');
+    add('直接算 n % p 的結果 ' + (n === orig % P ? '相同 ✓' : '不同 ✗'));
+  };
+
+  /* ---------- 第 5 節：分頁 ---------- */
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){ x.classList.toggle('on', x === b); });
+      document.getElementById('tab-real').hidden = b.dataset.tab !== 'real';
+      document.getElementById('tab-ff').hidden = b.dataset.tab !== 'ff';
+      drawAll();
+    };
+  });
+
+  /**
+   * 讀 CSS 變數，讓畫布顏色跟著主題（淺色／深色模式）走
+   * @param {string} name 變數名稱，例如 '--accent'
+   * @returns {string} 顏色字串
+   */
+  function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#333'; }
+
+  /**
+   * 依容器寬度設定畫布大小（fluid），並處理高解析度螢幕
+   * @param {HTMLCanvasElement} cv 畫布
+   * @param {number} ratio 高 ÷ 寬
+   * @returns {{ctx:CanvasRenderingContext2D,w:number,h:number}} 繪圖環境與邏輯尺寸
+   */
+  function fit(cv, ratio){
+    var w = cv.parentElement.clientWidth, h = Math.min(Math.round(w * ratio), 720);
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  /* ---------- 圖 A：實數形狀 ---------- */
+  var realA = 6, officialMode = false;
+  document.getElementById('aRange').oninput = function(e){ realA = +e.target.value; officialMode = false; drawReal(); };
+  document.getElementById('aReal').onclick = function(){ officialMode = !officialMode; this.textContent = officialMode ? '回到小 A' : '切到官方 A ＝ 486662'; drawReal(); };
+
+  /** 畫 v² ＝ u³ ＋ A·u² ＋ u 在實數平面上的形狀 */
+  function drawReal(){
+    var cv = document.getElementById('cvReal'); if (cv.offsetParent === null) return;
+    var g = fit(cv, 0.5), ctx = g.ctx, w = g.w, h = g.h;
+    var A = officialMode ? 486662 : realA;
+    document.getElementById('aVal').textContent = A;
+    // 視窗範圍：小 A 時把蛋和分支都框進來；官方 A 時只看 u ∈ [−0.2, 3] 的右分支
+    var r1 = (-A - Math.sqrt(A*A - 4)) / 2, r2 = (-A + Math.sqrt(A*A - 4)) / 2; // 兩個負根
+    var xmin = officialMode ? -0.2 : r1 - 0.8, xmax = officialMode ? 3 : 3;
+    var ymax = officialMode ? Math.sqrt(27 + A*9 + 3) * 1.1 : 0;
+    if (!officialMode){ for (var t = xmin; t <= xmax; t += 0.01){ var f = t*t*t + A*t*t + t; if (f > 0) ymax = Math.max(ymax, Math.sqrt(f)); } ymax *= 1.05; }
+    var X = function(x){ return (x - xmin) / (xmax - xmin) * w; };      // 數學座標 → 畫布 x
+    var Y = function(y){ return h/2 - y / ymax * (h/2 - 14); };          // 數學座標 → 畫布 y
+    ctx.fillStyle = cssVar('--fig-bg'); ctx.fillRect(0, 0, w, h);
+    // 座標軸
+    ctx.strokeStyle = cssVar('--line'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.moveTo(X(0), 0); ctx.lineTo(X(0), h); ctx.stroke();
+    // 曲線：每個 u 算 f(u)，f ≥ 0 才有實數 v ＝ ±√f
+    ctx.strokeStyle = cssVar('--accent'); ctx.lineWidth = 2.5;
+    [1, -1].forEach(function(sgn){
+      ctx.beginPath(); var pen = false;
+      for (var px = 0; px <= w; px += 0.5){
+        var x = xmin + px / w * (xmax - xmin), f = x*x*x + A*x*x + x;
+        if (f >= 0){ var y = sgn * Math.sqrt(f); if (pen) ctx.lineTo(px, Y(y)); else { ctx.moveTo(px, Y(y)); pen = true; } }
+        else pen = false;
+      }
+      ctx.stroke();
+    });
+    ctx.fillStyle = cssVar('--ink'); ctx.font = '14px sans-serif';
+    ctx.fillText('v² ＝ u³ ＋ ' + A + '·u² ＋ u', 14, 22);
+    ctx.fillText('u', w - 16, Y(0) - 6); ctx.fillText('v', X(0) + 6, 16);
+    document.getElementById('realNote').textContent = officialMode
+      ? '官方 A ＝ 486662：右分支從原點往右開口，v 很快長到上千。左邊的「蛋」在 u ≈ ' + r1.toFixed(0) + ' 到 u ≈ ' + r2.toExponential(2) + ' 之間，寬將近 50 萬單位，不在這張圖的範圍內。'
+      : '小 A ＝ ' + A + '：左邊的封閉「蛋」在兩個負根 ' + r1.toFixed(2) + ' 與 ' + r2.toFixed(2) + ' 之間，右邊的分支從原點往右無限延伸。A 越大，蛋越扁越長。';
+  }
+
+  /* ---------- 圖 B：有限體點雲與 k × G ---------- */
+  var ff = { p: 109, A: 0, pts: [], G: null, k: 1, walk: [] };
+
+  /**
+   * 模反元素：用費馬小定理 a^(p−2) mod p（p 是質數才成立）
+   * @param {number} a 要取反元素的數
+   * @param {number} p 質數
+   * @returns {number} a 的反元素
+   */
+  function inv(a, p){ return Number(modPow(BigInt(((a % p) + p) % p), BigInt(p - 2), BigInt(p))); }
+  /** 取非負餘數 */
+  function md(a, p){ return ((a % p) + p) % p; }
+
+  /**
+   * Montgomery 曲線（B＝1）上的點加法；null 代表無窮遠點 O（加法的「零」）
+   * @param {?number[]} P1 第一個點 [u, v]
+   * @param {?number[]} P2 第二個點 [u, v]
+   * @returns {?number[]} P1 ＋ P2
+   */
+  function add(P1, P2){
+    var p = ff.p, A = ff.A;
+    if (!P1) return P2; if (!P2) return P1;
+    var x1 = P1[0], y1 = P1[1], x2 = P2[0], y2 = P2[1], lam;
+    if (x1 === x2){
+      if (md(y1 + y2, p) === 0) return null;                                  // 互為相反點，相加回到 O
+      lam = md((3*x1*x1 + 2*A*x1 + 1) * inv(2*y1, p), p);                      // 同一點：切線斜率
+    } else {
+      lam = md((y2 - y1) * inv(x2 - x1, p), p);                                // 不同點：割線斜率
+    }
+    var x3 = md(lam*lam - A - x1 - x2, p);                                     // Montgomery 加法公式
+    var y3 = md(lam * (x1 - x3) - y1, p);
+    return [x3, y3];
+  }
+
+  /** 依目前的 p 列出所有點，並設定預設基點 G（優先選 u ＝ 9） */
+  function buildFF(){
+    var p = ff.p; ff.A = 486662 % p; ff.pts = [];
+    for (var x = 0; x < p; x++){
+      var rhs = md(x*x*x + ff.A*x*x + x, p);
+      for (var y = 0; y < p; y++) if ((y*y) % p === rhs) ff.pts.push([x, y]);
+    }
+    // 選「階最大」的點當 G，跳躍路線才夠長；真實曲線也一樣，基點刻意選在大質數階的子群裡
+    var best = null, bestN = 0;
+    ff.pts.forEach(function(q){
+      if (q[1] === 0) return;
+      var n = 1, Q = q; while (Q && n < 400){ Q = add(Q, q); n++; } // 數幾次回到 O
+      if (n > bestN || (n === bestN && q[0] === 9)){ best = q; bestN = n; }
+    });
+    ff.G = best;
+    computeWalk();
+  }
+
+  /** 從 G 開始一直加 G，直到回到 O，記下每一步，算出 G 的階 */
+  function computeWalk(){
+    ff.walk = []; var Q = ff.G;
+    while (Q && ff.walk.length < 400){ ff.walk.push(Q); Q = add(Q, ff.G); }
+    var kr = document.getElementById('kRange'); kr.max = ff.walk.length; if (ff.k > ff.walk.length) ff.k = 1; kr.value = ff.k;
+  }
+
+  /** 畫點雲、G、k × G 以及跳躍路線 */
+  function drawFF(){
+    var cv = document.getElementById('cvFF'); if (cv.offsetParent === null) return;
+    var g = fit(cv, 0.62), ctx = g.ctx, w = g.w, h = g.h, p = ff.p, pad = 34;
+    var S = Math.min((w - pad*2) / p, (h - pad*2) / p);                       // 每個整數格子的大小
+    var ox = (w - S*p) / 2, oy = h - pad;
+    var X = function(u){ return ox + (u + 0.5) * S; }, Y = function(v){ return oy - (v + 0.5) * S; };
+    ff.map = { X: X, Y: Y, S: S, ox: ox, oy: oy };
+    ctx.fillStyle = cssVar('--fig-bg'); ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = cssVar('--line'); ctx.strokeRect(ox, oy - S*p, S*p, S*p);
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(ox, oy - S*p/2); ctx.lineTo(ox + S*p, oy - S*p/2); ctx.stroke(); ctx.setLineDash([]); // 對稱線 v ＝ p/2
+    ctx.fillStyle = cssVar('--sub');
+    ff.pts.forEach(function(q){ ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), Math.max(2, S*0.32), 0, 7); ctx.fill(); });
+    // 跳躍路線 G → 2G → … → kG
+    ctx.strokeStyle = cssVar('--accent'); ctx.lineWidth = 1.4; ctx.beginPath();
+    for (var i = 0; i < ff.k; i++){ var q = ff.walk[i]; if (i === 0) ctx.moveTo(X(q[0]), Y(q[1])); else ctx.lineTo(X(q[0]), Y(q[1])); }
+    ctx.stroke();
+    ctx.font = '12px sans-serif';
+    for (var j = 0; j < ff.k; j++){ var r = ff.walk[j]; ctx.fillStyle = cssVar('--accent'); ctx.beginPath(); ctx.arc(X(r[0]), Y(r[1]), Math.max(3.5, S*0.45), 0, 7); ctx.fill(); ctx.fillStyle = cssVar('--ink'); ctx.fillText((j+1) + 'G', X(r[0]) + 6, Y(r[1]) - 6); }
+    var kG = ff.walk[ff.k - 1];
+    ctx.strokeStyle = cssVar('--warn'); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X(kG[0]), Y(kG[1]), Math.max(7, S*0.8), 0, 7); ctx.stroke();
+    ctx.fillStyle = cssVar('--ink'); ctx.font = '13px sans-serif';
+    ctx.fillText('u →', ox + S*p - 26, oy + 18); ctx.fillText('v ↑', ox - 28, oy - S*p + 12);
+    ctx.fillText('0', ox - 12, oy + 12); ctx.fillText(String(p - 1), ox + S*p - 14, oy + 30);
+    document.getElementById('kVal').textContent = ff.k;
+    document.getElementById('ffNote').textContent =
+      'p ＝ ' + p + '，A ＝ 486662 mod ' + p + ' ＝ ' + ff.A + '。曲線上共有 ' + ff.pts.length + ' 個點，再加 1 個無窮遠點 O。' +
+      '基點 G ＝ (' + ff.G[0] + ', ' + ff.G[1] + ')，連加 ' + (ff.walk.length + 1) + ' 次回到 O，所以 G 的階是 ' + (ff.walk.length + 1) + '。' +
+      '目前私鑰 k ＝ ' + ff.k + '，公鑰 kG ＝ (' + kG[0] + ', ' + kG[1] + ')（紅圈）。點任一點可以改當 G。';
+  }
+
+  document.getElementById('pSel').onchange = function(e){ ff.p = +e.target.value; ff.k = 1; buildFF(); drawFF(); };
+  document.getElementById('kRange').oninput = function(e){ ff.k = +e.target.value; drawFF(); };
+  var timer = null;
+  document.getElementById('btnWalk').onclick = function(){
+    clearInterval(timer); ff.k = 1; drawFF();
+    timer = setInterval(function(){ if (ff.k >= ff.walk.length){ clearInterval(timer); return; } ff.k++; document.getElementById('kRange').value = ff.k; drawFF(); }, 450);
+  };
+  document.getElementById('cvFF').addEventListener('click', function(e){
+    var r = this.getBoundingClientRect(), m = ff.map; if (!m) return;
+    var u = Math.floor((e.clientX - r.left - m.ox) / m.S), v = Math.floor((m.oy - (e.clientY - r.top)) / m.S);
+    var hit = ff.pts.find(function(q){ return Math.abs(q[0] - u) <= 1 && Math.abs(q[1] - v) <= 1 && q[1] !== 0; }); // 容許差 1 格，方便點擊
+    if (hit){ ff.G = hit; ff.k = 1; computeWalk(); drawFF(); }
+  });
+
+
+  /* ---------- 第 1 節：Weierstrass 曲線上的點加法（弦切法） ---------- */
+  var W = { a: -3, b: 5, px: -1.6, ps: 1, qx: 0.6, qs: 1 }; // y² ＝ x³ − 3x ＋ 5
+
+  /**
+   * 給 x 算曲線上的 y（取正值）；f(x) < 0 時這個 x 沒有點
+   * @param {number} x 橫座標
+   * @returns {number} y ≥ 0，沒有點時回傳 NaN
+   */
+  function wy(x){ var f = x*x*x + W.a*x + W.b; return f >= 0 ? Math.sqrt(f) : NaN; }
+
+  /**
+   * Weierstrass 加法：回傳結果與用了哪一種公式
+   * @param {number[]} P 點 [x, y]
+   * @param {number[]} Q 點 [x, y]
+   * @returns {{R:?number[], Rp:?number[], lam:?number, kind:string}} R＝P＋Q，Rp＝翻轉前的第三交點
+   */
+  function wAdd(P, Q){
+    var lam, kind;
+    if (Math.abs(P[0] - Q[0]) < 1e-9){
+      if (Math.abs(P[1] + Q[1]) < 1e-9) return { R: null, Rp: null, lam: null, kind: '垂直線：P 和 Q 互為上下翻轉，結果是無窮遠點 O' };
+      lam = (3*P[0]*P[0] + W.a) / (2*P[1]); kind = '切線公式：P ＝ Q，斜率用 (3x² ＋ a) ／ 2y';  // 同一點：微分取切線斜率
+    } else {
+      lam = (Q[1] - P[1]) / (Q[0] - P[0]); kind = '割線公式：P ≠ Q，斜率用 (y₂ − y₁) ／ (x₂ − x₁)';
+    }
+    var x3 = lam*lam - P[0] - Q[0], y3 = lam*(P[0] - x3) - P[1];
+    return { R: [x3, y3], Rp: [x3, -y3], lam: lam, kind: kind };
+  }
+
+  /** 畫曲線、P、Q、連線、第三交點與 P＋Q */
+  function drawW(){
+    var cv = document.getElementById('cvW'); if (!cv) return;
+    var g = fit(cv, 0.55), ctx = g.ctx, w = g.w, h = g.h;
+    var xmin = -3.2, xmax = 4.2, ymax = 6.5;
+    var X = function(x){ return (x - xmin) / (xmax - xmin) * w; }, Y = function(y){ return h/2 - y / ymax * (h/2 - 10); };
+    ctx.fillStyle = cssVar('--fig-bg'); ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = cssVar('--line'); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.moveTo(X(0), 0); ctx.lineTo(X(0), h); ctx.stroke();
+    ctx.strokeStyle = cssVar('--accent'); ctx.lineWidth = 2.5;
+    [1, -1].forEach(function(sg){ ctx.beginPath(); var pen = false;
+      for (var px = 0; px <= w; px += 0.5){ var x = xmin + px / w * (xmax - xmin), y = wy(x);
+        if (!isNaN(y)){ if (pen) ctx.lineTo(px, Y(sg*y)); else { ctx.moveTo(px, Y(sg*y)); pen = true; } } else pen = false; }
+      ctx.stroke(); });
+    var P = [W.px, W.ps * wy(W.px)], Q = [W.qx, W.qs * wy(W.qx)];
+    if (isNaN(P[1]) || isNaN(Q[1])) return;
+    var r = wAdd(P, Q);
+    /** 畫一個點並標名字 */
+    function dot(pt, col, label){ ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(pt[0]), Y(pt[1]), 6, 0, 7); ctx.fill(); ctx.fillStyle = cssVar('--ink'); ctx.font = '14px sans-serif'; ctx.fillText(label, X(pt[0]) + 9, Y(pt[1]) - 8); }
+    ctx.strokeStyle = cssVar('--sub'); ctx.lineWidth = 1.5;
+    if (r.lam !== null){
+      ctx.beginPath(); ctx.moveTo(X(xmin), Y(P[1] + r.lam*(xmin - P[0]))); ctx.lineTo(X(xmax), Y(P[1] + r.lam*(xmax - P[0]))); ctx.stroke(); // 割線或切線
+      ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(X(r.Rp[0]), Y(r.Rp[1])); ctx.lineTo(X(r.R[0]), Y(r.R[1])); ctx.stroke(); ctx.setLineDash([]); // 上下翻轉
+      dot(r.Rp, cssVar('--sub'), 'R′（第三交點）'); dot(r.R, cssVar('--warn'), 'P ＋ Q');
+    } else { ctx.beginPath(); ctx.moveTo(X(P[0]), 0); ctx.lineTo(X(P[0]), h); ctx.stroke(); }
+    dot(P, cssVar('--accent'), 'P'); dot(Q, cssVar('--accent'), 'Q');
+    ctx.fillStyle = cssVar('--ink'); ctx.font = '14px sans-serif'; ctx.fillText('y² ＝ x³ − 3x ＋ 5', 12, 20);
+    document.getElementById('wPx').textContent = W.px.toFixed(2); document.getElementById('wQx').textContent = W.qx.toFixed(2);
+    document.getElementById('wNote').textContent = '這次用了：' + r.kind + (r.R ? '。P ＋ Q ＝ (' + r.R[0].toFixed(2) + ', ' + r.R[1].toFixed(2) + ')' : '');
+  }
+  /** 拉桿只允許落在曲線有點的 x 範圍 */
+  function clampX(v){ return isNaN(wy(v)) ? -2.27 : v; }
+  document.getElementById('wP').oninput = function(e){ W.px = clampX(+e.target.value); drawW(); };
+  document.getElementById('wQ').oninput = function(e){ W.qx = clampX(+e.target.value); drawW(); };
+  document.getElementById('wPs').onclick = function(){ W.ps *= -1; drawW(); };
+  document.getElementById('wQs').onclick = function(){ W.qs *= -1; drawW(); };
+  document.getElementById('wSame').onclick = function(){ W.qx = W.px; W.qs = W.ps; document.getElementById('wQ').value = W.px; drawW(); };
+
+  /* ---------- 第 1 節：時序攻擊模擬 ---------- */
+  var SECRET = 'a9F3kQ7zLm2X';
+  /** 用 === 的方式比：遇到第一個不同就停，回傳比了幾個字元 */
+  function naiveSteps(a, b){ var n = 0; for (var i = 0; i < Math.max(a.length, b.length); i++){ n++; if (a[i] !== b[i]) break; } return n; }
+  /** 顯示兩種比較方式各花了幾步 */
+  function drawTiming(){
+    var gs = document.getElementById('tGuess').value, n = naiveSteps(SECRET, gs), bar = function(k){ return '█'.repeat(k) + '░'.repeat(12 - Math.min(12, k)); };
+    document.getElementById('tOut').textContent =
+      '伺服器用 === 比對    ：比了 ' + n + ' 個字元  ' + bar(n) + '\n' +
+      '伺服器用常數時間比對：比了 12 個字元  ' + bar(12) + '\n' +
+      (gs === SECRET ? '完全猜中。' : '攻擊者猜對了前 ' + (n - 1) + ' 個字元：伺服器用 === 時，回應時間會洩漏這個數字，攻擊者就能逐字推進。');
+  }
+  document.getElementById('tGuess').addEventListener('input', drawTiming);
+  drawTiming();
+
+  /** 兩張圖一起重畫（切分頁、改視窗大小時呼叫） */
+  function drawAll(){ drawW(); drawReal(); drawFF(); }
+  buildFF(); drawAll();
+  window.addEventListener('resize', drawAll);
+
+  /* ---------- 測驗 ---------- */
+  document.querySelectorAll('button.tf').forEach(function(b){
+    b.addEventListener('click', function(){
+      var ok = b.dataset.ok === 'true', picked = b.dataset.v === 'true', li = b.closest('li');
+      li.querySelectorAll('button.tf').forEach(function(x){ x.classList.remove('good','bad'); });
+      b.classList.add(ok === picked ? 'good' : 'bad');
+      var fb = li.querySelector('.fb'); fb.classList.add('show');
+      if (!fb.dataset.done){ fb.textContent = '正解 ' + fb.dataset.ans + '　' + fb.textContent; fb.dataset.done = '1'; }
+    });
+  });
+  var norm = function(s){ return (s || '').trim().toLowerCase().replace(/\s+/g, ''); };
+  document.querySelectorAll('button.chk').forEach(function(b){
+    b.addEventListener('click', function(){
+      var li = b.closest('li'), inp = li.querySelector('input.blank'), ok = norm(inp.value) === norm(inp.dataset.a);
+      inp.classList.remove('good','bad'); inp.classList.add(ok ? 'good' : 'bad');
+      if (ok) li.querySelector('.fb').classList.add('show');
+    });
+  });
+  document.querySelectorAll('button.rev').forEach(function(b){
+    b.addEventListener('click', function(){
+      var li = b.closest('li'), inp = li.querySelector('input.blank');
+      inp.value = inp.dataset.a; inp.classList.add('good'); li.querySelector('.fb').classList.add('show');
+    });
+  });
+  document.querySelectorAll('button.rev2').forEach(function(b){
+    b.addEventListener('click', function(){
+      var fb = b.closest('li').querySelector('.fb'); fb.classList.toggle('show');
+      b.textContent = fb.classList.contains('show') ? '收起參考答案' : '顯示參考答案';
+    });
+  });
+})();
+</script>
+<script src="../../../assets/notes.js" defer></script>
+<script src="../../../assets/note-mask.js"></script>
+</body>
+</html>
