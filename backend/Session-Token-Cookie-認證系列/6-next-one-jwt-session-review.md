@@ -285,6 +285,82 @@ L 的具體值：L = 2^252 + 27742317777372353535851937790883648493 = 7237005577
 | EC | Elliptic Curve（橢圓曲線）。曲線由 `crv` 指定（P-256、P-384、P-521），公鑰是 x、y 兩個座標 |
 | Ed25519 的 kty | 是 `OKP`（RFC 8037），不是 EC：公鑰只有一串 bytes（`x`），沒有 y |
 
+## 金鑰環境變數排錯與驗證指令（2026-11-23）
+
+### 登入 500 的原因
+
+| 現象 | 原因 |
+|---|---|
+| 登入回 500、network 看不到 JSON | `JWT_PRIVATE_KEY`、`JWT_PUBLIC_KEY` 沒設（原本誤寫成 `PRIVATE_KEY`、`PUBLIC_KEY`），`createSession` 簽 token 時 `toPem` 丟錯，路由沒有 try/catch |
+| 改名後仍失敗 | 值只剩中間的 base64，沒有 `-----BEGIN ... -----` 標頭，`importPKCS8`／`importSPKI` 只吃完整 PEM |
+| 為什麼「帳號不存在」不 500 | 驗證失敗在簽 token 之前就回應了，只有驗證成功才會走到簽章 |
+
+### 驗證指令逐段說明
+
+```bash
+for f in .env .env.local; do grep -nE "^JWT_(PRIVATE|PUBLIC)_KEY" "$f" | sed -E 's/=.*/=<hidden>/'; done
+node --env-file=.env --env-file=.env.local -e "..."
+```
+
+| 部分 | 做什麼 |
+|---|---|
+| `for f in .env .env.local; do ... done` | 對兩個檔案各做一次同樣的事 |
+| `grep -nE "^JWT_(PRIVATE\|PUBLIC)_KEY"` | 找出開頭是這兩個名稱的行，`-n` 顯示行號 |
+| `sed -E 's/=.*/=<hidden>/'` | `=` 後面全換成 `<hidden>`，只看得到變數名，不洩漏金鑰 |
+| `node --env-file=A --env-file=B -e "..."` | 依序載入 env 檔，**後面的蓋掉前面的**，等於 Next.js 的 `.env.local` 優先於 `.env` |
+| `fix`（`replace(/\\n/g, '\n')`） | 把兩個字元 `\` `n` 還原成真換行，等同 `toPem` 做的事 |
+| 印標頭、是否有引號 | 只印結構，不印金鑰本身 |
+| `createPrivateKey`／`createPublicKey` | 嘗試解析成金鑰，格式不對丟錯，進 `catch` 印 `ERROR` |
+| `createPublicKey(priv).export(...)` 再 `.equals(...)` | 用私鑰**推算**公鑰，與設定的公鑰比對；一樣代表是同一對 |
+
+### `.equals` 是什麼
+
+- `Buffer.prototype.equals(other)`：比較兩個 Buffer 的**位元組內容**是否逐位相同，回傳 `true` 或 `false`
+- 不能用 `===`：兩個 Buffer 是不同物件，`===` 比的是記憶體位置，內容再一樣也是 `false`
+- 這裡兩邊都先 `export({ type: 'spki', format: 'der' })` 成同樣格式的 bytes 才能比
+
+### `\n` 轉換，程式看得懂嗎
+
+| 情況 | 結果 |
+|---|---|
+| `.env` 裡寫雙引號 `"...\n..."` | Next.js 的 `@next/env` 讀進來就已經是**真換行**（實測：真換行 2 個、字面 `\n` 0 個），`toPem` 的 `replace` 等於沒動作 |
+| 單引號、沒引號，或貼到 Vercel 後台 | 值保持字面 `\n`，要靠 `toPem` 還原。推測 Vercel 後台是這種情況，尚未在部署環境驗證 |
+| 沒有標頭、只有 base64 | `toPem` 不會補標頭，`importPKCS8` 會失敗 |
+
+結論：`toPem` 的 `replace` 保留著比較保險，兩種寫法都能用；標頭要在產生器輸出時就帶著，`lib/gen-ed25519-env-key.js` 輸出的最後兩行本來就有。
+
+### 踩坑
+
+- `node -e "..."` 塞長 JS 到引號裡，跳脫規則容易錯：曾因此讓計數印出 0（實際不是 0）。複雜檢查改寫成 `.mjs` 腳本再執行
+- `.env.local` 優先於 `.env`：同名變數留在兩個檔會讓人搞不清哪一組在用，用不到的刪掉
+- 私鑰貼進對話等於外洩：該組只能當本機開發用，部署用另外產生的一組
+
+## PEM 金鑰的內容怎麼拆（2026-11-24）
+
+問題：看到 `MCowBQYDK2VwAyEAErRua85t//8GFEm1/7MJSEIwBhs+fy/…`，它是經過雜湊、也經過 Base64url 嗎？
+
+先更正：開頭 `MCowBQYDK2Vw` 是 Ed25519 的**公鑰**（SPKI，SubjectPublicKeyInfo，主體公鑰資訊），不是私鑰。私鑰（PKCS#8，Public-Key Cryptography Standards #8）的 PEM 內容開頭是 `MC4CAQAwBQYDK2VwBCIEI`。
+
+| 問題 | 答案 |
+|---|---|
+| 有經過雜湊嗎 | PEM 這層外殼**沒有**。它只是把二進位資料做 Base64 編碼，編碼可以還原，雜湊不行 |
+| 是 Base64url 嗎 | **不是**。PEM 用標準 Base64，字元包含 `+` 與 `/`，結尾可能有 `=`，每 64 字元換行；Base64url 用 `-` 與 `_`，JWT 的三段才用它 |
+| 雜湊出現在哪 | 在「產生公鑰」那一步：Ed25519 把 32 bytes 的私鑰種子用 SHA-512 展開，取前 32 bytes 整理成純量，再乘以基點得到公鑰，這個公鑰才是 PEM 裡的那 32 bytes |
+
+公鑰 PEM 去掉頭尾後，是一段 44 bytes 的 DER（Distinguished Encoding Rules，ASN.1 的二進位編碼）再做 Base64。開頭 16 個字元剛好是 4 組、每組 3 bytes：
+
+| Base64 | 16 進位 | 意思 |
+|---|---|---|
+| `MCow` | `30 2a 30` | `30 2a` 是 SEQUENCE（序列），後面共 42 bytes；`30` 開始第二個 SEQUENCE |
+| `BQYD` | `05 06 03` | `05` 是這個 SEQUENCE 的長度；`06 03` 是 OID（Object Identifier，物件識別碼），長 3 bytes |
+| `K2Vw` | `2b 65 70` | OID 內容，就是 1.3.101.112，代表 Ed25519 |
+| `AyEA` | `03 21 00` | `03 21` 是 BIT STRING（位元字串），長 33 bytes；`00` 表示沒有填充位元 |
+| 後面接著 | `ErRua85t…` | 32 bytes 的公鑰本體，到此為止 |
+
+私鑰的 PKCS#8 是 48 bytes：16 bytes 的固定開頭（`30 2e 02 01 00 30 05 06 03 2b 65 70 04 22 04 20`）加 32 bytes 的私鑰種子。
+
+查證方式：2026-11-24 用 Node.js 的 `crypto.generateKeyPairSync('ed25519')` 產生一組一次性的金鑰，匯出 DER 並逐段檢查，長度與開頭位元組如上表（公鑰 44 bytes、私鑰 48 bytes），且 Base64 內容含 `+` 與 `/`。
+
 ## 資料來源（含查證時間）
 
 | 主題 | 連結 | 版本／時間 |
@@ -298,3 +374,5 @@ L 的具體值：L = 2^252 + 27742317777372353535851937790883648493 = 7237005577
 | `OKP` 與 Ed25519 的 JWK 欄位 | [RFC 8037 §2](https://www.rfc-editor.org/rfc/rfc8037) | 2026-11-21 讀該節 |
 | `importPKCS8` 為 async、內部為同步 `createPrivateKey` | jose 5.10.0 原始碼 `dist/node/esm/key/import.js`、`runtime/asn1.js` | 2026-11-21 本機讀取 |
 | `updateSession` 重簽行為 | 本機測試腳本（假的 cookie 倉庫＋真的 `lib/jwt-session.js`） | 2026-11-21 實測 |
+| `.env` 雙引號內 `\n` 讀進來是真換行 | 本機用專案的 `@next/env` 的 `loadEnvConfig` 實測，只印換行個數 | 2026-11-23 實測；Vercel 後台行為未驗證 |
+| `Buffer.equals` 比內容、`===` 比參考 | [Node.js Buffer 文件](https://nodejs.org/api/buffer.html#bufequalsotherbuffer) | 2026-11-23 引用，未重讀全文 |

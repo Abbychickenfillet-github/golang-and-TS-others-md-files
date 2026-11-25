@@ -146,6 +146,47 @@ if (process.env.NODE_ENV === 'development') global.prisma = prisma  // 只在開
 
 c. **`cookies()`(Next.js 伺服器)vs `document.cookie`(瀏覽器)**:`cookies()` 是 Next.js 的**伺服器端**函式,結構化地讀寫請求/回應裡的 cookie;`document.cookie` 是**瀏覽器原生、客戶端** API,用字串操作 cookie。不同端、不同用途。詳見 [[延伸/SPA單頁應用與document-cookie-是兩件事]]。
 
+   **HttpOnly 只擋 `document.cookie`,不擋 `cookies().get()`**:HttpOnly 限制的是「瀏覽器裡的 JS」。`cookies().get('ACCESS_TOKEN')` 跑在伺服器,讀的是請求裡的 `Cookie` 標頭,不經過 `document.cookie`,所以讀得到。瀏覽器發請求時也會自動帶上 HttpOnly cookie(含 `fetch`、XHR)。結果:後端驗證不受影響,前端要知道有沒有登入,得改問後端(`GET /auth/verify`),不能用 `document.cookie.includes(...)`。實例見 [[登入功能-面試講解]] 的 m1 小節與 GitHub #20。
+
+   一顆 token 的完整路徑（next-one 登入，示意，非實測截圖）：
+   ```
+   ① 回應：Set-Cookie: ACCESS_TOKEN=eyJhbGciOi…; Path=/; Expires=（3 天後）; HttpOnly; SameSite=lax
+   ② 瀏覽器存起來（F12 → Application → Cookies，HttpOnly 欄打勾）
+   ③ 之後每次請求：Cookie: ACCESS_TOKEN=eyJhbGciOi…   ← 瀏覽器自動加，JS 沒參與
+   ④ 伺服器：(await cookies()).get('ACCESS_TOKEN')?.value   ← 從 ③ 的 Cookie 標頭取值
+   ⑤ 瀏覽器 JS：document.cookie 看不到它，但 fetch('/api/auth/verify') 照常成功
+   ```
+   看實際畫面：F12 → Network → 點 `/api/…` 請求 → Request Headers 的 `Cookie`。
+
+   Next.js 各環境的寫法：Client Component 用 `document.cookie`（讀不到 HttpOnly）；Server Component、Route Handler、Server Action 用 `(await cookies()).get()`，寫入（`.set()`）只能在 Route Handler 或 Server Action；Middleware 與 Route Handler 的 `request` 用 `request.cookies.get()`。
+
+   **HttpOnly 跟 HTTPS、X.509 沒有關係；跟它們有關的是 `Secure`**：
+
+   | 旗標 | 管什麼 | 跟 HTTPS、X.509 的關係 |
+   |---|---|---|
+   | `HttpOnly` | 頁面上的 JS 能不能讀這顆 cookie | 無關。名字裡的 Http 是「只留給 HTTP 請求使用」，不是「只用 HTTP、不用 HTTPS」 |
+   | `Secure` | 要在哪種連線才送出 | 直接相關：只在 HTTPS 送。HTTPS 靠 TLS，TLS 握手時伺服器出示 X.509 憑證 |
+   | `SameSite` | 跨站請求要不要帶 | 無關 |
+
+   ```
+   HTTP：明文，路上的人看得到 Cookie 標頭
+   瀏覽器 ──[ GET /api/…  Cookie: ACCESS_TOKEN=… ]──▶ 伺服器
+
+   HTTPS = HTTP + TLS
+   ① 握手：伺服器出示 X.509 憑證（網域、公鑰，由 CA 簽章）
+   ② 瀏覽器用內建信任的 CA 名單驗證憑證 → 確認對方真的是這個網域
+   ③ 雙方協商出共同金鑰（TLS 1.3 用 X25519）
+   ④ 之後同樣的請求先加密再傳
+   ```
+
+   白話：瀏覽器是「你家」，伺服器是「對面的銀行」，cookie 是銀行發給你的會員卡。頁面上跑的 JS（你寫的、或被注入的惡意腳本）都在你家，不在銀行。
+
+   - `HttpOnly`：這張卡只能由瀏覽器在發請求時出示給銀行，你家裡的 JS 不能拿起來看卡號。HTTP、HTTPS 都一樣，`document.cookie`（是屬性，不是函式）都讀不到它。
+   - `Secure`：出示卡片時一定要走 HTTPS 這條加密又驗過身分的通道，在公用 Wi-Fi 被監聽也看不懂。
+   - 兩件事互相獨立：`HttpOnly` 不加密傳輸，走 HTTP 時卡號仍會被路上的人看到；`Secure` 不阻止家裡的 JS，XSS 腳本仍可讀沒加 HttpOnly 的 cookie。登入 cookie 兩個都要開。
+
+   TLS 的機密性、完整性、身分驗證三件事，見 [[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]] 第七節；憑證與 CA 的細節見 [[15-憑證-簽章-權限三詞辨析]]。
+
 d. **session id vs access token**:兩者都是「令牌(token)」——登入後拿到、之後每次請求出示的憑證。差別:session id 通常存加密 cookie、伺服器拿它**查狀態**(有狀態);access token 常是**自帶資料**的憑證、用於 API 驗證(無狀態)。
 
 e. **JSDoc 不是 TypeScript**:JSDoc(`/** @param {string} x */`)只是**說明文件 ＋ 編輯器提示**,**不會在編譯時強制型別檢查**;TypeScript 才會硬性約束。`{Promise<string>}` 是宣告「這個非同步函式回傳一個**會解析成字串的 Promise**」;`ttlMs` 的 **TTL ＝ Time To Live(存活時間)**,單位毫秒,`7 * 24 * 60 * 60 * 1000` 就是 7 天換算成毫秒。

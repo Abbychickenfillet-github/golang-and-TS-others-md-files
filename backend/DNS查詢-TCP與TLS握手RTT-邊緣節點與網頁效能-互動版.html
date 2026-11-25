@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DNS 查詢、TCP 與 TLS 握手 RTT、邊緣節點與網頁效能</title>
+<link rel="stylesheet" href="../assets/note-theme.css">
+<link rel="stylesheet" href="../assets/notes.css">
+<style>
+:root{
+  --muted:var(--sub); --accent-soft:var(--soft);
+}
+.toc{position:sticky;top:18px;flex:0 0 250px;max-height:calc(100vh - 36px);overflow:auto;font-size:.88rem}
+.toc h4{margin:0 0 10px;font-size:.74rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.toc ol{list-style:none;padding:0}
+.toc li{margin:2px 0}
+.toc a{display:block;padding:6px 10px;border-radius:8px;
+  border-left:2px solid transparent;line-height:1.4}
+.toc a.active{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent);font-weight:600}
+.toolbar button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);font-family:inherit;transition:.15s}
+.toolbar button:hover{background:var(--accent-soft);border-color:var(--line)}
+mark.hl-core{background:var(--hl-core)} mark.hl-warn{background:var(--hl-warn);color:var(--hl-warn-ink)}
+mark.hl-ok{background:var(--hl-ok)} mark.hl-term{background:var(--hl-term)}
+mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
+h2.part{margin:28px 0 12px;font-size:1.05rem;color:var(--muted);letter-spacing:.08em}
+figure{margin:14px 0}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:6px}
+pre{overflow:auto}
+/* 自我測驗的答案：點一下才顯示 */
+.ans{background:var(--soft);color:transparent;border-bottom:1px dashed var(--line);border-radius:4px;padding:0 4px;cursor:pointer;user-select:none}
+.ans.show{color:inherit;background:var(--hl-ok);user-select:auto}
+@media(max-width:860px){.toc{position:static;flex:none;width:100%;max-height:none}}
+@media print{.toc{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="layout">
+
+<nav class="toc" id="toc">
+<h4>大綱</h4>
+<ol>
+<li><a href="#s1">一、DNS 查詢（DNS Lookup）</a></li>
+<li><a href="#s2">二、這篇 2015 年前後的老文章現在還成立嗎</a></li>
+<li><a href="#s3">三、邊緣節點（Edge Nodes）的物理實體</a></li>
+<li><a href="#s4">四、跨網域載入資源的成本</a></li>
+<li><a href="#s5">五、TCP 三向握手、TLS 握手各需幾個 RTT，以及握完手之後的慢啟動</a></li>
+<li><a href="#s6">六、封包（Packet）與 Socket 的差別</a></li>
+<li><a href="#s7">七、TLS 是什麼</a></li>
+<li><a href="#s8">七之一、TLS 與 cookie 旗標、JWT 簽章、X.509 的關係</a></li>
+<li><a href="#s9">八、觀念釐清：「你的電腦」是誰的電腦</a></li>
+<li><a href="#s10">九、原文導讀：Populating the page 的「Navigation」一節</a></li>
+<li><a href="#s11">自我測驗</a></li>
+<li><a href="#s12">各對話來源（原文摘要）</a></li>
+<li><a href="#s13">資料來源與轉換紀錄</a></li>
+</ol>
+</nav>
+
+<div class="content">
+<header class="hero">
+<h1>DNS 查詢、TCP 與 TLS 握手 RTT、邊緣節點與網頁效能</h1>
+<div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#cdn</span><span class="pill">#edge</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span></div>
+<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-11-01 · 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
+</header>
+
+<div class="toolbar">
+<button id="maskAll">🙈 </button>
+<button id="showAll">👀 </button>
+</div>
+<div class="legend">
+<span class="hl hl-core">核心重點</span><span class="hl hl-warn">警告陷阱</span>
+<span class="hl hl-ok">正解建議</span><span class="hl hl-term">術語定義</span>
+<span>　←　點螢光筆可遮起來；自我測驗的答案點一下顯示</span>
+</div>
+
+<article class="card">
+<blockquote>
+<p>💡 本篇的縮寫（DNS、TCP、TLS、RTT、CDN、TTFB、SSL、QUIC）滑鼠移上去會顯示全名與說明。</p>
+</blockquote>
+<blockquote>
+<p>與 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span> 相關的原因：那篇談的是 CDN「快取內容」與「失效機制」的操作面，這篇補上它「為什麼會快」的物理層原因（光纖傳輸距離與 RTT），兩篇合看才會知道 CDN 省下的到底是什麼成本。<br>
+與 <span class="wikilink">[[1-Cookie-與-Session]]</span> 相關的原因：那篇談 HTTP 之上的狀態管理，這篇談 HTTP 之下的連線建立（TCP＋TLS），是同一條請求路徑的上下兩層。</p>
+</blockquote>
+<p><b>本篇重點 a–z，共 26 個。</b>（2026-09-21 由 Gemini 對話補入 (u)(v)(w)(x)：TCP Slow Start 慢啟動；2026-09-25 補入 (y)：三向握手正名；2026-11-01 補入 (z) 與第九節：MDN 原文導讀）</p>
+<div class="callout note"><b>已滿 26 個重點</b>
+<p>本篇重點已用到 z，後續新內容改寫到 <span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span>（延遲定義與正常／慢的標準、Recursive Lookup 流程圖、行動網路路徑、OSI 七層對照、I/O 多路複用），不再往這篇加。</p>
+</div>
+</article>
+
+<h2 class="part">重點整理</h2>
+
+<article class="card">
+<h2 id="s1">一、DNS 查詢（DNS Lookup）</h2>
+<div class="callout note"><b>一句話</b>
+<p>瀏覽器要先把<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">網域名稱</mark>翻譯成<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">IP 位址</mark>，才有辦法建立連線，這個翻譯動作就是 DNS 查詢。</p>
+</div>
+<p>(a) 前往網頁的第一步，是找出該頁面的<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">靜態資源（Assets）</mark>放在哪台伺服器上。Assets 指的是 HTML、CSS、JavaScript、字型、圖片等所有前端資源，<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不是只有圖片</mark>。</p>
+<p>(b) 瀏覽器發起 DNS 查詢後，由<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">名稱伺服器（Name Server）</mark>接收並回傳 IP 位址。原文的 <code>fielded by a name server</code> 中，field 借自棒球的「接球、處理球」，是「接收並應答」的意思，<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不是「有名的伺服器」</mark>。</p>
+<p>(c) 首次查詢完成後，IP 會被<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">快取（Cache）</mark>一段時間，後續請求直接讀快取，不必再問名稱伺服器。</p>
+<p>(d) 每次載入網頁，<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每個主機名稱（Hostname）通常只需查一次</mark>；但頁面引用了幾個不同主機名稱，就要各查一次。字型、圖片、腳本、廣告、數據統計工具若分屬不同網域，就會產生多次 DNS 查詢。</p>
+<p>(e) 原文的 <code>metrics</code> 在 Web 領域指<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">數據統計／分析追蹤工具</mark>（如 Google Analytics 追蹤碼），<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不是法律上的「舉證」</mark>。</p>
+<p>(f) 行動網路特別吃虧：請求要先到<mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">基地台</mark>，再到電信公司的<mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">中央機房核心網路（Core Network）</mark>，才送上網際網路，物理距離會明顯拉高延遲。</p>
+<p>(g) <code>add significant latency</code> 是「<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">增加顯著的延遲時間</mark>」，不是「讓每一個延遲都有顯著差異」。</p>
+</article>
+
+<article class="card">
+<h2 id="s2">二、這篇 2015 年前後的老文章現在還成立嗎</h2>
+<div class="callout ok"><b>依然成立的部分</b>
+<p>DNS 解析仍是建立連線的必要前置；訊號往返的物理延遲（RTT）在行動裝置上仍是不可忽視的成本。</p>
+</div>
+<div class="callout ok"><b>已被現代技術大幅緩解的部分</b>
+<p>(h) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Anycast DNS 與邊緣節點</mark>：權威 DNS 與 CDN 節點部署在離使用者極近的邊緣機房，縮短往返耗時。<br>
+(i) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">HTTP/2 與 HTTP/3 多路複用</mark>：HTTP/1.1 時代為了繞過「單一網域最多 6 條連線」的限制而流行 <mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Domain Sharding（域名分片）</mark>，反而製造多次 DNS 查詢；HTTP/2 之後最佳實踐<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">反轉</mark>成盡量維持單一網域。<br>
+(j) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Resource Hints</mark>：<code>&lt;link rel="dns-prefetch"&gt;</code> 提前解析 DNS，<code>&lt;link rel="preconnect"&gt;</code> 連 TCP 與 TLS 都提前做完。<br>
+(k) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">5G 與 MEC（多存取邊緣運算）</mark>：把處理與快取下放到基地台旁，降低前往中央機房的延遲。</p>
+</div>
+<pre><code>&lt;!-- 提前幫瀏覽器把跨域圖床的 DNS 與 TLS 連線做完 --&gt;
+&lt;link rel="dns-prefetch" href="https://other-image-cdn.com" /&gt;
+&lt;link rel="preconnect" href="https://other-image-cdn.com" crossorigin /&gt;</code></pre>
+</article>
+
+<article class="card">
+<h2 id="s3">三、邊緣節點（Edge Nodes）的物理實體</h2>
+<p>(l) 邊緣節點確實是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">分布在世界各地城市的實體機房</mark>，術語叫 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">PoP（Point of Presence）</mark>，一個 PoP 可能有幾台到幾百台機架式伺服器，比起佔地數十萬平方公尺的 Hyper-scale Data Center 精簡許多。</p>
+<p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡飛一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，實體傳輸時間從 100 ms 降到 1～5 ms。</p>
+<table>
+<thead><tr><th>架構</th><th>使用者到伺服器距離</th><th>純光纖傳輸時間</th><th>實際 RTT 量級</th></tr></thead>
+<tbody>
+<tr><th scope="row">集中式源站（美國俄勒岡）</th><td>約 10,000 km</td><td>約 50 ms 單程</td><td>150～200 ms</td></tr>
+<tr><th scope="row">邊緣節點 PoP（台北）</th><td>約 10 km</td><td>可忽略</td><td>1～5 ms</td></tr>
+</tbody>
+</table>
+<p>(n) <code>Populating the page</code> 指<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">把資料填入頁面</mark>：先拿到空骨架 HTML（如 <code>&lt;div id="app"&gt;&lt;/div&gt;</code>）→ 透過 API 取得資料 → 把資料塞進 DOM 並繪製上畫面。First Contentful Paint 通常發生在頁面被「完全填滿」之前。</p>
+</article>
+
+<article class="card">
+<h2 id="s4">四、跨網域載入資源的成本</h2>
+<p>(o) <code>&lt;img src="https://other.com/a.jpg"&gt;</code> 這種<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">跨域圖片</mark>在效能上的代價是：多一次 DNS 查詢、多一次 TCP＋TLS 握手、且<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">無法共享既有的 HTTP/2 連線</mark>。</p>
+<p>(p) 但在<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">安全性（同源政策 SOP）上是預設允許的</mark>：瀏覽器允許 <code>&lt;img src&gt;</code>、<code>&lt;script src&gt;</code>、<code>&lt;link rel="stylesheet"&gt;</code> 嵌入跨域資源。風險在於對方刪圖或掛掉會連累你（Hotlinking 外連）。</p>
+<p>(q) <code>&lt;a href="https://other.com"&gt;</code> 這種<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">點擊才跳轉的超連結完全沒有效能成本</mark>，因為使用者按下去之前瀏覽器根本不會去連 other.com。</p>
+<div class="callout note"><b>「無法共享 HTTP/2 多路複用」白話版（公路比喻）</b>
+<p>建立連線＝在你的電腦與某台伺服器之間<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">蓋一條專屬公路</mark>（TCP 連線＋TLS 加密通道），蓋起來很花時間。<br>
+HTTP/1.1＝一條車道一次跑一輛車，只好同時蓋 6 條公路。<br>
+HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">同一條公路切成無數個微型通道</mark>，CSS、JS、圖片同時併發傳送。<br>
+但<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">公路是建立在特定兩端之間的</mark>：通往 mywebsite.com 的公路 A 根本通不到 other.com，所以跨域圖片必須另外蓋公路 B。</p>
+</div>
+<pre><code>你的電腦 (瀏覽器)
+├──【公路 A (HTTP/2 通道)】────&gt; mywebsite.com   (CSS, JS, HTML 共享同一條管道)
+└──【公路 B (全新獨立通道)】───&gt; other.com       (圖片 a.jpg，需重做 DNS + TCP + TLS)</code></pre>
+</article>
+
+<article class="card">
+<h2 id="s5">五、TCP 三向握手、TLS 握手各需幾個 RTT，以及握完手之後的慢啟動</h2>
+<div class="callout note"><b>什麼是 RTT</b>
+<p><mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">RTT（Round Trip Time，往返時間）</mark>＝封包從瀏覽器發出、到達伺服器、再傳回瀏覽器的一整趟來回時間。</p>
+</div>
+<p>(r) <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">TCP 三向握手固定 1 個 RTT</mark>（SYN → SYN-ACK → ACK），與 TLS 版本無關。</p>
+<pre><code>Client (瀏覽器)                                Server (伺服器)
+   |─────── SYN ───────────────────────────────&gt;|
+   |&lt;────── SYN + ACK ──────────────────────────|   ──&gt; 累計 1 RTT
+   |─────── ACK ───────────────────────────────&gt;|   TCP 通道建立完成</code></pre>
+<p>(s) TLS 握手依版本而異：</p>
+<table>
+<thead><tr><th>階段與協定</th><th>所需 RTT</th><th>首次連線總計</th><th>備註</th></tr></thead>
+<tbody>
+<tr><th scope="row">TCP 三向握手</th><td>1 RTT</td><td>—</td><td>所有 TCP 連線的基本開銷</td></tr>
+<tr><th scope="row">TLS 1.2 握手</th><td>2 RTT</td><td><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">3 RTT</mark></td><td>傳統標準，需兩次完整往返</td></tr>
+<tr><th scope="row">TLS 1.3 握手</th><td>1 RTT</td><td><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2 RTT</mark></td><td>現代主流，把演算法協商與金鑰交換合併</td></tr>
+<tr><th scope="row">TLS 1.3 0-RTT Resumption</th><td>0 RTT</td><td><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">1 RTT</mark></td><td>已有歷史 Session Key 時，可在 TCP 的 ACK 夾帶 Early Data</td></tr>
+</tbody>
+</table>
+<div class="callout"><b>跨域為什麼慢</b>
+<p>即使用 TLS 1.3，載入跨域資源仍要重付 2 個 RTT（TCP 1＋TLS 1）。跨國傳輸若 1 RTT＝150 ms，<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">光是連線建立就白白浪費 300 ms</mark>。</p>
+</div>
+<h4>五之一之補、SYN、ACK 這些縮寫到底是什麼意思（2026-09-22 補充）</h4>
+<p>上面那張圖寫了 <code>SYN → SYN-ACK → ACK</code>，但那三個字其實是三個<b>旗標位元（flag bits）</b>，不是三種特別的封包。</p>
+<h5>先認字</h5>
+<table>
+<thead><tr><th>縮寫</th><th>全名</th><th>中文</th><th>這一位元設成 1 代表</th></tr></thead>
+<tbody>
+<tr><th scope="row"><mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><b>SYN</b></mark></th><td><b>Syn</b>chronize</td><td>同步</td><td>「我要建立連線，並且同步序號」</td></tr>
+<tr><th scope="row"><mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><b>ACK</b></mark></th><td><b>Ack</b>nowledge</td><td>確認</td><td>「我確認收到你到某個序號為止的資料」</td></tr>
+<tr><th scope="row"><b>FIN</b></th><td><b>Fin</b>ish</td><td>結束</td><td>「我沒有資料要再傳了」（正常關閉用）</td></tr>
+<tr><th scope="row"><b>RST</b></th><td><b>R</b>e<b>s</b>e<b>t</b></td><td>重設</td><td>「這個連線有問題，立刻砍掉」（異常中斷用）</td></tr>
+<tr><th scope="row"><b>PSH</b></th><td><b>P</b>u<b>sh</b></td><td>推送</td><td>「別再等緩衝區裝滿了，馬上交給應用程式」</td></tr>
+</tbody>
+</table>
+<p><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">所以「SYN-ACK」不是一種新的封包類型，它是<b>同一個封包裡把 SYN 和 ACK 兩個位元同時設成 1</b>。</mark>它在一次傳輸裡同時說了兩句話：「我同意建立連線」＋「我確認收到你剛剛那個」。</p>
+<h5>三個步驟各自在說什麼</h5>
+<pre><code>  Client                                        Server
+    |                                             |
+    |──── ① SYN, seq=x ─────────────────────────&gt;|
+    |     「我要連線，我這邊的序號從 x 開始」            |
+    |                                             |
+    |&lt;─── ② SYN + ACK, seq=y, ack=x+1 ───────────|
+    |     「我同意。我的序號從 y 開始，                 |
+    |       而且我確認收到你的 x，下一個請給我 x+1」     |
+    |                                             |
+    |──── ③ ACK, ack=y+1 ───────────────────────&gt;|
+    |     「我確認收到你的 y，下一個請給我 y+1」         |
+    |                                             |
+    |════ 連線建立，開始傳資料 ═══════════════════&gt;|</code></pre>
+<p>白話講 <code>seq</code> 與 <code>ack</code> 這兩個數字：</p>
+<ul>
+<li><b><code>seq</code>（Sequence Number，序號）</b>：我送出的這批資料，第一個位元組的編號是幾號。</li>
+<li><b><code>ack</code>（Acknowledgment Number，確認號）</b>：我已經收到你到某個編號為止的資料，<b>下一個請從這個號碼開始給我</b>。</li>
+</ul>
+<p><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">這兩個數字就是 TCP 能「可靠傳輸」的關鍵</mark>——有了編號，封包就算亂序抵達也能重新排好，掉了哪一段也算得出來，該重傳哪一段一目了然。這也是為什麼前面說封包會被切開、順序可能錯亂，但你的 HTML 最後還是完整的。</p>
+<h5>為什麼非要三次？兩次不行嗎</h5>
+<p>這是經典面試題，關鍵在<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">「<b>雙向</b>都要確認對方收得到」</mark>。</p>
+<table>
+<thead><tr><th>步驟</th><th>完成後，誰確定了什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">① SYN</th><td><b>Server 知道</b>：Client 能發送，而且想連線</td></tr>
+<tr><th scope="row">② SYN-ACK</th><td><b>Client 知道</b>：Server 收到了我的請求，而且 Server 也能發送</td></tr>
+<tr><th scope="row">③ ACK</th><td><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><b>Server 才知道</b>：Client 收到了我的回應</mark></td></tr>
+</tbody>
+</table>
+<p><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">少了第三步，Server 永遠不知道自己那個 SYN-ACK 有沒有送到。</mark>它會處於「我以為連線建立了，但對方可能根本沒收到」的狀態——如果 SYN-ACK 在路上掉了，Server 會傻等一個永遠不會來的請求，而 Client 完全不知道有連線存在。</p>
+<p>（延伸：TCP 關閉連線需要<b>四次</b>（FIN → ACK → FIN → ACK），因為兩個方向要分別關閉，一邊說完了另一邊可能還有資料要傳。）</p>
+<h5>順便協商了什麼：MSS 就是在這裡決定的</h5>
+<p>握手不只是打招呼，<mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">雙方會在 SYN 與 SYN-ACK 的<b>選項欄位（TCP Options）</b>裡交換參數</mark>：</p>
+<table>
+<thead><tr><th>協商的參數</th><th>全名</th><th>作用</th></tr></thead>
+<tbody>
+<tr><th scope="row"><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><b>MSS</b></mark></th><td>Maximum Segment Size</td><td><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">一個封包最多能裝多少資料</mark>，雙方各報一個，<b>取小的那個</b></td></tr>
+<tr><th scope="row"><b>Window Scale</b></th><td>窗口縮放因子</td><td>讓接收窗口能超過 65535 bytes 的上限，高頻寬連線必要</td></tr>
+<tr><th scope="row"><b>SACK Permitted</b></th><td>Selective Acknowledgment</td><td>支援「選擇性確認」，掉包時只重傳缺的那段而不是全部重來</td></tr>
+<tr><th scope="row"><b>Timestamps</b></th><td>時間戳</td><td>用來量測 RTT 與判斷封包新舊</td></tr>
+</tbody>
+</table>
+<p><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><b>這一格解答了一個之前留著的問題：「MSS 約 1460 bytes」這個數字從哪來的？</b></mark></p>
+<p>答案是：<b>它不是寫死的常數，是每次連線在三向握手時協商出來的結果。</b></p>
+<p>流程是這樣：</p>
+<ul>
+<li>a. 雙方各自算出自己這邊能接受的 MSS（通常是 <code>本地 MTU − 40</code>，以太網路就是 <code>1500 − 20（IP 標頭）− 20（TCP 標頭）= 1460</code>）</li>
+<li>b. 在 SYN／SYN-ACK 裡互相告知</li>
+<li>c. <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">實際採用<b>兩者中較小的那個</b></mark></li>
+</ul>
+<p>所以如果中間經過 VPN 或某些隧道（它們會加自己的標頭，壓縮可用空間），MSS 就會小於 1460，你的 HTML 會被切成更多包。這也是為什麼「1460」要講成「<b>典型值</b>」而不是定值。</p>
+<div class="callout ok"><b>想親眼看到這三個封包</b>
+<p>Chrome DevTools 的 Network 面板<b>看不到</b>這一層，它最細只到「一個 HTTP 請求」。<br>
+要看到 SYN／SYN-ACK／ACK 三個實際封包、以及 Options 欄位裡協商的 MSS 數字，工具是 <b>Wireshark</b>（封包分析器）。抓一次連線，在過濾欄打 <code>tcp.flags.syn == 1</code> 就只會留下握手的封包。</p>
+</div>
+<h4>五之二、握完手還不會全速：TCP Slow Start（慢啟動）</h4>
+<p>(u) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">TCP Slow Start（慢啟動）是一套避免網路擁塞的發送速率控制機制</mark><br>
+　　它解決的問題是：連線剛建立時，伺服器並不知道中間這條路徑能吃多少資料量<br>
+　　　　若一開始就全速送，中途的路由器來不及處理就會丟封包（Packet Loss），反而更慢<br>
+　　所以它的哲學是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">「先用小流量試水溫，再指數級加速」</mark></p>
+<p>(v) 誰用什麼控制什麼：<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">發送端（伺服器）維護一個叫「擁塞視窗」（CWND，Congestion Window）的計數器 → CWND 決定「還沒收到 ACK 之前，最多能在路上放幾個封包」 → 每收到接收端回來的 ACK 就把 CWND 放大 → 放大到門檻或丟包為止</mark></p>
+<table>
+<thead><tr><th>項目</th><th>全名與中文</th><th>這個值在做什麼</th><th>典型數值</th></tr></thead>
+<tbody>
+<tr><th scope="row">CWND</th><td>Congestion Window，擁塞視窗</td><td>發送端自己算出來的「路上最多能放幾個封包」</td><td>初始 10 個 MSS（約 14 KB）</td></tr>
+<tr><th scope="row">RWND</th><td>Receive Window，接收視窗</td><td>接收端告訴發送端「我的緩衝區還吃得下多少」</td><td>由接收端在 TCP 標頭回報</td></tr>
+<tr><th scope="row">ssthresh</th><td>Slow Start Threshold，慢啟動門檻</td><td>指數成長的煞車點，超過就換成線性成長</td><td>動態調整，丟包時被下修</td></tr>
+<tr><th scope="row">MSS</th><td>Maximum Segment Size，最大區段大小</td><td>一個 TCP 區段能裝的最大位元組數</td><td>乙太網路典型 1460 bytes</td></tr>
+</tbody>
+</table>
+<div class="callout note"><b>實際送出量＝min(CWND, RWND)</b>
+<p>發送端每一輪能送的量取兩個視窗的<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">最小值</mark>：CWND 是「怕塞車」（網路狀況），RWND 是「怕爆倉」（接收端處理能力）。慢啟動只管 CWND 這一邊。</p>
+</div>
+<p>(w) 成長節奏：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每經過 1 個 RTT，CWND 大致加倍（指數成長）</mark></p>
+<pre><code>第 1 輪 RTT：送 10 個封包  ──收到 ACK──&gt;
+第 2 輪 RTT：送 20 個封包  ──收到 ACK──&gt;
+第 3 輪 RTT：送 40 個封包  ──收到 ACK──&gt;
+第 4 輪 RTT：送 80 個封包 ……</code></pre>
+<p><mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">名字叫「Slow」是指「起步點很低」，不是指「成長很慢」</mark>——它其實是 2 的次方在飆。</p>
+<p>(x) 兩種結束方式，對應兩種後果：</p>
+<table>
+<thead><tr><th>結束原因</th><th>發生了什麼</th><th>CWND 接下來怎麼走</th></tr></thead>
+<tbody>
+<tr><th scope="row">CWND 達到 ssthresh</th><td>指數成長踩煞車</td><td>進入擁塞避免（Congestion Avoidance），改成每 RTT 只加 1 個 MSS 的線性成長</td></tr>
+<tr><th scope="row">偵測到封包遺失</th><td>路由器塞車、封包被丟</td><td>下修 ssthresh，並大幅縮減 CWND 重新試探（詳見下方存疑欄的 Reno 行為）</td></tr>
+</tbody>
+</table>
+<div class="callout"><b>這件事怎麼咬到網頁效能</b>
+<p>(1) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">小檔案吃不到你家的大頻寬</mark>：幾 KB 的 CSS／JS 可能在 CWND 還沒長大前就傳完了，頻寬根本沒用到。<br>
+(2) <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每加速一級都要等 1 個 RTT</mark>，所以跨國高延遲線路上，慢啟動的代價會被 RTT 放大——這正好接回上面 (r)(s) 的 RTT 計算。<br>
+(3) 現代的解法是<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不要一直重開新連線</mark>：HTTP Keep-Alive／HTTP/2 多路複用讓同一條已經「暖起來」（CWND 已長大）的連線繼續用；HTTP/3（QUIC）則用 0-RTT 恢復與連線遷移，減少重來一次的次數。</p>
+</div>
+</article>
+
+<article class="card">
+<h2 id="s6">六、封包（Packet）與 Socket 的差別</h2>
+<p>(t) 兩者<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不是同一個東西</mark>：封包是網路上流動的「資料包裹」，Socket 是作業系統開給程式的「通訊端點／API」。</p>
+<table>
+<thead><tr><th>比較項目</th><th>封包（Packet）</th><th>Socket（套接字）</th></tr></thead>
+<tbody>
+<tr><th scope="row">真實身分</th><td>網路傳輸層級的<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">資料單元</mark></td><td>作業系統開給軟體的<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">程式介面 API</mark></td></tr>
+<tr><th scope="row">生活比喻</th><td>郵差在路上送的實體信件</td><td>你家門口的郵筒／電話機</td></tr>
+<tr><th scope="row">存在位置</th><td>在纜線、路由器、Wi-Fi 訊號中流動</td><td>在電腦記憶體與作業系統核心中</td></tr>
+<tr><th scope="row">包含內容</th><td>Header（來源 IP、目標 IP、Port）＋ Payload</td><td>IP＋Port＋協定，在 Linux 中對應一個 File Descriptor</td></tr>
+<tr><th scope="row">程式員怎麼碰</th><td>通常不直接處理，由 OS 自動切碎與組裝</td><td>直接呼叫 <code>socket.connect()</code>、<code>socket.write()</code>、<code>socket.recv()</code></td></tr>
+</tbody>
+</table>
+<p>Socket 的中文正式譯名是<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">「套接字」</mark>，意譯可作「通訊端點」，但實務上工程師多半直接講英文 Socket。</p>
+<pre><code>[ 你的應用程式 ]  ── socket.write("Hello World") ──▶
+[ Socket (OS 核心介面) ]  ── OS 加上 TCP/IP 標頭，切成封包 ──▶
+[ 封包 Packets ]  ── 經光纖／基地台飛越網路 ──▶
+[ 伺服器 OS ]  ── 拆標頭、重組、放進 Socket buffer ──▶
+[ 伺服器應用程式 ]  ── socket.read() 讀出 "Hello World"</code></pre>
+</article>
+
+<article class="card">
+<h2 id="s7">七、TLS 是什麼</h2>
+<p>TLS（<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Transport Layer Security，傳輸層安全性協定</mark>）是網路上用來防偷看、防竄改、防假冒的加密通訊標準。HTTP ＋ TLS ＝ HTTPS。</p>
+<ul>
+<li><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">機密性（Encryption）</mark>：把明文變密文，公用 Wi-Fi 被監聽也看不懂。</li>
+<li><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">完整性（Integrity）</mark>：透過雜湊與 MAC 確保途中沒被竄改。</li>
+<li><mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">身分驗證（Authentication）</mark>：靠 CA（憑證頒發機構）簽發的憑證，確認連到的是真網站而非釣魚站。</li>
+</ul>
+<p>TLS 與 SSL 是新舊代關係：SSL 由 Netscape 於 1990 年代開發（1.0／2.0／3.0），<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">因嚴重漏洞已全部廢棄</mark>；TLS 1.0 其實就是 SSL 3.1。現在網路上跑的全是 TLS 1.2 與 1.3，大家口中的「SSL 憑證」正式名稱其實是「TLS 憑證」。<br>
+！要注意：切換TLS 版本號可能主機都正常但是服務斷掉。</p>
+<pre><code>+------------------------------------+
+| 應用層 (HTTP, WebSocket, SMTP)     |  &lt;-- 業務資料
++------------------------------------+
+| TLS 加密層                          |  &lt;-- 加密／解密
++------------------------------------+
+| TCP 傳輸層                          |  &lt;-- Socket 連線與可靠傳輸
++------------------------------------+
+| IP 網路層                           |  &lt;-- 封包路由與定位
++------------------------------------+</code></pre>
+</article>
+
+<article class="card">
+<h2 id="s8">七之一、TLS 與 cookie 旗標、JWT 簽章、X.509 的關係</h2>
+<h4>1. cookie 的 <code>Secure</code> 對應 TLS 的哪一件事</h4>
+<p><code>Secure</code> 的意思是：瀏覽器只在 HTTPS（HTTP ＋ TLS）連線時才送出這顆 cookie，HTTP 連線不送。</p>
+<table>
+<thead><tr><th>TLS 的功能</th><th>沒有 TLS（HTTP）時</th><th><code>Secure</code> cookie 走 HTTPS 時</th></tr></thead>
+<tbody>
+<tr><th scope="row">機密性</th><td><code>Cookie: ACCESS_TOKEN=…</code> 以明文在路上跑，被監聽就被看到</td><td>整個請求（含 <code>Cookie</code> 標頭）已加密，監聽的人只看到亂碼</td></tr>
+<tr><th scope="row">完整性</th><td>路上的人可以改請求內容再轉送</td><td>被改過會驗證失敗，連線中止</td></tr>
+<tr><th scope="row">身分驗證</th><td>不知道對面是不是真的伺服器</td><td>憑證驗過，才把 cookie 交出去</td></tr>
+</tbody>
+</table>
+<p>另一個旗標 <code>HttpOnly</code> 管的是「頁面上的 JS 能不能讀」，跟 TLS 無關，詳見 <span class="wikilink">[[1-Cookie-與-Session]]</span>。</p>
+<h4>2. TLS 防竄改，不是靠 JWT（JSON Web Token）的 Signature</h4>
+<p>兩者是不同層、保護不同的東西，不是同一個機制。</p>
+<table>
+<thead><tr><th>機制</th><th>所在層</th><th>保護什麼</th><th>怎麼做</th></tr></thead>
+<tbody>
+<tr><th scope="row">TLS 記錄層</th><td>傳輸層（TCP 與 HTTP 之間）</td><td>路上每一包資料不被看、不被改</td><td>握手後雙方持有同一把對稱金鑰，用 AEAD（Authenticated Encryption with Associated Data，帶驗證的加密）加密並附驗證標籤（TLS 1.3 常見 AES-GCM、ChaCha20-Poly1305）</td></tr>
+<tr><th scope="row">TLS 握手中的伺服器身分</th><td>傳輸層</td><td>這把公鑰真的屬於這個網域</td><td>憑證上有 CA 的數位簽章；伺服器再用私鑰對握手內容簽章，證明自己持有私鑰</td></tr>
+<tr><th scope="row">JWT 的 Signature</th><td>應用層（HTTP 內容）</td><td>token 的內容（claims）沒被改過</td><td>HS256 用 HMAC-SHA256（Hash-based Message Authentication Code 搭配 SHA-256 雜湊）；Ed25519 用私鑰簽、公鑰驗</td></tr>
+</tbody>
+</table>
+<ul>
+<li>TLS 只管「路上」。token 一旦到了使用者的瀏覽器，TLS 的保護就結束了，所以 JWT 仍然需要自己的簽章，防的是 token 被存起來之後內容被改。</li>
+<li>JWT 的簽章只防竄改，payload 是明文（見 <span class="wikilink">[[3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url]]</span>）。走 HTTP 時 token 被看到、被重放，簽章擋不住，所以仍要 HTTPS。</li>
+<li>共通點：都用「簽章或 MAC」這個概念，但各自的金鑰、驗證者、保護對象都不同。</li>
+</ul>
+<h4>3. X.509 與 CA 在 TLS 握手裡的位置</h4>
+<p>X.509 是憑證的格式，CA（憑證頒發機構）是簽發它的機構。握手時伺服器把憑證交給瀏覽器，瀏覽器依序檢查：</p>
+<table>
+<thead><tr><th>步驟</th><th>檢查什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">a</th><td>憑證裡的網域（subject）跟你輸入的網址是否一致</td></tr>
+<tr><th scope="row">b</th><td>有效期間是否還沒過期</td></tr>
+<tr><th scope="row">c</th><td>憑證鏈能不能一路追到瀏覽器內建信任的根 CA</td></tr>
+<tr><th scope="row">d</th><td>用 CA 的公鑰驗證憑證上的簽章，確認內容沒被改</td></tr>
+</tbody>
+</table>
+<p>憑證裡也包含網站的公鑰（SubjectPublicKeyInfo，SPKI），後續協商共同金鑰就用它。憑證、簽章、權限三個詞的差別見 <span class="wikilink">[[15-憑證-簽章-權限三詞辨析]]</span>。</p>
+<h4>4. 為什麼在公用 Wi-Fi 可以偷看到 cookie</h4>
+<table>
+<thead><tr><th>原因</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">a. HTTP 的 <code>Cookie</code> 標頭是明文</th><td>封包只要被收到，就能直接讀出 <code>Cookie: …</code></td></tr>
+<tr><th scope="row">b. 無線訊號是向四周廣播</th><td>沒有密碼的開放式 Wi-Fi，連線本身沒有加密；附近任何人用網卡的監聽模式就能收到封包</td></tr>
+<tr><th scope="row">c. 有密碼也不一定安全</th><td>咖啡廳的 Wi-Fi 大家共用同一把密碼（WPA2-Personal，Wi-Fi Protected Access 2 個人版）；知道密碼並抓到連線握手的人，可以解開同一個熱點上別人的流量</td></tr>
+<tr><th scope="row">d. 攻擊者可以讓流量先繞過他</th><td>偽造同名熱點（evil twin），或在同一個區域網路用 ARP（Address Resolution Protocol，位址解析協定）欺騙，讓你的封包先經過他的電腦</td></tr>
+<tr><th scope="row">e. 拿到 cookie 就等於拿到會員卡</th><td>把偷到的 session cookie 放進自己的請求，伺服器會當成你本人（session hijacking）</td></tr>
+</tbody>
+</table>
+<p>走 HTTPS 的話，上面 a～d 抓到的只是密文；<code>Secure</code> cookie 更保證不會在 HTTP 連線上送出。ARP 欺騙與 WPA2-Personal 的白話說明見 <span class="wikilink">[[公用Wi-Fi為什麼能偷看Cookie-明文HTTP-ARP欺騙與WPA2-Personal]]</span>。</p>
+<p>⚠️ 本節是依一般網路與密碼學知識整理，這次沒有重讀 RFC 8446（TLS 1.3）、RFC 5280（X.509）或 Wi-Fi 規格逐項查證；引用前請對照原文。</p>
+</article>
+
+<article class="card">
+<h2 id="s9">八、觀念釐清：「你的電腦」是誰的電腦</h2>
+<div class="callout note"><b>Abby 的疑問</b>
+<p>「我已經部署上去了，為什麼還說是『我的電腦』和伺服器之間搭公路？不就只剩伺服器嗎？」</p>
+</div>
+<p>這裡的「你的電腦」指的是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">訪問網站的人（Client）的電腦</mark>，不是你寫程式、部署網站的那台開發機。</p>
+<ul>
+<li><mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Server</mark>：24 小時開機、有固定 IP 的遠端主機，靜靜等待連線。</li>
+<li><mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Client</mark>：任何打開瀏覽器輸入你網址的人，<mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">包括你自己用手機測試的時候</mark>。</li>
+<li>公路<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不是預先蓋好的</mark>：每一位訪客按下 Enter 的那一刻，才會與你的伺服器動態建立一條專屬於該次存取的加密通道。</li>
+</ul>
+</article>
+
+<article class="card">
+<h2 id="s10">九、原文導讀：Populating the page 的「Navigation」一節</h2>
+<p>(z) MDN 這一篇的標題是 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Populating the page: how browsers work（填充畫面：瀏覽器如何運作）</mark>。<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">它把一次連線寫成一段旅程：先問路（DNS）、再握手（TCP）、換暗號（TLS）、最後才說出來意（請求）</mark>。</p>
+<blockquote><p><b>旅程版讀法</b></p>
+<p>瀏覽器一開始並不知道 example.com 的家在哪，只能向名稱伺服器問路；問到門牌（IP）之後，才與那一戶人家握手、換上只有彼此懂的暗號，最後才敲門說出真正的來意。若你是用手機，這趟問路還得先爬上基地台的塔、穿過電信公司的機房，才進得了網際網路。距離，就是延遲的全部故事。</p>
+</blockquote>
+<figure><img src="../obsidian-attachment/MDN_How-browsers-work_Navigation_DNS%E5%88%B0TLS%E6%8F%A1%E6%89%8B_%E7%B4%85%E6%A1%86%E6%A8%99%E8%A8%BB_2026-10-03.png" alt="MDN How browsers work 的 Navigation 一節紅框標註：①DNS lookup 先問 name server 並會被快取；②手機經基地台與電信公司才到 Internet；③行動網路每次 DNS lookup 都先到基地台；④TLS 一句的 five round trips 是舊數字；⑤時序圖依序為 DNS、TCP 三條箭頭、TLS 五條箭頭" style="max-width:100%;height:auto"><figcaption>MDN How browsers work 的 Navigation 一節紅框標註：①DNS lookup 先問 name server 並會被快取；②手機經基地台與電信公司才到 Internet；③行動網路每次 DNS lookup 都先到基地台；④TLS 一句的 five round trips 是舊數字；⑤時序圖依序為 DNS、TCP 三條箭頭、TLS 五條箭頭</figcaption></figure>
+<table>
+<thead><tr><th>原文片語（節錄）</th><th>中文意思</th><th>對應本篇哪一格</th></tr></thead>
+<tbody>
+<tr><th scope="row">Navigation is the first step in loading a web page</th><td>導覽是載入網頁的第一步</td><td>(a) 前往網頁的第一步是找到資源在哪</td></tr>
+<tr><th scope="row">eventually fielded by a name server</th><td>最終由名稱伺服器接手回應</td><td>(b) field 借自棒球的「接球」</td></tr>
+<tr><th scope="row">the IP will likely be cached for a time</th><td>IP 多半會被快取一段時間</td><td>(c) 快取</td></tr>
+<tr><th scope="row">once per hostname for a page load</th><td>一次載入每個主機名稱查一次</td><td>(d) 單位是 hostname</td></tr>
+<tr><th scope="row">from the phone to the cell tower</th><td>從手機到基地台</td><td>(f) 行動網路吃虧</td></tr>
+<tr><th scope="row">can add significant latency</th><td>可能增加顯著延遲</td><td>(g) 增加顯著的延遲時間</td></tr>
+<tr><th scope="row">three more messages back and forth</th><td>又多出三個來回的訊息</td><td>(r) 三向握手</td></tr>
+<tr><th scope="row">five more round trips</th><td>又要五個往返（舊說法）</td><td>(s) 依 RFC 算法 TLS 1.2 約 2 RTT、TLS 1.3 為 1 RTT</td></tr>
+</tbody>
+</table>
+<p>MDN 圖中 TCP 畫了 3 條箭頭、TLS 畫了 5 條箭頭，原文結尾的「eight round trips」其實是把 3＋5 條單趟箭頭當成往返來數，詳見 <span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span> 第五節的重點 (o)。另外 Overview 一節的 <code>Network latency is the time it takes to transmit bytes over the air to computers</code> 把延遲說成「無線」，MDN 另一篇 Understanding latency 的定義是不分有線無線的封包來源到目的地時間，也在該篇第七節第 1 題校正。</p>
+</article>
+
+<article class="card">
+<h2 id="s11">自我測驗</h2>
+<h4>填空（點擊顯示答案）</h4>
+<ol>
+<li>TCP 三向握手固定需要 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">1</span> 個 RTT。</li>
+<li>使用 TLS 1.3 首次連線，TCP 加 TLS 總共需要 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">2</span> 個 RTT。</li>
+<li>光在光纖介質中的速度約為 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">2×10⁸ m/s</span>。</li>
+<li>CDN 的邊緣機房術語縮寫是 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">PoP（Point of Presence）</span>。</li>
+<li>提前完成跨域 DNS 與 TLS 連線的 HTML 標籤屬性是 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">rel="preconnect"</span>。</li>
+<li>Socket 的中文正式譯名是 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">套接字</span>。</li>
+<li>慢啟動裡控制「路上最多能放幾個封包」的變數叫 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">CWND（Congestion Window，擁塞視窗）</span>。</li>
+<li>RFC 6928 之後，CWND 的初始值建議是 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">10 個 MSS（約 14 KB）</span>。</li>
+<li>CWND 漲到 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">ssthresh（Slow Start Threshold，慢啟動門檻）</span> 之後，就從指數成長改成線性成長。</li>
+<li>發送端每一輪真正能送的量，是 CWND 與 <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">RWND（Receive Window，接收視窗）</span> 取最小值。</li>
+</ol>
+<h4>是非題</h4>
+<ol>
+<li>跨域載入圖片會違反瀏覽器的同源政策而被擋下。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。SOP 預設允許 <code>&lt;img src&gt;</code> 等標籤嵌入跨域資源，跨域圖片的問題是「效能成本」與「外連風險」，不是被安全政策擋下。</span></li>
+<li>HTTP/2 時代仍建議把資源分散到多個子網域以增加並行下載。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。那是 HTTP/1.1 時代的 Domain Sharding。HTTP/2 之後最佳實踐反轉為盡量維持單一網域，靠多路複用併發。</span></li>
+<li>封包和 Socket 講的是同一件事。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。封包是在網路上流動的資料單元，Socket 是 OS 提供給程式的通訊端點介面。</span></li>
+<li>TLS 1.3 的 0-RTT 只在「曾經連過該伺服器、手上有 Session Key」時才能使用。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✓ 對。0-RTT 是 Resumption（恢復連線）機制，首次連線用不到。</span></li>
+<li>Slow Start 的「Slow」是指傳輸速度成長得很慢。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。Slow 指的是「起步的 CWND 很小」，成長本身是每個 RTT 加倍的指數成長，一點都不慢。</span></li>
+<li>只要頻寬夠大，下載一個 5 KB 的 CSS 檔就能跑滿頻寬。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。連線剛建立時 CWND 只有約 14 KB，小檔案往往在 CWND 長大之前就傳完了，根本來不及用到大頻寬。</span></li>
+<li>換成 HTTP/3（QUIC）之後就完全沒有慢啟動了。 → <span class="ans" tabindex="0" role="button" aria-label="點一下顯示答案">✗ 錯。QUIC 自己也有擁塞控制與慢啟動（RFC 9002）。QUIC 省掉的是「TCP＋TLS 分開握手」的 RTT，以及靠 0-RTT 恢復少重來幾次，不是取消慢啟動。</span></li>
+</ol>
+<h4>申論題</h4>
+<ol>
+<li>你的網站首頁引用了 5 個不同網域的第三方資源（字型、圖床、廣告、GA、地圖）。假設使用者在台灣、這些網域都只有美國源站、1 RTT＝150 ms 且全部使用 TLS 1.3。請估算光是「建立連線」這件事就多花了多少時間，並提出兩種改善方向。</li>
+<li>為什麼說「雙向綁定裡的 Model 是前端記憶體，跟資料庫無關」與「TCP 公路是 Client 與 Server 之間建立」這兩件事，其實反映的是同一個觀念（前後端是兩個完全隔離的記憶體空間）？</li>
+<li>有人主張「把首屏 critical CSS 壓在 14 KB 以內」。請用 (u)～(x) 的 CWND 初始值與 RTT 概念說明這個數字是怎麼來的，並說明在 1 RTT＝150 ms 的跨國線路上，超出 14 KB 會多付出什麼代價。</li>
+</ol>
+<p>(y) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">正名：叫「三向握手」或「三次握手」比「三方握手」精確</mark>——TCP 連線建立自始至終只有 Client、Server 兩個參與者，「三」指的是「三個步驟／三次訊息往返」（SYN → SYN-ACK → ACK），不是有第三方參與。中文若說成「三方握手」容易讓人誤以為多了一個第三方角色，因此技術討論建議統一用「三向」或「三次」。</p>
+<hr>
+</article>
+
+<article class="card">
+<h2 id="s12">各對話來源（原文摘要）</h2>
+<h4>追加 2026-09-25（三向握手 vs 三方握手正名）— <a href="https://gemini.google.com/app/3adc7c0aa29f8a2d" target="_blank" rel="noopener">https://gemini.google.com/app/3adc7c0aa29f8a2d</a></h4>
+<p><b>使用者：</b> 只有伺服器跟客戶端，哪裡來的第三方？</p>
+<p><b>Gemini：</b> Three-way Handshake 的「三」指三個步驟／三次訊息往返，不是三個參與者；全程只有 Client 與 Server 兩方。中文建議譯為「三向握手」或「三次握手」，避免「三方握手」造成誤解。</p>
+<h4>DNS 查詢與網頁效能優化（2026-08）— <a href="https://gemini.google.com/app/1f474e0298a19e6b" target="_blank" rel="noopener">https://gemini.google.com/app/1f474e0298a19e6b</a></h4>
+<p>使用者：貼上一段英文原文（web.dev／MDN 風格的 Populating the page 章節），請求逐句翻譯校正，並問「現在的情形是否還是如此」。</p>
+<p>Gemini：逐段修正 assets（靜態資源非圖片）、name server（名稱伺服器非有名的伺服器）、fielded by（接收處理）、metrics（數據統計工具非舉證）、add significant latency（增加顯著延遲）等誤譯，並補充 Anycast DNS、HTTP/2 多路複用、Resource Hints、5G MEC 四項現代優化。整合進上方 (a)～(k)。</p>
+<p>使用者：Edge nodes 是真的很多小主機在世界各地嗎？我想物理上理解邊緣伺服器。Populating the page 是什麼意思？</p>
+<p>Gemini：說明 PoP 的實體規模、光纖光速物理極限與距離換算，以及 populate 就是「把資料塞進 DOM 容器」的過程。整合進上方 (l)～(n)。</p>
+<p>使用者：如果圖片超連結來自其他網站也算是沒做好 same origin 嗎？</p>
+<p>Gemini：區分 <code>&lt;img src&gt;</code>（有效能成本、無安全違規）與 <code>&lt;a href&gt;</code>（點擊前完全無成本），並給出 preconnect 的最佳實踐。整合進上方 (o)～(q)。</p>
+<p>使用者：「無法共享 HTTP/2 多路複用」這邊我看不懂。</p>
+<p>Gemini：以「快遞公路」比喻拆解連線建立、HTTP/1.1 排隊、HTTP/2 多路複用與跨域必須另建公路。整合進上方第四節的 example callout。</p>
+<p>使用者：請解釋建立 HTTPS 連線時，TCP 三向握手與 TLS 握手分別需要多少個 RTT？</p>
+<p>Gemini：給出 TCP 1 RTT、TLS 1.2 為 2 RTT、TLS 1.3 為 1 RTT、0-RTT Resumption 的完整對照表與 ASCII 時序圖。整合進上方 (r)～(s)。</p>
+<p>使用者：封包是 socket 嗎？TLS 是啥？Socket 中文？</p>
+<p>Gemini：以「信件 vs 郵筒」比喻區分封包與 Socket，並說明 TLS 三大保護、TLS 與 SSL 的新舊代關係、在 OSI 模型中的位置，以及 Socket 的中文譯名。整合進上方 (t) 與第六、七節。</p>
+<p>使用者：「在你的電腦和 mywebsite.com 的伺服器之間搭一條專屬公路」，這個我已經部署上去了，為什麼是我的電腦？</p>
+<p>Gemini：釐清 Client 與 Server 的角色分工，說明「你的電腦」指的是任一訪客的裝置，公路是每位訪客連線當下才動態建立的。整合進上方第八節。</p>
+<h4>TCP Slow Start 慢啟動（2026-09-21 擷取）— <a href="https://gemini.google.com/app/d3170a12b286f9b1" target="_blank" rel="noopener">https://gemini.google.com/app/d3170a12b286f9b1</a></h4>
+<p>使用者：用中文解釋（承接前一則關於 TCP Slow Start 的英文說明）</p>
+<p>Gemini：TCP Slow Start（慢啟動）是一種為了防止網路擁塞而採取的資料傳輸機制，核心哲學是在不確定網路狀況時，先從小流量開始測試，再快速提升傳輸速度。</p>
+<ol>
+<li>為什麼需要：客戶端與伺服器剛建立 TCP 連線時，伺服器並不知道中間的網路路徑能承受多少資料量。如果一開始就以最大頻寬全力發送，很容易造成網路路由器來不及處理而丟包（Packet Loss），導致嚴重的網路卡頓。</li>
+<li>運作原理：伺服器會維護一個稱為「擁塞視窗」（Congestion Window, CWND）的數值，代表一次可以發送的資料包數量。早期規範 CWND 從 1 個封包開始，現今標準（如 RFC 6928）大多從 10 個封包（約 14 KB）開始。伺服器每收到一輪客戶端回傳的確認訊號（ACK），就會將 CWND 的大小加倍：第 1 輪 RTT 發送 10 個封包、第 2 輪 20 個、第 3 輪 40 個、第 4 輪 80 個。名字雖然叫 Slow，指的是起步時流量很小，但實際上傳輸速度是以 2 的次方呈指數級快速飆升。</li>
+<li>何時結束 Slow Start：(a) 達到慢啟動門檻 ssthresh 時，切換到擁塞避免（Congestion Avoidance）階段，不再以 2 倍暴增，改成每輪只增加 1 個封包的線性平緩增長；(b) 發生封包遺失時，伺服器會重新調整門檻（ssthresh），並大幅縮減 CWND，重新調整發送節奏。</li>
+<li>對網頁載入速度的影響：小檔案無法發揮全速，許多容量小的網頁元件（如幾 KB 的 CSS 或 JS 檔）可能在 Slow Start 還沒升到最大速度前就已經傳送完畢；由於每增加一次流量都需要等待一個往返時間（RTT），在高延遲的網路上（如跨國連線）連線建立初期會感覺較慢；現代 HTTP 協定採用 Keep-Alive（連線複用），或是基於 UDP 的 QUIC／HTTP/3，盡量減少重複建立 TCP 連線與重新經歷 Slow Start 的次數。</li>
+</ol>
+</article>
+
+<h2 class="part">資料來源（含查證時間）</h2>
+
+<article class="card">
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">Gemini 對話原文</th><td><a href="https://gemini.google.com/app/1f474e0298a19e6b" target="_blank" rel="noopener">https://gemini.google.com/app/1f474e0298a19e6b</a></td><td>對話日期 2026-08、整理日 2026-08-14</td></tr>
+<tr><th scope="row">TLS 1.3 規範（RFC 8446，含 1-RTT 握手與 0-RTT Early Data）</th><td><a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc8446</a></td><td>RFC 發布 2018-08、查證日 2026-08-14</td></tr>
+<tr><th scope="row">TLS 1.2 規範（RFC 5246）</th><td><a href="https://www.rfc-editor.org/rfc/rfc5246" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc5246</a></td><td>RFC 發布 2008-08、查證日 2026-08-14</td></tr>
+<tr><th scope="row">Resource Hints（dns-prefetch／preconnect）規範</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preconnect" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preconnect</a></td><td>查證日 2026-08-14</td></tr>
+<tr><th scope="row">Populating the page 原文（web.dev／MDN 效能章節）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></td><td>查證日 2026-08-14</td></tr>
+<tr><th scope="row">Gemini 對話原文（TCP Slow Start 慢啟動）</th><td><a href="https://gemini.google.com/app/d3170a12b286f9b1" target="_blank" rel="noopener">https://gemini.google.com/app/d3170a12b286f9b1</a></td><td>對話日期 2026-09、整理日 2026-09-21</td></tr>
+<tr><th scope="row">RFC 5681：TCP Congestion Control（Slow Start、Congestion Avoidance、ssthresh 的規範定義）</th><td><a href="https://www.rfc-editor.org/rfc/rfc5681" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc5681</a></td><td>RFC 發布 2009-09、查證日 2026-09-21</td></tr>
+<tr><th scope="row">RFC 6928：Increasing TCP's Initial Window（初始 CWND 提高到 10 個 MSS 的依據）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6928" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6928</a></td><td>RFC 發布 2013-04、查證日 2026-09-21</td></tr>
+<tr><th scope="row">RFC 9002：QUIC Loss Detection and Congestion Control（QUIC 同樣有 Slow Start）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9002" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9002</a></td><td>RFC 發布 2021-05、查證日 2026-09-21</td></tr>
+<tr><th scope="row">MDN：TCP slow start 與 TTFB／效能的關係</th><td><a href="https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start</a></td><td>查證日 2026-09-21</td></tr>
+<tr><th scope="row">MDN：Populating the page（第九節原文導讀與截圖；Navigation 一節逐段核對）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></td><td>頁面最後修改 2025-12-18、查證日 2026-10-03；截圖紅框為 2026-10-03 後製</td></tr>
+</tbody>
+</table>
+<div class="callout"><b>⚠️ 存疑／提醒</b>
+<p>(1) Gemini 說「TLS 1.2 需要 2 個 RTT」是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">標準完整握手</mark>的情況；實務上 TLS 1.2 若使用 <mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">False Start</mark> 或 <mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Session Resumption</mark>，可縮短到 1 個 RTT，這點對話中沒有提到。<br>
+(2) 對話中提到的 IP 位址 93.184.216.34 是 example.com 的舊 IP，該網域已於 2025 年更換 IP 與託管方式，<mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">僅供理解範例，不要當現況引用</mark>。<br>
+(3) 「1 RTT＝150 ms」是台美跨國的典型量級，實際值依線路與時段變動很大，不是固定常數。<br>
+(4) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Gemini 說「每收到一輪 ACK 就把 CWND 加倍」是簡化說法</mark>。RFC 5681 的實際規則是<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每收到一個 ACK，CWND 就增加 1 個 MSS</mark>；因為一個 RTT 內會收到「整個視窗份量」的 ACK，加總起來的效果才近似於每 RTT 加倍。面試若被追問「為什麼是指數成長」，要答得出這個逐 ACK 累加的機制，而不是只背「加倍」。<br>
+(5) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Gemini 說「丟包就大幅縮減 CWND」沒有分清楚兩種丟包</mark>。以 TCP Reno 為例：偵測到<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">重複 ACK（Fast Retransmit）</mark>時，ssthresh 降為目前 CWND 的一半、CWND 進入快速恢復；但若是<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">逾時（RTO Timeout）</mark>，CWND 會直接打回 1 個 MSS 重新慢啟動，代價大得多。另外現代 Linux 預設用的 <mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">CUBIC</mark>、Google 的 <mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">BBR</mark> 對丟包的反應都跟 Reno 不同，BBR 甚至不把丟包當成擁塞訊號。<br>
+(6) <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">QUIC／HTTP-3 並沒有取消慢啟動</mark>：RFC 9002 明定 QUIC 也有 Slow Start 與 Congestion Avoidance。QUIC 真正省掉的是 TCP 與 TLS 分開握手的 RTT，以及靠 0-RTT 恢復與連線遷移減少「從頭再暖一次」的次數。</p>
+</div>
+<hr>
+<p>由 Gemini 對話自動整理 · 更新於 2026-09-21</p>
+</article>
+
+<article class="card">
+<h2 id="s13">資料來源與轉換紀錄</h2>
+<table>
+<thead><tr><th>來源</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://gemini.google.com/app/1f474e0298a19e6b" target="_blank" rel="noopener">https://gemini.google.com/app/1f474e0298a19e6b</a></th><td>Gemini 對話</td></tr>
+<tr><th scope="row"><a href="https://gemini.google.com/app/d3170a12b286f9b1" target="_blank" rel="noopener">https://gemini.google.com/app/d3170a12b286f9b1</a></th><td>Gemini 對話</td></tr>
+<tr><th scope="row"><a href="https://gemini.google.com/app/3adc7c0aa29f8a2d" target="_blank" rel="noopener">https://gemini.google.com/app/3adc7c0aa29f8a2d</a></th><td>Gemini 對話</td></tr>
+<tr><th scope="row"><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></th><td>MDN 原文</td></tr>
+<tr><th scope="row">原筆記更新日期</th><td>2026-11-01</td></tr>
+<tr><th scope="row">轉成互動版</th><td>2026-11-23，內容由原 .md 轉換，文字未刪減</td></tr>
+</tbody>
+</table>
+</article>
+
+</div>
+</div>
+</div>
+<script>
+(function(){
+  // 自我測驗答案：點一下（或按 Enter、空白鍵）切換顯示
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.ans');if(a)a.classList.toggle('show')});
+  document.addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var a=e.target.closest&&e.target.closest('.ans');if(a){e.preventDefault();a.classList.toggle('show')}});
+  // 大綱 scroll-spy：捲到哪一節，大綱就標亮哪一節
+  var links=[].slice.call(document.querySelectorAll('#toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a});
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}).filter(Boolean);
+  var spy=function(){var pos=scrollY+120,cur=heads[0];heads.forEach(function(h){if(h.offsetTop<=pos)cur=h});
+    links.forEach(function(a){a.classList.remove('active')});if(cur&&map[cur.id])map[cur.id].classList.add('active')};
+  addEventListener('scroll',spy,{passive:true});spy();
+})();
+</script>
+<script src="../assets/notes.js"></script>
+<script src="../assets/note-mask.js"></script>
+</body>
+</html>

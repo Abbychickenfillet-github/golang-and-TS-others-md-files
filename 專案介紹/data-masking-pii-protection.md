@@ -44,7 +44,7 @@ Data Masking（資料遮蔽）是將敏感資料（PII）替換或隱藏的技�
 
 ### 概念與最佳實踐
 - [7 Best Practices for PII Masking | Perforce](https://www.perforce.com/blog/pdx/pii-data-masking)
-  - PII 遮蔽的 7 大最佳實踐，涵蓋資料發現、分類、合規
+  - PII(Personally Identifiable Information) 遮蔽的 7 大最佳實踐，涵蓋資料發現、分類、合規
 - [What is PII Masking? | K2View](https://www.k2view.com/blog/pii-masking/)
   - PII 遮蔽的定義與常見技術（redaction, substitution, encryption, hashing）
 - [Data Masking Techniques for PII Data Protection | Medium](https://jassics.medium.com/data-masking-techniques-for-pii-data-protection-0ff649a05773)
@@ -58,7 +58,7 @@ Data Masking（資料遮蔽）是將敏感資料（PII）替換或隱藏的技�
 
 ### 實作導向
 - [Building a Dynamic PII Masking System | Medium](https://medium.com/@himansusaha/building-a-dynamic-pii-masking-system-protecting-personal-data-at-the-interface-layer-with-global-55076a878573)
-  - 在 Interface Layer 做動態 PII 遮蔽系統，與我們的做法（Handler 層遮蔽）概念一致
+  - 在 Interface Layer 做動態 PII ((Personally Identifiable Information))遮蔽系統，與我們的做法（Handler 層遮蔽）概念一致
 - [PII Masking with Spring Boot | Opcito](https://www.opcito.com/blogs/shielding-sensitive-information-pii-masking-with-spring-boot)
   - Spring Boot 實作範例，雖然語言不同但架構思路可參考
 - [Protecting PII Data with Data Masking | Medium](https://medium.com/@montypoddar08/protecting-pii-data-with-data-masking-0d212e35ae26)
