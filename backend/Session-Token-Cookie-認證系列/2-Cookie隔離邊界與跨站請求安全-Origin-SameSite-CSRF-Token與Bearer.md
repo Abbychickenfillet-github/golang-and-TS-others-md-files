@@ -131,6 +131,9 @@ fetch('https://api.your-app.com/v1/user/profile', {
 
 - Gemini 在對話裡把 `_ybar_latest_match` 說成「第三方元件或分析模組的狀態紀錄」，語氣是推測而非確認。<mark style="background: #FF5582A6;">實際判定請以該 Cookie 的 Domain 與該站的隱私權政策為準</mark>，不要把 AI 的猜測當成定論。可靠的做法是查該站的 Cookie 政策頁，或用 Cookiepedia 這類資料庫反查。
 - 對話中提到「改用 Authorization Header 就不會被自動夾帶」是正確的，但<mark style="background: #FF5582A6;">Gemini 沒有提醒的是：把 JWT 放進 LocalStorage 會把風險從 CSRF 換成 XSS，並不是無腦升級。</mark>業界目前較推薦的折衷是「Access Token 放記憶體 ＋ Refresh Token 放 `HttpOnly` ＋ `SameSite=Strict` 的 Cookie」，見 [[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]。
+- ⚠️ 上表「Bearer 比較安全」容易讀成「多一個 `Bearer ` 前綴就比較安全」，這是誤解。`Bearer` 只是 HTTP 驗證的**方案名稱**（RFC 6750），意思是「持有（bear）這張憑證的人就視為本人」，cookie 裡的 token 也是同樣的性質。差別在**誰負責把 token 放進請求**：cookie 是瀏覽器自動放，所以惡意網站發請求時也會跟著帶出去（CSRF）；Bearer 是前端 JS 手動放，惡意網站放不進去，但 token 必須存在 JS 讀得到的地方（記憶體、localStorage），一旦網站有 XSS 就會被讀走。
+- ⚠️ 上表「同源政策隔離了 JS 記憶體空間」只防**別的網站**的 JS。XSS 是惡意腳本跑在**你自己的網站**裡，同源政策擋不住它，所以記憶體裡的 token 一樣讀得到。
+- 「瀏覽器自動夾帶比較危險」只對一半：自動夾帶是 CSRF 的成因，但也正是 `HttpOnly` 能成立的前提：token 不必經過 JS，XSS 就偷不走（只能借瀏覽器代發請求）。本專案是 `HttpOnly` ＋ `SameSite=Lax` 的 cookie，防的是 XSS 偷 token，並以 `SameSite` 擋跨站 POST；詳見 [[登入功能-面試講解]]。
 
 ## 相關題目練習
 

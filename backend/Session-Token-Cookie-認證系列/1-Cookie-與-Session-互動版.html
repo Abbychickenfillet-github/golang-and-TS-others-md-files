@@ -224,6 +224,69 @@ Set-Cookie: logged_in=no; expires=...2027...; domain=.github.com; path=/; HttpOn
 <li><code>Expires</code>／<code>Max-Age</code>:決定關瀏覽器後是否還在(沒設 ＝ session cookie,關了就消失)。</li>
 </ul>
 <p class="plain"><b>白話:</b>登入 cookie 三件套 <mark class="hl hl-core" tabindex="0"><code>HttpOnly</code> ＋ <code>Secure</code> ＋ <code>SameSite</code></mark> 一起上。查法:F12 → Application → Cookies。</p>
+<h3 id="s10-httponly">HttpOnly 擋的是誰:瀏覽器 JS,不是伺服器</h3>
+<table>
+<thead><tr><th>誰在讀</th><th>寫法</th><th>讀得到 HttpOnly cookie 嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">瀏覽器裡的 JS</th><td><code>document.cookie</code></td><td>讀不到</td></tr>
+<tr><th scope="row">Next.js 伺服器(Route Handler、Server Component)</th><td><code>cookies().get('ACCESS_TOKEN')?.value</code></td><td>讀得到</td></tr>
+<tr><th scope="row">瀏覽器發出請求時</th><td>自動加上 <code>Cookie</code> 標頭</td><td>會帶(含 <code>fetch</code>、XHR)</td></tr>
+</tbody>
+</table>
+<p class="plain"><b>白話:</b>HttpOnly 只限制「網頁上的 JS」。伺服器讀的是 HTTP 請求裡的 <code>Cookie</code> 標頭,根本不經過 <code>document.cookie</code>,所以不受影響。因此登入 token 設 HttpOnly 後,後端照常驗證,前端想知道「有沒有登入」要改成問後端(例如 <code>GET /auth/verify</code>)。</p>
+<h3 id="s10-wire">一顆 token 的完整路徑(以 next-one 登入為例,示意)</h3>
+<pre><code><span class="cmt">// ① 登入成功:伺服器在「回應」裡下指令(lib/jwt-session.js 的 cookieStore.set)</span>
+HTTP/1.1 200 OK
+Set-Cookie: ACCESS_TOKEN=eyJhbGciOi…(JWT,三段); Path=/; Expires=(3 天後); HttpOnly; SameSite=lax
+
+<span class="cmt">// ② 瀏覽器把它存起來(F12 → Application → Cookies,HttpOnly 欄會打勾)</span>
+
+<span class="cmt">// ③ 之後每一次請求,瀏覽器自動在「請求」加上 Cookie 標頭,JS 完全沒有參與</span>
+GET /api/auth/verify HTTP/1.1
+Host: localhost:3001
+Cookie: ACCESS_TOKEN=eyJhbGciOi…(JWT,三段)
+
+<span class="cmt">// ④ 伺服器端程式(app/(api)/api/auth/verify/route.js)從上面那個 Cookie 標頭取值</span>
+const cookie = (await cookies()).get('ACCESS_TOKEN')?.value
+
+<span class="cmt">// ⑤ 同一時間,瀏覽器裡的 JS</span>
+document.cookie                <span class="cmt">// → 不含 ACCESS_TOKEN(被 HttpOnly 藏起來)</span>
+fetch('/api/auth/verify')      <span class="cmt">// → 仍然成功,因為 ③ 是瀏覽器自動帶的</span></code></pre>
+<p class="plain"><b>看實際畫面:</b>F12 → Network → 點任一個 <code>/api/…</code> 請求 → Headers → Request Headers 找 <code>Cookie</code>;再到 Application → Cookies 對照 <code>HttpOnly</code> 欄。上面是依專案程式碼與 HTTP 格式整理的示意,不是實測截圖。</p>
+<h3 id="s10-nextjs">Next.js 裡「讀寫 cookie」各環境的寫法</h3>
+<table>
+<thead><tr><th>跑在哪</th><th>讀</th><th>寫</th></tr></thead>
+<tbody>
+<tr><th scope="row">瀏覽器(Client Component)</th><td><code>document.cookie</code>(字串;讀不到 HttpOnly)</td><td><code>document.cookie = 'k=v; path=/'</code>(碰不到 HttpOnly 的)</td></tr>
+<tr><th scope="row">伺服器(Server Component、Route Handler、Server Action)</th><td><code>(await cookies()).get('名稱')?.value</code>(來自 <code>next/headers</code>)</td><td><code>(await cookies()).set('名稱', 值, 選項)</code>,只能在 Route Handler 或 Server Action,Server Component 不能寫</td></tr>
+<tr><th scope="row">Middleware 或 Route Handler 的 <code>request</code></th><td><code>request.cookies.get('名稱')</code></td><td><code>response.cookies.set(…)</code></td></tr>
+</tbody>
+</table>
+<h3 id="s10-https">HttpOnly 跟 HTTPS、X.509 沒有關係;跟它們有關的是 Secure</h3>
+<table>
+<thead><tr><th>旗標</th><th>管什麼</th><th>跟 HTTPS、X.509 的關係</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>HttpOnly</code></th><td>頁面上的 JS 能不能讀這顆 cookie</td><td>無關。名字裡的 Http 是「只留給 HTTP 請求使用」,不是「只用 HTTP、不用 HTTPS」</td></tr>
+<tr><th scope="row"><code>Secure</code></th><td>要在哪種連線才送出</td><td>直接相關:只在 HTTPS 送。HTTPS 靠 TLS,TLS 握手時伺服器出示 X.509 憑證</td></tr>
+<tr><th scope="row"><code>SameSite</code></th><td>跨站請求要不要帶</td><td>無關</td></tr>
+</tbody>
+</table>
+<pre><code><span class="cmt">// HTTP:明文,路上的人看得到 Cookie 標頭</span>
+瀏覽器 ──[ GET /api/…  Cookie: ACCESS_TOKEN=… ]──▶ 伺服器
+
+<span class="cmt">// HTTPS = HTTP + TLS</span>
+① 握手:伺服器出示 X.509 憑證(網域、公鑰,由 CA 簽章)
+② 瀏覽器用內建信任的 CA 名單驗證憑證 → 確認對方真的是這個網域
+③ 雙方協商出共同金鑰(TLS 1.3 用 X25519)
+④ 之後同樣的請求先加密再傳:
+瀏覽器 ══[ 加密後的 GET /api/…  Cookie: … ]══▶ 伺服器</code></pre>
+<p class="plain"><b>白話:</b>瀏覽器是「你家」,伺服器是「對面的銀行」,cookie 是銀行發給你的會員卡。頁面上跑的 JS(你寫的、或被注入的惡意腳本)都在你家,不在銀行。</p>
+<ul>
+<li><code>HttpOnly</code>:這張卡只能由瀏覽器在發請求時出示給銀行,你家裡的 JS 不能拿起來看卡號。HTTP、HTTPS 都一樣,<code>document.cookie</code>(是屬性,不是函式)都讀不到它。</li>
+<li><code>Secure</code>:出示卡片時一定要走 HTTPS 這條加密又驗過身分的通道,在公用 Wi-Fi 被監聽也看不懂。</li>
+<li>兩件事互相獨立:<code>HttpOnly</code> 不加密傳輸,走 HTTP 時卡號仍會被路上的人看到;<code>Secure</code> 不阻止家裡的 JS,XSS 腳本仍可讀不加 HttpOnly 的 cookie。登入 cookie 兩個都要開。</li>
+</ul>
+<p>TLS 的機密性、完整性、身分驗證三件事,見 <span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span> 第七節。</p>
 </article>
 
 <article class="card">

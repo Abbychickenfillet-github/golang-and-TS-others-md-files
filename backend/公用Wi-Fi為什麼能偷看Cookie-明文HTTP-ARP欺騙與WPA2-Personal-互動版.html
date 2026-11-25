@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公用 Wi-Fi 為什麼能偷看 Cookie｜明文 HTTP、ARP 欺騙與 WPA2-Personal</title>
+<link rel="stylesheet" href="../assets/note-theme.css">
+<link rel="stylesheet" href="../assets/notes.css">
+<style>
+:root{
+  --muted:var(--sub); --accent-soft:var(--soft);
+}
+.toc{position:sticky;top:18px;flex:0 0 250px;max-height:calc(100vh - 36px);overflow:auto;font-size:.88rem}
+.toc h4{margin:0 0 10px;font-size:.74rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.toc ol{list-style:none;padding:0}
+.toc li{margin:2px 0}
+.toc a{display:block;padding:6px 10px;border-radius:8px;
+  border-left:2px solid transparent;line-height:1.4}
+.toc a.active{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent);font-weight:600}
+.toolbar button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);font-family:inherit;transition:.15s}
+.toolbar button:hover{background:var(--accent-soft);border-color:var(--line)}
+mark.hl-core{background:var(--hl-core)} mark.hl-warn{background:var(--hl-warn);color:var(--hl-warn-ink)}
+mark.hl-ok{background:var(--hl-ok)} mark.hl-term{background:var(--hl-term)}
+mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
+h2.part{margin:28px 0 12px;font-size:1.05rem;color:var(--muted);letter-spacing:.08em}
+figure{margin:14px 0}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:6px}
+pre{overflow:auto}
+/* 自我測驗的答案：點一下才顯示 */
+.ans{background:var(--soft);color:transparent;border-bottom:1px dashed var(--line);border-radius:4px;padding:0 4px;cursor:pointer;user-select:none}
+.ans.show{color:inherit;background:var(--hl-ok);user-select:auto}
+@media(max-width:860px){.toc{position:static;flex:none;width:100%;max-height:none}}
+@media print{.toc{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="layout">
+
+<nav class="toc" id="toc">
+<h4>大綱</h4>
+<ol>
+<li><a href="#s1">一、偷看 Cookie 的五個原因</a></li>
+<li><a href="#s2">二、先分清楚：Wi-Fi、區域網路、路由器各是什麼</a></li>
+<li><a href="#s3">三、ARP 是什麼：為什麼要問，又為什麼不驗證</a></li>
+<li><a href="#s4">四、WPA2-Personal 是什麼</a></li>
+<li><a href="#s5">五、跟 next-one 的關係</a></li>
+<li><a href="#s6">六、資料來源（含查證時間）</a></li>
+<li><a href="#s7">資料來源與轉換紀錄</a></li>
+</ol>
+</nav>
+
+<div class="content">
+<header class="hero">
+<h1>公用 Wi-Fi 為什麼能偷看 Cookie｜明文 HTTP、ARP 欺騙與 WPA2-Personal</h1>
+<div class="pills"><span class="pill">#network</span><span class="pill">#security</span><span class="pill">#cookie</span><span class="pill">#wifi</span><span class="pill">#arp</span><span class="pill">#tls</span></div>
+<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-11-24 · 相關 <span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span>　<span class="wikilink">[[SonarLint憑證警告-CaptivePortal攔截與MITM誤判]]</span></div>
+</header>
+
+<div class="toolbar">
+<button id="maskAll">🙈 </button>
+<button id="showAll">👀 </button>
+</div>
+<div class="legend">
+<span class="hl hl-core">核心重點</span><span class="hl hl-warn">警告陷阱</span>
+<span class="hl hl-ok">正解建議</span><span class="hl hl-term">術語定義</span>
+<span>　←　點螢光筆可遮起來；自我測驗的答案點一下顯示</span>
+</div>
+
+<article class="card">
+<p>起因：讀 cookie 的 <code>Secure</code> 旗標時，想知道「只走 HTTPS（HTTP Secure，加密的 HTTP）」到底在防什麼。答案是防同一個 Wi-Fi 上的人偷看。</p>
+<div class="callout note"><b>本篇的縮寫</b>
+<p>第一次出現時都會寫出全名。滑鼠移到虛線的字上，可以看到說明與記憶提示。</p>
+</div>
+</article>
+
+<article class="card">
+<h2 id="s1">一、偷看 Cookie 的五個原因</h2>
+<table>
+<thead><tr><th>原因</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">a. HTTP（HyperText Transfer Protocol，超文字傳輸協定）的 <code>Cookie</code> 標頭是明文</th><td>封包只要被收到，就能直接讀出 <code>Cookie: ACCESS_TOKEN=…</code></td></tr>
+<tr><th scope="row">b. 無線訊號向四周廣播</th><td>沒有密碼的開放式 Wi-Fi，連線本身沒有加密；附近任何人用網卡的監聽模式就能收到封包</td></tr>
+<tr><th scope="row">c. 有密碼也不一定安全</th><td>見第四節 WPA2-Personal：大家共用同一把密碼</td></tr>
+<tr><th scope="row">d. 攻擊者讓流量先繞過他</th><td>偽造同名熱點，或用 ARP 欺騙（第三節）</td></tr>
+<tr><th scope="row">e. 拿到 cookie 就等於拿到會員卡</th><td>偷到的 session cookie 放進自己的請求，伺服器會當成你本人（session hijacking，工作階段劫持）</td></tr>
+</tbody>
+</table>
+<p>走 HTTPS 時，a～d 抓到的只是密文；<code>Secure</code> cookie 更保證不會在 HTTP 連線上送出。<code>HttpOnly</code> 防的是頁面裡的惡意 JS，跟這件事無關。</p>
+</article>
+
+<article class="card">
+<h2 id="s2">二、先分清楚：Wi-Fi、區域網路、路由器各是什麼</h2>
+<p>你問的「路由器 &lt; 區域網路 &lt; Wi-Fi」不是大小包含的關係，三個東西在回答不同的問題：</p>
+<table>
+<thead><tr><th>名稱</th><th>回答的問題</th><th>在咖啡廳的例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">區域網路（LAN，Local Area Network）</th><td>「這些裝置在同一個範圍裡，能直接互相送封包嗎？」是<b>範圍</b></td><td>整間咖啡廳連上同一個熱點的所有裝置</td></tr>
+<tr><th scope="row">Wi-Fi</th><td>「裝置怎麼接進來？」是<b>接入方式</b>之一，另一種是網路線</td><td>你的手機、攻擊者的筆電</td></tr>
+<tr><th scope="row">路由器（router）</th><td>「這個範圍怎麼連到外面？」是<b>出口</b>，也叫閘道（gateway）；家用路由器通常同時是無線基地台（AP，Access Point）</td><td>地址 192.168.1.1 的那台盒子</td></tr>
+</tbody>
+</table>
+<figure><svg viewBox="0 0 680 470" role="img" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<title>區域網路、Wi-Fi 與路由器的關係</title>
+<desc>大的虛線框是區域網路，裡面的橢圓是用 Wi-Fi 接進來的裝置，路由器站在區域網路的邊界，通往右邊的網際網路。桌機用網路線接進來，在橢圓之外但仍在區域網路裡。</desc>
+<defs><marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="20" y="20" width="470" height="400" rx="16" fill="var(--soft)" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="36" y="46" font-size="14" font-weight="600" fill="var(--ink)">區域網路（LAN）：同一間咖啡廳</text>
+<text x="36" y="66" font-size="12" fill="var(--sub)">ARP 只在這個範圍內有效</text>
+<ellipse cx="215" cy="225" rx="170" ry="108" fill="var(--card)" stroke="var(--accent)" stroke-width="1.5"/>
+<text x="215" y="146" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)">Wi-Fi：無線接進區域網路</text>
+<path d="M130 210 L130 225 L398 225" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<path d="M285 260 L310 260 L310 225" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<path d="M355 190 L398 190" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<path d="M196 380 L475 380 L475 231" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<rect x="75" y="170" width="110" height="40" rx="8" fill="var(--hl-term)" stroke="var(--line)"/>
+<text x="130" y="195" font-size="13" text-anchor="middle" fill="var(--ink)">你的手機</text>
+<rect x="225" y="170" width="130" height="40" rx="8" fill="var(--hl-warn)" stroke="var(--line)"/>
+<text x="290" y="195" font-size="13" text-anchor="middle" fill="var(--hl-warn-ink)">攻擊者的筆電</text>
+<rect x="145" y="240" width="140" height="40" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+<text x="215" y="265" font-size="13" text-anchor="middle" fill="var(--ink)">其他客人的裝置</text>
+<rect x="36" y="360" width="160" height="40" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+<text x="116" y="385" font-size="13" text-anchor="middle" fill="var(--ink)">桌機（接網路線）</text>
+<rect x="400" y="165" width="150" height="64" rx="8" fill="var(--hl-ok)" stroke="var(--ink)" stroke-width="1.5"/>
+<text x="475" y="188" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)">路由器（閘道）</text>
+<text x="475" y="208" font-size="12" text-anchor="middle" fill="var(--ink)">192.168.1.1，兼基地台</text>
+<line x1="550" y1="197" x2="568" y2="197" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#a1)"/>
+<rect x="570" y="165" width="90" height="64" rx="8" fill="none" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="615" y="190" font-size="13" text-anchor="middle" fill="var(--ink)">網際網路</text>
+<text x="615" y="210" font-size="12" text-anchor="middle" fill="var(--sub)">Internet</text>
+<text x="20" y="448" font-size="12" fill="var(--sub)">虛線：Wi-Fi 無線連線　　實線：網路線　　紅色：攻擊者</text>
+</svg><figcaption>圖 1：區域網路、Wi-Fi、路由器的關係（Wi-Fi 是接入方式，路由器是出口，區域網路是範圍）</figcaption></figure>
+<p>ARP 只在同一個區域網路裡運作，所以攻擊者必須先接進同一個熱點，這就是為什麼偷看 cookie 的場景是「同一間咖啡廳」。</p>
+</article>
+
+<article class="card">
+<h2 id="s3">三、ARP 是什麼：為什麼要問，又為什麼不驗證</h2>
+<p>ARP（Address Resolution Protocol，位址解析協定）解決一個問題：同一個區域網路裡，封包是靠<b>網卡的 MAC 位址</b>（Media Access Control address，媒體存取控制位址，網卡出廠時就寫好的編號）送達，但程式只知道<b>IP 位址</b>（Internet Protocol address，網路位址）。要有人把 IP 位址翻成 MAC 位址。</p>
+<figure><svg viewBox="0 0 680 420" role="img" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<title>ARP 欺騙的過程</title>
+<desc>手機廣播詢問路由器的 MAC 位址，路由器與攻擊者都回答，手機的快取被攻擊者的假回答改寫，之後要給路由器的封包先送到攻擊者，再由攻擊者轉給路由器。</desc>
+<defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"><line x1="110" y1="56" x2="110" y2="400"/><line x1="340" y1="56" x2="340" y2="400"/><line x1="570" y1="56" x2="570" y2="400"/></g>
+<rect x="40" y="20" width="140" height="36" rx="8" fill="var(--hl-term)" stroke="var(--line)"/>
+<text x="110" y="43" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)">你的手機</text>
+<rect x="270" y="20" width="140" height="36" rx="8" fill="var(--hl-warn)" stroke="var(--line)"/>
+<text x="340" y="43" font-size="13" font-weight="600" text-anchor="middle" fill="var(--hl-warn-ink)">攻擊者的筆電</text>
+<rect x="500" y="20" width="140" height="36" rx="8" fill="var(--hl-ok)" stroke="var(--line)"/>
+<text x="570" y="43" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)">路由器</text>
+<g font-size="12" fill="var(--ink)" style="paint-order:stroke" stroke="var(--card)" stroke-width="4">
+<line x1="112" y1="100" x2="568" y2="100" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#a2)"/>
+<text x="340" y="90" text-anchor="middle" stroke="var(--card)" stroke-width="4">① 廣播給所有人：192.168.1.1 是誰？</text>
+<line x1="568" y1="150" x2="112" y2="150" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#a2)"/>
+<text x="340" y="140" text-anchor="middle">② 路由器回答：是我，MAC 位址是 R</text>
+<line x1="338" y1="200" x2="112" y2="200" stroke="var(--hl-warn)" stroke-width="2.5" marker-end="url(#a2)"/>
+<text x="124" y="190">③ 攻擊者搶著回答：是我，MAC 位址是 A（不斷重複）</text>
+<line x1="112" y1="300" x2="338" y2="300" stroke="var(--hl-warn)" stroke-width="2.5" marker-end="url(#a2)"/>
+<text x="124" y="290">⑤ 要給路由器的封包，先送給攻擊者</text>
+<line x1="342" y1="360" x2="568" y2="360" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#a2)"/>
+<text x="354" y="350">⑥ 看完再轉給路由器，你不會察覺</text>
+</g>
+<rect x="10" y="222" width="200" height="50" rx="8" fill="var(--card)" stroke="var(--hl-warn)" stroke-width="1.5"/>
+<text x="110" y="241" font-size="12" text-anchor="middle" fill="var(--ink)">④ 手機的快取被改寫：</text>
+<text x="110" y="259" font-size="12" text-anchor="middle" fill="var(--ink)">192.168.1.1 → MAC 位址 A</text>
+</svg><figcaption>圖 2：ARP 欺騙的過程</figcaption></figure>
+<table>
+<thead><tr><th>問題</th><th>答案</th></tr></thead>
+<tbody>
+<tr><th scope="row">為什麼要「問」</th><td>區域網路用 MAC 位址投遞封包，電腦只知道路由器的 IP 位址，所以要廣播問「192.168.1.1 是誰？」，路由器回答自己的 MAC 位址，電腦記進 ARP 快取</td></tr>
+<tr><th scope="row">ARP 為什麼不驗證回答的人</th><td>ARP 在 1982 年（RFC 826，Request for Comments，網際網路標準文件）設計，目標是簡單、快速，給彼此信任的小型網路用；封包裡沒有「證明我是真的」的欄位</td></tr>
+<tr><th scope="row">什麼時候不驗證</th><td>每一次都不驗證。誰回答、回答幾次都照收，通常用最新收到的回答更新快取；有些系統連沒人問的「主動宣告」（gratuitous ARP）也會接受</td></tr>
+<tr><th scope="row">所以攻擊者怎麼做</th><td>不斷對你說「192.168.1.1 的 MAC 位址是我的」，你的快取被改寫，之後要送給路由器的封包都先送給他，他看完再轉給真的路由器，你不會察覺（ARP 欺騙，一種 MITM，Man-In-The-Middle，中間人攻擊）</td></tr>
+<tr><th scope="row">能做到的範圍</th><td>只限同一個區域網路</td></tr>
+<tr><th scope="row">防禦</th><td>HTTPS（偷到的是密文）、VPN（Virtual Private Network，虛擬私人網路）、熱點開啟「用戶端隔離」、網路交換器的 Dynamic ARP Inspection（動態 ARP 檢查，把 ARP 封包與已知的對應紀錄核對）、靜態 ARP 設定</td></tr>
+</tbody>
+</table>
+<p>另一個 MITM 的誤判例子見 <span class="wikilink">[[SonarLint憑證警告-CaptivePortal攔截與MITM誤判]]</span>。</p>
+</article>
+
+<article class="card">
+<h2 id="s4">四、WPA2-Personal 是什麼</h2>
+<p>WPA2（Wi-Fi Protected Access 2，Wi-Fi 保護存取第 2 版）是 Wi-Fi 的加密標準。Personal 是「個人版」：全部人共用一把密碼，也叫 WPA2-PSK（Pre-Shared Key，預先共用金鑰）。</p>
+<table>
+<thead><tr><th>類型</th><th>怎麼登入</th><th>同一熱點上的人能看彼此的流量嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">開放式（沒密碼）</th><td>直接連</td><td>能，連線本身沒加密</td></tr>
+<tr><th scope="row">WPA2-Personal</th><td>大家輸入同一把密碼</td><td>有可能：知道密碼、又抓到某台裝置連線時的握手封包，就能推算出那台的加密金鑰並解開它的流量</td></tr>
+<tr><th scope="row">WPA2-Enterprise</th><td>每人用自己的帳號密碼（IEEE 802.1X 標準）</td><td>不能，每人金鑰不同</td></tr>
+<tr><th scope="row">WPA3-Personal</th><td>同樣輸入一把密碼，但改用 SAE（Simultaneous Authentication of Equals，對等同時驗證）協商</td><td>較難：每台裝置的金鑰不能靠共用密碼推算出來</td></tr>
+</tbody>
+</table>
+<p>白話：WPA2-Personal 像整棟大樓共用一把大門鑰匙，鑰匙加密只擋「沒有鑰匙的外人」，擋不了「也有鑰匙的鄰居」。咖啡廳牆上貼的密碼，每位客人都是有鑰匙的鄰居。</p>
+</article>
+
+<article class="card">
+<h2 id="s5">五、跟 next-one 的關係</h2>
+<table>
+<thead><tr><th>專案設定</th><th>對應</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Secure</code>（<code>lib/jwt-session.js</code>，網址是 https 才開）</th><td>讓 <code>ACCESS_TOKEN</code> 不會在 HTTP 連線上送出</td></tr>
+<tr><th scope="row">部署在 Vercel（https）</th><td>連線有 TLS（Transport Layer Security，傳輸層安全協定），公用 Wi-Fi 上偷到的是密文</td></tr>
+<tr><th scope="row">本機 <code>http://localhost</code></th><td>沒開 <code>Secure</code>，但只在自己的電腦上，不經過 Wi-Fi</td></tr>
+</tbody>
+</table>
+<p>關聯：<span class="wikilink">[[1-Cookie-與-Session]]</span>、<span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span>。</p>
+</article>
+
+<article class="card">
+<h2 id="s6">六、資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>來源</th><th>時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">ARP、ARP 欺騙、動態 ARP 檢查、WPA2-Personal、WPA3、Enterprise 的差別</th><td>依一般網路安全知識整理，未重讀 RFC 826、IEEE 802.11i、Wi-Fi Alliance 文件 ⚠</td><td>2026-11-24</td></tr>
+<tr><th scope="row"><code>Secure</code> 旗標只在 HTTPS 送出</th><td>MDN Set-Cookie 頁面</td><td>2026-11-23</td></tr>
+<tr><th scope="row">專案設定</th><td>本機 <code>lib/jwt-session.js</code></td><td>2026-11-23</td></tr>
+</tbody>
+</table>
+</article>
+
+<article class="card">
+<h2 id="s7">資料來源與轉換紀錄</h2>
+<table>
+<thead><tr><th>來源</th><th>說明</th></tr></thead>
+<tbody>
+
+<tr><th scope="row">原筆記更新日期</th><td>2026-11-24</td></tr>
+<tr><th scope="row">轉成互動版</th><td>2026-11-23，內容由原 .md 轉換，文字未刪減</td></tr>
+</tbody>
+</table>
+</article>
+
+</div>
+</div>
+</div>
+<script>
+(function(){
+  // 自我測驗答案：點一下（或按 Enter、空白鍵）切換顯示
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.ans');if(a)a.classList.toggle('show')});
+  document.addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var a=e.target.closest&&e.target.closest('.ans');if(a){e.preventDefault();a.classList.toggle('show')}});
+  // 大綱 scroll-spy：捲到哪一節，大綱就標亮哪一節
+  var links=[].slice.call(document.querySelectorAll('#toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a});
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}).filter(Boolean);
+  var spy=function(){var pos=scrollY+120,cur=heads[0];heads.forEach(function(h){if(h.offsetTop<=pos)cur=h});
+    links.forEach(function(a){a.classList.remove('active')});if(cur&&map[cur.id])map[cur.id].classList.add('active')};
+  addEventListener('scroll',spy,{passive:true});spy();
+})();
+</script>
+<script src="../assets/notes.js"></script>
+<script src="../assets/note-mask.js"></script>
+</body>
+</html>

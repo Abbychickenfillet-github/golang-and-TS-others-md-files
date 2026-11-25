@@ -33,6 +33,54 @@
   if (window.__glossaryInit) return; // 同一頁可能被載入兩次（notes.js 載一次、頁面自己又寫一次），只初始化一次
   window.__glossaryInit = true;
 
+  /**
+   * 取得頁面的主題色變數，並附上 oklch 備用值（沒引入 note-theme.css 的頁面也看得到圖）
+   * @param {string} name 變數名（不含 --）
+   * @param {string} fb   找不到變數時的 oklch 備用色
+   * @returns {string} 例如 var(--soft,oklch(0.965 0.008 255))
+   */
+  function c(name, fb) { return 'var(--' + name + ',' + fb + ')'; }
+
+  /** 區域網路示意圖（SVG 字串）：LAN＝範圍、Wi-Fi＝接入方式、路由器＝出口；內容寫死在本檔，不是使用者輸入 */
+  var LAN_SVG = (function () {
+    var soft = c('soft', 'oklch(0.965 0.008 255)'), acc = c('accent', 'oklch(0.42 0.08 255)'), card = c('card', 'oklch(0.985 0.004 255)');
+    var ink = c('ink', 'oklch(0.27 0.03 260)'), sub = c('sub', 'oklch(0.44 0.04 258)'), line = c('line', 'oklch(0.84 0.02 255)');
+    var term = c('hl-term', 'oklch(0.84 0.08 255)'), warn = c('hl-warn', 'oklch(0.72 0.19 5)'), warnInk = c('hl-warn-ink', 'oklch(0.22 0.07 10)'), ok = c('hl-ok', 'oklch(0.93 0.13 150)');
+    var dash = ' fill="none" stroke="' + acc + '" stroke-width="1.5" stroke-dasharray="5 4"';
+    return '<figure class="gl-fig"><svg viewBox="0 0 680 470" role="img" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">' +
+      '<title>區域網路、Wi-Fi 與路由器的關係</title>' +
+      '<desc>大的虛線框是區域網路，裡面的橢圓是用 Wi-Fi 接進來的裝置，路由器站在區域網路的邊界，通往右邊的網際網路。桌機用網路線接進來，在橢圓之外但仍在區域網路裡。</desc>' +
+      '<defs><marker id="gl-lan-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>' +
+      '<rect x="20" y="20" width="470" height="400" rx="16" fill="' + soft + '" stroke="' + acc + '" stroke-width="1.5" stroke-dasharray="6 4"/>' +
+      '<text x="36" y="46" font-size="14" font-weight="600" fill="' + ink + '">區域網路（LAN）：同一間咖啡廳</text>' +
+      '<text x="36" y="66" font-size="12" fill="' + sub + '">ARP 只在這個範圍內有效</text>' +
+      '<ellipse cx="215" cy="225" rx="170" ry="108" fill="' + card + '" stroke="' + acc + '" stroke-width="1.5"/>' +
+      '<text x="215" y="146" font-size="13" font-weight="600" text-anchor="middle" fill="' + ink + '">Wi-Fi：無線接進區域網路</text>' +
+      '<path d="M130 210 L130 225 L398 225"' + dash + '/>' +
+      '<path d="M285 260 L310 260 L310 225"' + dash + '/>' +
+      '<path d="M355 190 L398 190"' + dash + '/>' +
+      '<path d="M196 380 L475 380 L475 231" fill="none" stroke="' + ink + '" stroke-width="1.5"/>' +
+      '<rect x="75" y="170" width="110" height="40" rx="8" fill="' + term + '" stroke="' + line + '"/>' +
+      '<text x="130" y="195" font-size="13" text-anchor="middle" fill="' + ink + '">你的手機</text>' +
+      '<rect x="225" y="170" width="130" height="40" rx="8" fill="' + warn + '" stroke="' + line + '"/>' +
+      '<text x="290" y="195" font-size="13" text-anchor="middle" fill="' + warnInk + '">攻擊者的筆電</text>' +
+      '<rect x="145" y="240" width="140" height="40" rx="8" fill="' + soft + '" stroke="' + line + '"/>' +
+      '<text x="215" y="265" font-size="13" text-anchor="middle" fill="' + ink + '">其他客人的裝置</text>' +
+      '<rect x="36" y="360" width="160" height="40" rx="8" fill="' + soft + '" stroke="' + line + '"/>' +
+      '<text x="116" y="385" font-size="13" text-anchor="middle" fill="' + ink + '">桌機（接網路線）</text>' +
+      '<rect x="400" y="165" width="150" height="64" rx="8" fill="' + ok + '" stroke="' + ink + '" stroke-width="1.5"/>' +
+      '<text x="475" y="188" font-size="13" font-weight="600" text-anchor="middle" fill="' + ink + '">路由器（閘道）</text>' +
+      '<text x="475" y="208" font-size="12" text-anchor="middle" fill="' + ink + '">192.168.1.1，兼基地台</text>' +
+      '<line x1="550" y1="197" x2="568" y2="197" stroke="' + ink + '" stroke-width="1.5" marker-end="url(#gl-lan-arrow)"/>' +
+      '<rect x="570" y="165" width="90" height="64" rx="8" fill="none" stroke="' + sub + '" stroke-width="1.5" stroke-dasharray="6 4"/>' +
+      '<text x="615" y="190" font-size="13" text-anchor="middle" fill="' + ink + '">網際網路</text>' +
+      '<text x="615" y="210" font-size="12" text-anchor="middle" fill="' + sub + '">Internet</text>' +
+      '<text x="20" y="448" font-size="12" fill="' + sub + '">虛線：Wi-Fi 無線連線　　實線：網路線　　紅色：攻擊者</text>' +
+      '</svg></figure>' +
+      '<div class="gl-note"><b>三個名詞回答不同的問題</b><br>區域網路＝範圍（這些裝置能直接互相送封包嗎）；Wi-Fi＝接入方式之一（另一種是網路線）；路由器＝出口，也叫閘道（這個範圍怎麼連到外面）。三者不是大小包含的關係。</div>' +
+      '<div class="gl-note"><b>為什麼偷 cookie 的場景是「同一間咖啡廳」</b><br>ARP 只在同一個區域網路裡運作，攻擊者必須先接進同一個熱點，才能喊「路由器是我」。</div>';
+  })();
+
   /** 全站字典：key 是畫面上要比對的寫法（區分大小寫） */
   var DICT = {
     'cqw': { full: 'container query width，容器寬度單位', def: 'cqw 是「容器」內容區寬度的 1%，90cqw 等於容器寬度的 90%。', hint: 'cq＝container query，w＝width。跟 vw 一樣，只是基準從視窗換成容器。', ex: 'width: min(90cqw, 600px)' },
@@ -91,6 +139,18 @@
     'IV': { full: 'Initialization Vector，初始化向量', def: 'IV 是每次加密都換的一段隨機值，讓同一句話加密兩次也長得不一樣。', hint: '洗牌的起手位置：每次起點不同，結果就不同。IV 不用保密，但不能重複用。' },
     'salt': { full: '鹽', def: 'salt 是加在密碼或金鑰推導前面的隨機值，讓相同輸入算出不同結果。', hint: '撒鹽：同樣的菜撒不同的鹽，味道就不同，擋掉事先算好的彩虹表。' },
     'nonce': { full: 'Number used ONCE', def: 'nonce 是只能用一次的隨機值，用來防止舊請求被重送（重放攻擊）。', hint: 'n-once＝only once，只用一次。' },
+    'Promise': { alias: ['Promise 物件'], full: 'Promise，承諾物件', def: 'Promise 是一個物件，代表一個非同步操作「未來才會完成的結果」，可能成功，也可能失敗。它有三種狀態：pending（進行中）、fulfilled（成功）、rejected（失敗）。可以用 .then、.catch、await 接住結果。', hint: 'promise＝承諾。像餐廳給你的取餐號碼牌：餐還沒好時是 pending，之後不是餐好了（fulfilled），就是缺貨了（rejected）。', ex: 'fetch(url).then(res => res.json()).catch(err => console.log(err))', link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise', linkText: 'MDN Promise' },
+    'await': { full: 'await，等待一個 Promise 完成', def: 'await 寫在 async 函式裡，等一個 Promise 變成成功或失敗：成功就拿到結果值，失敗就丟出例外（用 try／catch 接）。等的時候只暫停這個函式，不會卡住 Call Stack；await 後面的程式碼是以微任務接續執行。', hint: 'await＝等待。async/await 只是 Promise 的另一種寫法：await 等的東西，就是一個 Promise 變成功或失敗。', ex: 'const res = await fetch(url); // 等 fetch 回傳的 Promise 完成', link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await', linkText: 'MDN await' },
+    'pending': { full: 'pending，Promise 的狀態：進行中', def: 'pending 是 Promise 剛建立時的狀態，非同步操作還沒有結果，之後會變成 fulfilled 或 rejected，變過之後不能再改。', hint: 'pending＝懸而未決。取餐號碼牌還握在手上，餐還沒好。', link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description', linkText: 'MDN Promise 的狀態' },
+    'fulfilled': { full: 'fulfilled，Promise 的狀態：成功', def: 'fulfilled 表示非同步操作成功完成，Promise 帶著結果值；這時 .then 的回呼會被排進微任務佇列，await 也會拿到這個值。', hint: 'fulfill＝兌現。承諾兌現了，餐拿到了。', link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description', linkText: 'MDN Promise 的狀態' },
+    'rejected': { full: 'rejected，Promise 的狀態：失敗', def: 'rejected 表示非同步操作失敗，Promise 帶著失敗原因；這時 .catch 的回呼會被排進微任務佇列，await 則會丟出例外。', hint: 'reject＝拒絕。承諾落空，缺貨了。', link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description', linkText: 'MDN Promise 的狀態' },
+    'microtask checkpoint': { alias: ['微任務檢查點', 'perform a microtask checkpoint'], full: 'microtask checkpoint，微任務檢查點', def: '微任務檢查點是 HTML 規格定義的演算法：只要微任務佇列不是空的，就一個一個取出微任務執行，直到佇列真的空了才結束。主流程在每個任務跑完後（2.8）會執行它。', hint: 'checkpoint＝檢查哨。每個任務跑完都要過一次哨站，哨站不放行，直到微任務一個不剩。', link: 'https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint', linkText: 'HTML 規格：perform a microtask checkpoint' },
+    'rendering opportunity': { alias: ['渲染機會'], full: 'rendering opportunity，渲染機會', def: '渲染機會是 HTML 規格的用語：使用者代理目前能把 navigable 的內容呈現給使用者時，就有渲染機會；會考慮硬體更新率與效能節流。它不是 Lighthouse 報告裡的優化建議。', hint: 'opportunity＝機會。像公車班次：沒有車（沒有機會）時，畫面這一輪就不更新。', link: 'https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model', linkText: 'HTML 規格：8.1.7.3 Processing model' },
+    'oldestTask': { full: 'oldestTask，這一輪取到的那個任務', def: 'oldestTask 是 HTML 規格事件循環主流程裡的變數：這一輪從任務佇列取出來、準備執行的那個任務。每一輪開頭先設成 null；沒有任務可取時就維持 null，第 4 步看到 null 就不回報。', hint: 'oldest＝最舊。佇列先進先出，取的是排最前面、等最久的那個，像叫號機叫最早抽號碼牌的人。', link: 'https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model', linkText: 'HTML 規格：8.1.7.3 Processing model' },
+    'taskStartTime': { full: 'taskStartTime，任務開始時間', def: 'taskStartTime 是規格主流程裡的變數：這一輪的任務開始執行的時間點，任務結束後拿來和 taskEndTime 算耗時、回報長任務。它只是記帳，不影響任務的執行順序。', hint: 'task＋start＋time＝任務開始時間。像馬拉松起跑時按下碼錶。', link: 'https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model', linkText: 'HTML 規格：8.1.7.3 Processing model' },
+    'long task': { alias: ['長任務', 'Long Task'], full: 'long task，長任務', def: '長任務是在主執行緒上執行太久的任務，會擋住渲染與使用者輸入，畫面看起來卡住。瀏覽器在任務結束後，用開始與結束時間算出耗時並回報給效能工具。門檻數字（一般說 50 毫秒）本篇未查證。', hint: 'long＝久。一個任務霸佔櫃檯太久，後面的人（渲染、點擊）都在排隊。' },
+    '子網域': { alias: ['subdomain', '子域名'], full: 'subdomain，子網域', def: '子網域是網域名稱裡「主網域左邊、用點隔開的那一段」。例如 blog.example.com 與 api.example.com 都是 example.com 的子網域；網域從右往左是由大到小：com（頂級）、example（主網域）、blog（子網域）。', hint: 'sub＝在下面。example.com 像一棟大樓，blog.example.com、api.example.com 是大樓裡的不同樓層，各自可以放不同的網站或服務。', ex: 'www.example.com、blog.example.com、api.example.com' },
+    'navigable': { alias: ['可導覽物件'], full: 'navigable，能顯示文件的容器', def: 'navigable 是 HTML 規格的用語：能顯示一份文件的容器，例如分頁最上層的視窗，或頁面裡的一個 iframe。每個 navigable 同一時間顯示一份作用中的 Document（文件）。渲染機會是針對 navigable 判斷的。', hint: 'navigate＋able＝可以導覽（換網址）的東西。像電視機：navigable 是電視，Document 是現在播的節目，換台就是換文件。', link: 'https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model', linkText: 'HTML 規格：8.1.7.3 Processing model' },
     'IIFE': { full: 'Immediately Invoked Function Expression，立即執行函式', def: 'IIFE 是一個定義完馬上執行的函式，用來把變數關在函式裡，不讓它們變成全域變數。', hint: '寫法是 (function(){ … })()：前面的括號把函式包起來，後面的 () 立刻呼叫它。', ex: '(function () { var x = 1; })();', link: 'https://developer.mozilla.org/zh-TW/docs/Glossary/IIFE', linkText: 'MDN — IIFE' },
     '打包': { alias: ['bundling'], full: 'Bundling，build time 的步驟', def: '打包是 bundler（例如 webpack、Turbopack）在 build time 把很多模組檔合併、壓縮成少數幾個檔案的過程。', hint: '打包發生在「上線前、在開發者電腦或 CI 上」，瀏覽器執行程式是之後的 runtime。' },
     'CA': { alias: ['憑證機構'], full: 'Certificate Authority，憑證機構', def: 'CA 用自己的私鑰替網站的公鑰簽章，發出憑證，證明「這把公鑰真的屬於這個網域」。', hint: '像戶政事務所替身分證蓋章：瀏覽器內建信任的 CA 名單，就像大家都認得戶政事務所的章。', ex: "Let's Encrypt、DigiCert" },
@@ -145,7 +205,53 @@
     'Exception': { alias: ['exception'], full: 'Exception，例外', def: 'Exception 是程式執行中的異常狀況，也指處理它的機制：throw 丟出、中斷目前函式、沿呼叫堆疊往上找 catch。', hint: 'ex＋cept（拿出去）：被排除在正常流程之外的事。Error 是被丟出去的物件類型，Exception 是這件事與流程。', ex: "throw new Error('boom')", link: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/throw', linkText: 'MDN throw' },
     'Call Stack': { alias: ['call stack', 'Call stack', '呼叫堆疊'], full: 'Call stack，呼叫堆疊', def: 'Call Stack 是引擎記錄「現在執行到哪個函式、是誰呼叫它」的堆疊：呼叫函式時推上一格，return 時彈出一格。', hint: '像疊盤子：最後放上去的最先拿走（後進先出）。例外找 catch 就是沿著這疊盤子由上往下找。', link: 'https://developer.mozilla.org/en-US/docs/Glossary/Call_stack', linkText: 'MDN Call stack' },
     'stack frame': { alias: ['Stack Frame', 'Stack frame', '堆疊框'], full: 'Stack frame，堆疊框', def: 'stack frame 是呼叫一個函式時推上堆疊的那一格，放著這次呼叫的區域變數，也記著「回到呼叫者哪裡繼續」。', hint: '一格 frame＝一次呼叫的工作桌；離開函式就收桌，回到上一張桌子。' },
-    'uncaught': { alias: ['Uncaught', '未捕捉'], full: 'Uncaught exception，未捕捉的例外', def: 'uncaught 例外是一路往上都沒有 catch 接住的例外：瀏覽器在主控台印紅字並中止該腳本，Node 預設整個行程結束。', hint: 'un＋caught＝沒被接住；就像球一路傳到最後一個人手上還是沒人接。' }
+    'uncaught': { alias: ['Uncaught', '未捕捉'], full: 'Uncaught exception，未捕捉的例外', def: 'uncaught 例外是一路往上都沒有 catch 接住的例外：瀏覽器在主控台印紅字並中止該腳本，Node 預設整個行程結束。', hint: 'un＋caught＝沒被接住；就像球一路傳到最後一個人手上還是沒人接。' },
+    'Set-Cookie': { alias: ['Set-Cookie 標頭'], full: 'HTTP 回應標頭：伺服器叫瀏覽器存一顆 cookie', def: 'Set-Cookie 的格式是「名稱=值」，後面用分號接屬性；瀏覽器收到就存起來，之後對符合條件的請求自動帶上 Cookie 標頭。', hint: '像櫃台發號碼牌：名稱=值是牌子本身，後面的屬性決定「何時失效、哪些窗口能用、頁面上的 JS 能不能看」。', ex: 'Set-Cookie: ACCESS_TOKEN=eyJ…; Expires=…; Path=/; HttpOnly; Secure; SameSite=Lax', html:
+      '<div class="gl-note"><b>Expires（到期時間）</b><br>寫的是一個絕對日期。Expires 與 Max-Age 都沒寫，就是 session cookie，瀏覽器關閉就清掉；有寫就是持久 cookie（本專案 ACCESS_TOKEN 簽發後 3 天到期）。</div>' +
+      '<div class="gl-note"><b>Max-Age（存活秒數）</b><br>從收到的那一刻起算幾秒後到期；0 或負數＝立刻刪除。Expires 與 Max-Age 同時寫時，Max-Age 優先。</div>' +
+      '<div class="gl-note"><b>Path（路徑）</b><br>請求網址的路徑要符合才會帶這顆 cookie。Path=/ 代表整站；Path=/docs 符合 /docs/Web/，不符合 /docsets。MDN 說明 Path 不是安全邊界。</div>' +
+      '<div class="gl-note"><b>Domain（網域）</b><br>沒寫＝只給設定它的那個主機（host-only）；寫了＝給該網域與它的所有子網域，而且不能是 com、co.uk 這類公共尾碼。</div>' +
+      '<div class="gl-note"><b>HttpOnly、Secure、SameSite</b><br>三個安全屬性，各有詞條，滑過去看每個值的意思。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie', linkText: 'MDN — Set-Cookie（2026-11-23 讀取）' },
+    'HttpOnly': { alias: ['httpOnly', 'HTTP-only'], full: 'Set-Cookie 旗標：禁止 JS 讀取這顆 cookie', def: 'HttpOnly 開啟（true）後，JS 用 document.cookie 讀不到這顆 cookie，但瀏覽器發請求（包含 fetch、XHR）時仍會自動帶上。', hint: 'Http-Only＝只給 HTTP 請求用：只有「瀏覽器 ↔ 伺服器」的請求能碰它，頁面上的 JS 不能碰。名字容易誤會成「只能用 HTTP、不能用 HTTPS」，其實跟 HTTP 和 HTTPS 的差別無關；跟 HTTPS（以及 X.509 憑證）有關的是 Secure。', ex: 'cookies().set(name, value, { httpOnly: true })', html:
+      '<div class="gl-note"><b>true（Set-Cookie 裡寫 HttpOnly）</b><br>document.cookie 讀不到，被 XSS 注入的惡意腳本也讀不到，token 不會被直接偷走。請求照常自動帶上，後端用 cookies().get 讀。</div>' +
+      '<div class="gl-note"><b>false（Set-Cookie 裡不寫）</b><br>document.cookie 讀得到，XSS 腳本也讀得到。</div>' +
+      '<div class="gl-note"><b>代價</b><br>你自己的前端 JS 也讀不到，所以不能用 document.cookie.includes(...) 判斷是否登入，要改成請後端驗證（GitHub #20）。</div>' +
+      '<div class="gl-note"><b>跟 Secure 的關係</b><br>兩個獨立的旗標，互不影響。「HttpOnly 搭配 Secure」＝兩個都開（true），不是一開一關。</div>' +
+      '<div class="gl-note"><b>它擋不了什麼</b><br>請求仍會自動帶 cookie，所以擋不了 CSRF（那是 SameSite 的工作）。XSS 腳本也還是能借使用者的瀏覽器代發請求，只是拿不走 token。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#httponly', linkText: 'MDN — HttpOnly（2026-11-23 讀取）' },
+    'Secure': { alias: ['secure'], full: 'Set-Cookie 旗標：只在 https 請求才帶這顆 cookie', def: 'Secure 開啟（true）後，瀏覽器只在 https 連線時送出這顆 cookie，不會在明文的 http 上送出。', hint: 'Secure＝只走加密的路。它管的是「走哪條路」，不管「誰讀得到」，讀得到與否是 HttpOnly 的事。', ex: 'cookies().set(name, value, { secure: true })', html:
+      '<div class="gl-note"><b>true</b><br>只在 https 請求帶。MDN 說明 localhost 是例外：本機 http 開發也可以使用 Secure cookie；但一般 http 網站不能設定 Secure cookie。</div>' +
+      '<div class="gl-note"><b>false</b><br>http 與 https 都會送出，在 http 上可能被中間人看到。正式站不要用。</div>' +
+      '<div class="gl-note"><b>本專案</b><br>lib/jwt-session.js 依 NEXT_PUBLIC_BASE_URL 是否以 https:// 開頭決定，本機 http 不開，正式站（https）才開。</div>' +
+      '<div class="gl-note"><b>為什麼跟 HTTPS、X.509 有關</b><br>Secure 的意思是「只在 HTTPS 才送」。HTTPS 是 HTTP 外面包一層 TLS 加密；TLS 握手時，伺服器會出示一張 X.509 憑證（由 CA 簽章，證明這個網域的公鑰屬於它），瀏覽器驗過才開始加密傳輸。所以 Secure cookie 走的是「加密，而且確認過對方身分」的連線，不會在 http 明文上被旁人看到。</div>' +
+      '<div class="gl-note"><b>注意</b><br>MDN 提醒 Secure 本身不等於保護敏感資料，它只限制傳輸；要防 JS 讀取仍需 HttpOnly。SameSite=None 一定要搭配 Secure。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#secure', linkText: 'MDN — Secure（2026-11-23 讀取）' },
+    'SameSite': { alias: ['sameSite'], full: 'Set-Cookie 屬性：跨站發出的請求要不要帶這顆 cookie', def: 'SameSite 有三個值：Strict、Lax、None，決定「從別的網站發出、指向你網站的請求」會不會自動帶上 cookie。', hint: 'Same-Site＝同一個網站。問的是：這個請求是從自己家發出的，還是從別人家發出的？', ex: 'cookies().set(name, value, { sameSite: \'lax\' })', html:
+      '<div class="gl-note"><b>Strict（最嚴）</b><br>只有同站發出的請求才帶。從別的網站點連結進來的那一下也不帶，所以使用者從外站點進來會暫時像沒登入。</div>' +
+      '<div class="gl-note"><b>Lax（折衷）</b><br>同站請求都帶，另外加上「跨站的頂層導航且方法是 GET 這類安全方法」：點連結、網址列跳轉。跨站的 fetch、img、script、iframe，以及 POST、PUT、DELETE 都不帶。</div>' +
+      '<div class="gl-note"><b>None（最鬆）</b><br>跨站、同站都帶。MDN 規定必須同時設 Secure。</div>' +
+      '<div class="gl-note"><b>沒寫的時候</b><br>MDN 只說「部分瀏覽器預設 Lax」，沒有指名哪些，不要依賴預設，明確寫出來。</div>' +
+      '<div class="gl-note"><b>Lax 擋得住與擋不住</b><br>擋得住：別人網站用表單 POST 偽造你的請求（常見 CSRF）。擋不住：XSS，因為惡意腳本跑在你自己的網站上，本來就是同站。</div>' +
+      '<div class="gl-note"><b>本專案的狀況</b><br>jwt-session.js 用 Lax，註解寫成「最鬆散」不準確，最鬆的是 None。7-11 選店從外站 POST 回 /ship/api，屬於跨站 POST，但那支 route 沒有讀 ACCESS_TOKEN，所以不受影響（2026-11-23 讀程式碼）。登入後重新整理就掉狀態的原因是 HttpOnly 與 document.cookie（#20），不是 SameSite。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value', linkText: 'MDN — SameSite（2026-11-23 讀取）' },
+    'XSS': { alias: ['Cross-Site Scripting'], full: 'Cross-Site Scripting，跨站腳本攻擊', def: 'XSS 是攻擊者讓惡意 JS 在你的網頁裡執行；腳本跑在你的網站上，就能讀 localStorage、沒設 HttpOnly 的 cookie，也能代替使用者發請求。', hint: '縮寫用 X 代表 Cross（交叉），因為 CSS 已經被樣式表佔走。HttpOnly 讓它讀不到 cookie，但它仍可借瀏覽器代發請求。', link: 'https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/XSS', linkText: 'MDN — XSS' },
+    'CSRF': { alias: ['Cross-Site Request Forgery'], full: 'Cross-Site Request Forgery，跨站請求偽造', def: 'CSRF 是攻擊者的網站讓使用者的瀏覽器對你的網站發請求，瀏覽器會自動帶上 cookie，所以請求看起來像使用者本人發的。', hint: 'Forgery＝偽造。cookie「自動帶上」是它能成功的原因，SameSite 就是針對這一點。HttpOnly 防不了它。', link: 'https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF', linkText: 'MDN — CSRF' },
+    'Access Token': { alias: ['access token', 'Access token'], full: '存取令牌，短效', def: 'Access Token 每次請求 API 都會帶，用來證明「現在是誰」，效期短，被偷後能用的時間有限。', hint: '像當天的入場手環：隨時要出示，但今天過期。#5 的設計是 15 分鐘；本專案目前是 3 天，存在 httpOnly cookie ACCESS_TOKEN。' },
+    'Refresh Token': { alias: ['refresh token', 'Refresh token'], full: '更新令牌，長效', def: 'Refresh Token 只用來向換發端點換新的 Access Token，不用在一般 API 請求上，效期長（#5 設計是 30 天），所以要藏得更好。', hint: '像櫃台的換手環憑單：只在手環過期時拿去換新的。要 httpOnly＋Secure、路徑限定在 /api/auth/refresh，伺服器只存雜湊，才能撤銷。本專案尚未實作。' },
+    'Token Rotation': { alias: ['輪替', 'token rotation', 'rotation'], full: 'Refresh Token 輪替', def: 'Token Rotation 是每用一次 Refresh Token 就換發一顆新的，舊的立刻作廢；若舊的被再次使用，代表可能被偷，就撤銷整串（family）。', hint: '憑單用過就撕掉換新的：有人拿撕掉的那張來換，就知道有兩個人持有同一張。' },
+    'HTTP': { full: 'HyperText Transfer Protocol，超文字傳輸協定', def: 'HTTP 規定瀏覽器與伺服器怎麼來回對話：瀏覽器送「請求」，伺服器回「回應」，兩邊都由標頭加內容組成，而且內容是明文，路上的人看得到。', hint: '像寄明信片：郵差、轉運站的人都讀得到內容。cookie 就是靠請求的 Cookie 標頭與回應的 Set-Cookie 標頭來回傳送。', ex: 'GET /api/auth/verify HTTP/1.1\nCookie: ACCESS_TOKEN=…', link: 'https://developer.mozilla.org/zh-TW/docs/Web/HTTP/Overview', linkText: 'MDN — HTTP 概述' },
+    'HTTPS': { alias: ['https', 'HTTP over TLS'], full: 'HTTP Secure，在 TLS 加密連線上跑的 HTTP', def: 'HTTPS 的請求與回應格式和 HTTP 完全一樣，差別是先用 TLS 建立加密連線再傳，所以路上的人看不到內容，也不能偷改。', hint: 'HTTPS＝HTTP＋TLS，像把明信片放進上鎖、而且確認過收件人身分的信封。網址列的鎖頭就是這個。', link: 'https://developer.mozilla.org/zh-TW/docs/Glossary/HTTPS', linkText: 'MDN — HTTPS' },
+    'TLS': { alias: ['SSL', 'TLS 握手'], full: 'Transport Layer Security，傳輸層安全協定', def: 'TLS 在 TCP 之上、HTTP 之下先做一次握手：伺服器出示 X.509 憑證證明身分，雙方協商出一把共同金鑰，之後所有資料都用它加密，HTTPS 的 S 就是它。目前主流是 TLS 1.3（RFC 8446），握手只要 1 個 RTT；TLS 1.2 要 2 個 RTT。', hint: 'SSL（Secure Sockets Layer）是 TLS 的舊名字，Netscape 在 1990 年代提出，1999 年改名 TLS；所有 SSL 版本都因安全漏洞廢棄，但「SSL 憑證」這個講法沿用至今，實際指的都是 TLS。握手時用到的橢圓曲線金鑰協商就是 X25519。', link: 'https://developer.mozilla.org/zh-TW/docs/Web/Security/Transport_Layer_Security', linkText: 'MDN — TLS' },
+    'ARP': { alias: ['ARP 欺騙', 'ARP spoofing'], full: 'Address Resolution Protocol，位址解析協定', def: 'ARP 讓同一個區域網路裡的裝置，把 IP 位址翻成網卡的 MAC 位址；它不驗證回答的人，所以攻擊者能假裝成路由器，把你的流量先導向自己（ARP 欺騙）。', hint: 'Address Resolution＝位址解析：問「這個 IP 的住址（MAC）是哪一個」。像在大樓裡喊「302 是誰」，誰先喊「是我」就信誰。', ex: '「192.168.1.1 是誰？」→「是我，MAC 是 aa:bb:…」', link: 'https://www.rfc-editor.org/rfc/rfc826', linkText: 'RFC 826' },
+    'WPA2-Personal': { alias: ['WPA2-PSK', 'WPA2', 'PSK'], full: 'Wi-Fi Protected Access 2，個人版（預先共用金鑰）', def: 'WPA2-Personal 是 Wi-Fi 加密：全部人共用一把密碼；知道密碼的人，若抓到別台裝置連線時的握手封包，就能推算出那台的金鑰並解開它的流量。', hint: 'Personal＝大家共用一把鑰匙；對照 Enterprise＝每人自己的帳號。咖啡廳牆上貼的密碼，所有客人都是「也有鑰匙的鄰居」。PSK＝Pre-Shared Key。' },
+    'MITM': { alias: ['中間人攻擊', 'Man-In-The-Middle'], full: 'Man-In-The-Middle，中間人攻擊', def: 'MITM 是有人站在你和伺服器中間，攔截、偷看或竄改雙方的通訊，雙方都以為自己直接在跟對方說話。', hint: '像郵差中途拆信、讀完再封回去送出。HTTPS 靠憑證驗證對方身分，加上加密，就是為了讓這件事做不成。' },
+    'DNS': { full: 'Domain Name System，網域名稱系統', def: 'DNS 把人看得懂的網域（example.com）翻成機器用的 IP 位址（例如 93.184.216.34），是分散式的查詢系統；它是整條連線的第一步，查不到就什麼都連不上。', hint: '像電話簿：用名字查號碼。1983 年由 Paul Mockapetris 提出。', link: 'https://www.rfc-editor.org/rfc/rfc1034', linkText: 'RFC 1034' },
+    'TCP': { full: 'Transmission Control Protocol，傳輸控制協定', def: 'TCP 提供可靠、有序、有流量控制的位元組串流：靠三次握手建立連線、序號與 ACK 保證不漏不亂序、接收視窗（window）做流量控制。', hint: '像掛號信：每封編號、收到要回條、少了就補寄。規範是 RFC 9293，取代舊的 RFC 793。', link: 'https://www.rfc-editor.org/rfc/rfc9293', linkText: 'RFC 9293' },
+    'RTT': { full: 'Round-Trip Time，來回時間', def: 'RTT 是一個封包送出去到收到對方回應所花的時間，是網路延遲的基本單位，受光速限制，跨太平洋約 100～150 毫秒省不掉；優化網頁效能的核心就是減少 RTT 的次數。', hint: 'Round-Trip＝來回票：去程加回程算一趟。' },
+    'CDN': { full: 'Content Delivery Network，內容傳遞網路', def: 'CDN 把資源複製到全球各地的邊緣節點（edge node），讓使用者連到地理上最近的那一台，縮短 RTT。Vercel、Cloudflare、Akamai 都是。', hint: '像連鎖便利商店：不必每次都回總倉庫拿貨，就近的分店就有。' },
+    'TTFB': { full: 'Time To First Byte，首位元組時間', def: 'TTFB 是從發出請求到收到回應的第一個位元組所花的時間，涵蓋 DNS 查詢、TCP 握手、TLS 握手、伺服器處理與網路傳輸，不包含瀏覽器渲染。', hint: '點餐後到第一道菜上桌的時間，不是吃完的時間。' },
+    'QUIC': { full: 'Quick UDP Internet Connections', def: 'QUIC 由 Google 提出、IETF 標準化（RFC 9000），跑在 UDP 之上，把 TCP 握手與 TLS 握手合併成一輪，還解決了 TCP 的隊頭阻塞（head-of-line blocking）；HTTP/3 就跑在 QUIC 上。', hint: 'Quick UDP：借 UDP 的輕量底盤，自己補上可靠傳輸與加密。', link: 'https://www.rfc-editor.org/rfc/rfc9000', linkText: 'RFC 9000' },
+    'MAC 位址': { alias: ['MAC address', 'MAC 地址'], full: 'Media Access Control address，媒體存取控制位址（網卡的硬體位址）', def: 'MAC 位址是網卡出廠時就寫好的 48 位元編號（例如 aa:bb:cc:11:22:33）；同一個區域網路裡，封包靠它找到下一台裝置，而程式用的 IP 位址要先用 ARP 翻成它。', hint: 'MAC＝Media Access Control（媒體存取控制），像身分證字號，跟著這張網卡走；IP 位址像目前住址，換個網路就變。注意：它跟 JWT 的 MAC（Message Authentication Code，訊息鑑別碼）只是縮寫撞名，完全是兩件事。' },
+    'LAN': { alias: ['區域網路', 'Local Area Network'], full: 'Local Area Network，區域網路', def: 'LAN 是範圍有限（一個家、一間咖啡廳）、裝置之間能直接互相送封包的網路；路由器是它通往網際網路的出口。ARP 只在同一個區域網路裡有效。', hint: '對照 WAN（Wide Area Network，廣域網路）：LAN 像同一個社區，WAN 像跨城市的道路。Wi-Fi 與網路線只是「接進區域網路的方式」。', html: LAN_SVG },
+    'AEAD': { full: 'Authenticated Encryption with Associated Data，帶驗證的加密', def: 'AEAD 把「加密」與「防竄改」一次做完：輸出密文，並附一個驗證標籤，密文被改過就驗證失敗。TLS 1.3 用的是 AES-GCM 與 ChaCha20-Poly1305。', hint: '像上鎖又貼封條的箱子：打不開（加密），拆過會被發現（驗證標籤）。' },
+    '靜默換新': { alias: ['silent refresh', 'Silent refresh'], full: 'Silent refresh，使用者無感的 token 更新', def: '靜默換新是前端在載入頁面或收到 401（Access Token 過期）時，自動用 Refresh Token 向換發端點取得新的 Access Token，成功就重試原請求，失敗才導向登入。', hint: '手環過期，櫃台不叫你重新排隊，直接拿憑單換新的，你完全沒察覺。' }
   };
 
   // 把 alias 展開成「畫面寫法 → 字典 key」的對照表
@@ -165,7 +271,7 @@
   }).join('|'));
 
   // 這些元素裡面的文字不包：程式碼、連結、按鈕、SVG、大標題、目錄、單字卡標題、既有的 hover 元件、連連看來源
-  var SKIP = 'code,pre,a,button,svg,.jwt-seg,.jwt-blocks,script,style,textarea,h1,h2,nav,.toc,.tc-term,.term,.gl-term,.srcnote,.ll-src,.gl-skip,.term-cards';
+  var SKIP = 'code,pre,a,button,svg,.jwt-seg,.jwt-blocks,script,style,textarea,h1,h2,nav,.toc,.tc-term,.term,.gl-term,.srcnote,.ll-src,.gl-skip,.term-cards,.wikilink';
 
   /** 注入元件樣式，只注入一次。顏色取頁面的 --accent，沒有就用 oklch 預設藍 */
   function injectStyle() {
@@ -202,6 +308,7 @@
       '.gl-seg .gl-enc{font-weight:700;color:var(--gl-ac)}',
       '.gl-dot{align-self:center;font-size:2rem;font-weight:800;color:var(--gl-ac)}',
       '.gl-legend{font-size:.78em;opacity:.7;margin-top:6px}',
+      '.gl-fig{margin:12px 0 0}',
       '.gl-note{margin-top:10px;font-size:.88em;padding:8px 12px;border-left:3px solid var(--gl-ac);background:color-mix(in srgb,var(--gl-ac) 6%,transparent);border-radius:0 8px 8px 0}',
       '@media (max-width:700px){.gl-fmt{grid-template-columns:1fr}.gl-dot{justify-self:center;line-height:1}}',
       '.gl-steps{display:flex;flex-direction:column;margin-top:12px}',
@@ -234,8 +341,8 @@
       if (d.html) out += d.html; // 字典作者自己寫的展開內容（例如三段格式圖），內容寫死在本檔，不是使用者輸入，所以直接當 HTML 放
       if (d.ex) out += '<div class="gl-ex">' + h(d.ex) + '</div>';
       if (d.link) out += '<div class="gl-src">出處：<a href="' + h(d.link) + '" target="_blank" rel="noopener">' + h(d.linkText || d.link) + '</a></div>';
-    } else if (d.ex || d.link) {
-      out += '<div class="gl-more">點一下放大看例子與出處</div>';
+    } else if (d.ex || d.link || d.html) {
+      out += '<div class="gl-more">點一下放大看' + (d.html ? '圖解、' : '') + '例子與出處</div>';
     }
     return out;
   }

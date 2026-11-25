@@ -101,7 +101,7 @@ curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:g
 |---|---|---|
 | HTTP Headers 的方向性 | backend/HTTP-Headers-Request與Response-誰送給誰.md | 金鑰是「夾在 Request Header 裡」送出去的，那篇講 header 誰產生、送給誰 |
 | MCP 協定定義與三大能力 | LLM-Memory/Model-Context-Protocol-MCP-協定定義與三大能力.md | MCP server 呼叫外部 LLM 時同樣要在伺服器端保管金鑰，是本篇 (h) 的實際應用場景 |
-| 資料遮罩與 PII 保護 | backend/data-masking-pii-protection.md | 同屬「不要把敏感字串外流到前端」這條線 |
+| 資料遮罩與 PII 保護 | 專案介紹/data-masking-pii-protection.md | 同屬「不要把敏感字串外流到前端」這條線 |
 
 ---
 
