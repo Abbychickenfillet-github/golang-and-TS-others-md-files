@@ -34,12 +34,12 @@ img{border-radius:8px;border:1px solid var(--line);}
 <div class="toolbar"><button id="toggleAll" class="alt" onclick="window.__toggleAll()">遮住所有重點(自我考試)</button><span class="hint">點任一螢光標示可單獨遮住/顯示答案</span></div>
 <section class="card"><h2>重點整理</h2>
 <p><img src="../../../obsidian-attachment/事件循環_Event-Loop協調者_從佇列剷任務放進CallStack_2026-10-13.svg" alt="Coordinator（協調者）：Event Loop 盯著 Call Stack，空了才從佇列剷一個任務放上去" style="max-width:100%;height:auto"></p>
-<p>（上圖：Event Loop 就是「協調者」，自己不執行任何 JS，只看 Call Stack 清空了沒；空了才從佇列剷一個任務放上去。）</p>
+<p>（上圖：Event Loop 就是「協調者」，自己不執行任何 JS，只看 Call Stack 清空了沒；空了才從佇列剷一個任務放上去。圖中紫色圓圈 1～5 是一次 <code>fetch</code> 的路徑：一次 fetch 同時用到兩條佇列，網路回應是外部事件，先走巨任務佇列（2）；Promise 完成後，<code>.then</code> 的回呼再走微任務佇列（4）。）</p>
 <p>JavaScript 是<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">單執行緒（Single Thread）</mark>的語言，同一時間只能執行一個任務（只有一個 Call Stack 在運作）。但網頁要處理大量非同步操作（API 請求、計時器、使用者點擊），為了不讓畫面在等待時「凍結」，瀏覽器用 <mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">Event Loop</mark> 機制達成「非同步、非阻塞（Non-blocking）」。</p>
 <p>四個核心組成：</p>
 <ul>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">呼叫堆疊 Call Stack</mark>：追蹤目前正在執行的函式，遵循<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">後進先出 LIFO</mark>。</li>
-<li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Web APIs</mark>：瀏覽器提供的環境（非 JS 引擎本身），負責 <code>setTimeout</code>、<code>fetch</code>、DOM 事件等的倒數或等待。</li>
+<li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Web APIs</mark>：瀏覽器提供的環境（非 JS 引擎本身），負責 <code>setTimeout</code>、<code>fetch</code>、DOM 事件等的倒數或等待。在 Node.js 裡，這個角色換成 C++ 綁定加 libuv，詳見 <a href="Node-js底層架構-V8-libuv-Bindings與CSR澄清-互動版.html">Node.js 底層架構：V8、libuv、Bindings</a>。</li>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">工作佇列 Callback / Task Queue</mark>：非同步任務完成後，其回呼函式被移入這裡排隊。</li>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Event Loop</mark>：工作非常單純——持續監控 Call Stack，當 Call Stack <mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">完全清空</mark>時，就把佇列中的第一個任務推進 Call Stack 執行。</li>
 </ul>
@@ -65,7 +65,7 @@ img{border-radius:8px;border:1px solid var(--line);}
 </tr>
 </tbody>
 </table>
-<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">面試守則</mark>：每當 Call Stack 清空，Event Loop 會<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">一次清空目前所有微任務</mark>，才會去執行下一個巨任務；而在執行下一個巨任務前，瀏覽器會視情況決定是否進行畫面渲染。</p>
+<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">面試守則</mark>：每當 Call Stack 清空，Event Loop 會<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">一次清空目前所有微任務</mark>，才會去執行下一個巨任務；而在執行下一個巨任務前，瀏覽器會視情況決定是否進行畫面渲染（哪些情況會跳過，見下方「完整的事件循環一輪順序」）。</p>
 <h3>隨堂考（是非／輸出順序）</h3>
 <pre><code class="language-javascript">console.log('1');
 setTimeout(() =&gt; { console.log('2'); }, 0);
@@ -179,9 +179,9 @@ eatBreakfast(); // 程式從這裡開始
 </tbody>
 </table>
 <h3>追加：宏/微任務的排隊是誰在管？</h3>
-<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">Web APIs 只負責「計時／等待」</mark>，時間到了才把回呼放進對應的佇列；<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">放進哪一條，由「來源」決定</mark>，Event Loop 只負責「Stack 清空後，挑下一個誰上場」。Event Loop 屬於<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">宿主環境（瀏覽器依 HTML 規格、Node.js 靠 libuv）</mark>，不是 JS 引擎（V8）內部的東西：</p>
+<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">Web APIs 只負責「等待」</mark>：等什麼，每個 API 不一樣。<code>setTimeout(fn, 5000)</code> 等的是你設定的 5000 毫秒過去，<code>fetch</code> 等的是網路回應到達，點擊事件等的是使用者按下去。等的條件一成立，才把回呼放進對應的佇列；<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">放進哪一條，由「來源」決定</mark>，Event Loop 只負責「Stack 清空後，挑下一個誰上場」。Event Loop 屬於<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">宿主環境（瀏覽器依 HTML 規格、Node.js 靠 libuv）</mark>，不是 JS 引擎（V8）內部的東西：</p>
 <ul>
-<li><code>setTimeout</code>、DOM 事件 → 時間到後，Web API 把回呼丟進<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">宏任務佇列 Macrotask Queue</mark>。</li>
+<li><code>setTimeout</code>（設定的延遲過去）、DOM 事件（使用者操作發生）→ 等待的條件成立後，Web API 把回呼丟進<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">宏任務佇列 Macrotask Queue</mark>。</li>
 <li><code>Promise.then()</code> → <mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">根本不經過 Web API</mark>（Promise 是 JS 原生自帶），狀態完成時引擎直接塞進<mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">微任務佇列 Microtask Queue</mark>。</li>
 <li>Event Loop（餐廳經理）：Stack 清空後<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">先把微任務佇列「全部」清光</mark>，才抓一個宏任務進 Stack；每執行完一個宏任務會再回頭檢查有沒有新微任務插隊。</li>
 </ul>
@@ -217,15 +217,364 @@ eatBreakfast(); // 程式從這裡開始
 <li><mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">I/O</mark>：是<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">來自作業系統／硬體的「全新外部事件」</mark>（何時完成 JS 無法預測），不是引擎內部的收尾，沒資格插隊微任務 → 乖乖去宏任務排隊。</li>
 <li><mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">UI 渲染</mark>：是最笨重的工程（Style → Layout → Paint → Composite）。若做成微任務，改 1000 次就渲染 1000 次會當機；所以瀏覽器等微任務清空、資料算完後，才<mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">依固定頻率（60Hz≈每 16.6ms）批量渲染一次</mark>。</li>
 </ul>
+<p><b>問：「I/O 何時完成 JS 無法預測」是因為作業系統與硬體嗎？Promise.then／catch／finally 就能預測嗎？</b><br>不只是作業系統與硬體：I/O 要等的是磁碟、網路線、對方伺服器，完成通知由作業系統核心（Linux 的 epoll 等，見 <a href="Node-js底層架構-V8-libuv-Bindings與CSR澄清-互動版.html">Node.js 底層架構</a>）送回來，JS 引擎在那之前完全不知道。Promise 的回呼能預測的是「順序」，不是「毫秒」，也不是 Promise 本身何時完成。</p>
+<table>
+<thead><tr><th>要預測的事</th><th>I/O 完成（任務）</th><th>Promise.then／catch／finally 的回呼（微任務）</th></tr></thead>
+<tbody>
+<tr><th scope="row">事件何時發生</th><td>不可預測：取決於磁碟、網路、對方伺服器與作業系統排程，JS 引擎看不到</td><td>看 Promise 在等什麼：已經 resolved 的 Promise，回呼在目前 JS 一做完就跑，可以確定；包著 fetch 的 Promise 要等網路回應，跟那個 I/O 一樣不可預測</td></tr>
+<tr><th scope="row">發生之後，回呼之間的順序</th><td>事件完成才排進任務佇列，一圈只取一個，順序看誰先完成</td><td>可預測：先進先出，所有微任務在下一個任務之前清光</td></tr>
+<tr><th scope="row">精確到幾毫秒</th><td>不可預測</td><td>也不可預測：回呼要等目前的同步程式跑完，跑多久由那段程式決定</td></tr>
+</tbody>
+</table>
+<p>所以「微任務可以預測」的完整說法是：<mark style="background: #ADCCFFA6;">回呼一定在目前這段 JS 做完、下一個任務開始之前執行，且順序固定</mark>。例如 <code>fetch(url).then(f)</code>：<code>f</code> 何時跑，由「網路回應何時到」（不可預測的 I/O 任務）加上「到了之後的微任務檢查點」決定。為什麼？把 <code>fetch(url).then(f)</code> 的過程一步一步攤開（對應主軸圖的紫色圓圈 1～5）：</p>
+<table>
+<thead><tr><th>步</th><th>誰做了什麼</th><th>在哪裡</th><th>時間可預測嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td><code>fetch(url)</code> 同步執行：把請求交給瀏覽器的網路元件，立刻回傳一個 pending 的 Promise，記作 p</td><td>Call Stack</td><td>可預測，立刻</td></tr>
+<tr><th scope="row">2</th><td><code>.then(f)</code> 同步執行：只是在 p 上登記「p 成功時要做 f」。這時 f 沒有排進任何佇列</td><td>Call Stack</td><td>可預測，立刻</td></tr>
+<tr><th scope="row">3</th><td>目前這段 JS 結束，Stack 空了，微任務佇列是空的（f 不在裡面），瀏覽器去做別的事，例如渲染、處理點擊</td><td>無</td><td>可預測</td></tr>
+<tr><th scope="row">4</th><td>請求經過網路、對方伺服器處理，回應到了，瀏覽器把「處理回應」排進任務佇列（圓圈 2）</td><td>巨任務佇列</td><td>不可預測：網路、伺服器、作業系統都會影響</td></tr>
+<tr><th scope="row">5</th><td>Event Loop 等 Stack 空了，剷起這個任務執行，它把 p 變成 fulfilled（圓圈 3）</td><td>Call Stack</td><td>輪到才跑</td></tr>
+<tr><th scope="row">6</th><td>p 變成 fulfilled 的那一瞬間，之前登記的 f 才被排進微任務佇列（圓圈 4）</td><td>微任務佇列</td><td>與步驟 5 同一瞬間</td></tr>
+<tr><th scope="row">7</th><td>這個任務結束，Stack 空了，微任務檢查點清光佇列，f 執行（圓圈 5）</td><td>Call Stack</td><td>緊接著步驟 5、6</td></tr>
+</tbody>
+</table>
+<p>f 要到步驟 6 才進佇列，步驟 6 需要步驟 5，步驟 5 需要步驟 4。步驟 1 到 3 幾乎不花時間，步驟 4 是整條鏈上唯一不可預測的一步，所以 f 何時跑，等於「網路回應何時到」。對照 <code>Promise.resolve().then(f)</code>：p 一開始就是 fulfilled，步驟 2 登記時 f 就直接排進微任務佇列，目前 JS 一做完就跑，不必等任何外部事件。</p>
+<p><b>問：Promise 就是「成功之後做什麼、失敗之後做什麼」的順序嗎？</b>方向對一半，有兩層意思，我前面說的「順序」是第二層：</p>
+<table>
+<thead><tr><th>層</th><th>說的是什麼</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">接續關係（誰等誰）</th><td><code>.then(f)</code> 登記「p 成功後做 f」，<code>.catch(g)</code> 登記「p 失敗後做 g」。p 還是 pending 時，f、g 都不在佇列，p 變 fulfilled 才放 f，變 rejected 才放 g，兩者只會走一邊</td><td><code>fetch(url).then(f).catch(g)</code></td></tr>
+<tr><th scope="row">佇列順序（先進先出）</th><td>已經排進微任務佇列的回呼，依排入的先後一個接一個執行，在下一個任務之前全部清光</td><td>兩個已 resolved 的 <code>.then</code>，先登記的先跑</td></tr>
+</tbody>
+</table>
+<p>上面七步表的步驟 4、5 說「回應到了，p 變 fulfilled」。這裡的「回應」其實有兩個時間點，<code>fetch</code> 的 p 只對應第一個：</p>
+<table>
+<thead><tr><th>情況</th><th>到的是什麼</th><th>哪個 Promise 變化</th><th>實測結果（伺服器故意先送標頭、3 秒後才送內容；毫秒數每次執行會不同，這是其中一次）</th></tr></thead>
+<tbody>
+<tr><th scope="row">標頭到達</th><td>狀態碼與標頭（header）</td><td><code>fetch</code> 回傳的 p 變 fulfilled；這時 <code>res.status</code>、<code>res.ok</code> 已經能讀</td><td>85 毫秒</td></tr>
+<tr><th scope="row">內容到齊</th><td>內容（body）</td><td><code>res.json()</code> 或 <code>res.text()</code> 回傳的另一個 Promise 變 fulfilled</td><td>3088 毫秒</td></tr>
+<tr><th scope="row">404、500</th><td>伺服器有回話，只是說「找不到」「出錯」</td><td>p 照樣 fulfilled，<code>res.ok</code> 為 false，要自己檢查</td><td>status=404、ok=false，沒有 reject</td></tr>
+<tr><th scope="row">連不上</th><td>連線根本沒建立（斷線、DNS 失敗、埠沒人聽）</td><td>p rejected，錯誤是 <code>TypeError</code>，進 <code>catch</code></td><td><code>TypeError: fetch failed</code></td></tr>
+</tbody>
+</table>
+<p>用「標頭到達」當 p 的完成點，所以 <code>await fetch(...)</code> 那一行跑完，只代表伺服器開始回覆了，不代表內容收完。示範檔 <code>fetch標頭與內容-Promise何時fulfilled示範.mjs</code>（在這個資料夾，用 <code>node</code> 執行；Node v24.14.0 實測，2026-11-28）。⚠️ 這個實測跑在 Node 的 fetch，不是瀏覽器；瀏覽器的行為我依 MDN 的一般說明寫，沒有重新抓頁面核對，標為待查證。想在瀏覽器自己看：在 <code>localhost</code> 的頁面按 F12，Console 執行 <code>await fetch('/不存在的路徑')</code>，會看到 404 但沒有 reject；Network 面板點該請求的 Timing，「Waiting for server response」結束處約等於標頭到達，「Content Download」是內容傳輸（Chrome DevTools 的一般說明，未逐項核對）。</p>
 <h3>追加：完整的事件循環一輪順序（含 rAF）</h3>
 <p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><code>requestAnimationFrame</code>（rAF）</mark>是<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">專為渲染而生</mark>的非同步：不屬宏也不屬微，有自己的隊伍，嚴格綁在<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">渲染流水線最前端</mark>（下次重繪前執行），最適合做動畫位移計算，保證不掉影格。一個影格（16.6ms）內的嚴格順序：</p>
 <ol>
 <li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">宏任務</mark>：執行一個（點擊事件／定時器到期）。</li>
-<li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">微任務</mark>：執行並<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">徹底清空</mark>（Promise.then）。</li>
+<li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">微任務</mark>：執行並<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">徹底清空</mark>（Promise.then）：一個接一個依序跑完，包括清空過程中新排進來的，直到佇列變空，才進入下一步。</li>
 <li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">rAF</mark>：若該更新畫面，先執行 requestAnimationFrame。</li>
 <li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">UI 渲染</mark>：Style → Layout → Paint → Composite，畫面更新。</li>
 <li><mark style="background: #D2B3FFA6;color: oklch(0.22 0.03 260);">Idle</mark>：有剩餘時間才跑 <code>requestIdleCallback</code>（零碎空閒做不緊急雜事）。</li>
 </ol>
+<p><mark style="background: #FFF3A3A6;">第 3、4 步不是每一輪都做</mark>。HTML 規格把這件事叫 update the rendering：每一輪先看目前有沒有「渲染機會」（rendering opportunity），有的話再依下表過濾，過濾後仍要渲染的才執行 rAF 與 Style → Layout → Paint → Composite。這就是「面試守則」那句「瀏覽器會視情況決定是否渲染」的「情況」：</p>
+<table>
+<thead><tr><th>規格列出的情況</th><th>白話</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">目前沒有渲染機會</th><td>還沒到螢幕下一次更新的時間。更新率由硬體或瀏覽器實作決定，規格只舉 60Hz（約 16.67 毫秒）為例</td><td>這一輪略過渲染</td></tr>
+<tr><th scope="row">頁面的可見狀態是 hidden</th><td>例如這個分頁被切到背景</td><td>略過</td></tr>
+<tr><th scope="row">文件被標為 render-blocked</th><td>規格用語，本篇沒有再查它的完整定義</td><td>略過</td></tr>
+<tr><th scope="row">渲染被 view transition 抑制</th><td>較少見的轉場情境</td><td>略過</td></tr>
+<tr><th scope="row">瀏覽器判斷更新「沒有可見效果」，而且沒有登記任何 rAF 回呼</th><td>兩個條件要同時成立：沒東西改變、也沒人排 <code>requestAnimationFrame</code></td><td>略過</td></tr>
+<tr><th scope="row">瀏覽器認為「基於其他理由」跳過比較好</th><td>開放條款，規格沒有列舉具體理由</td><td>略過</td></tr>
+</tbody>
+</table>
+<p>規格沒有寫固定的幀率或節流數字，也沒有寫「背景分頁一律不渲染」，只寫 visibility state 是 hidden 時過濾；其他背景情形歸在最後那條開放條款。Composite 由哪個執行緒做，規格也沒有定義，屬瀏覽器實作。來源：<a href="https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model">HTML Living Standard 的 event loop processing model</a>（頁面標示 Last Updated 2026-11-23，查證日 2026-11-24；條件清單與 rendering opportunity 定義皆為逐字讀到的原文）。六大步驟與重排 vs 重繪見 <a href="../../react/Critical-Rendering-Path-關鍵渲染路徑-重排vs重繪-互動版.html">Critical Rendering Path</a>。</p>
+<p>通常出現在Google Insights(PSI)或Lighthouse的網站效能檢測報告中，指的是網頁在首次</p>
+<p>渲染之所以排在微任務之後，是因為微任務沒清完，資料還沒算好，畫出來只是過渡狀態。以 <code>box.textContent = '完成'</code> 為例，畫面更新的時間點是：</p>
+<table>
+<thead><tr><th>時間點</th><th>發生什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">執行 <code>textContent = ...</code> 的當下</th><td>DOM 樹立刻改好（同步），馬上讀得到「完成」；瀏覽器只把「樣式／排版需要重算」標記起來，還沒畫</td></tr>
+<tr><th scope="row">同步程式跑完、Call Stack 清空、微任務清空</th><td>這段時間畫面仍是舊的</td></tr>
+<tr><th scope="row">下一個渲染機會（通過上表的過濾）</th><td>rAF → Style → Layout（文字長度可能改變大小，所以通常要重排）→ Paint → Composite，使用者才看到新文字</td></tr>
+<tr><th scope="row">中途讀取 <code>el.offsetHeight</code> 等幾何值</th><td>瀏覽器必須立刻重算 Layout（強制同步重排）；讀寫交錯就是 Layout Thrashing</td></tr>
+</tbody>
+</table>
+<p><code>setTimeout(fn, 16)</code> 與 <code>requestAnimationFrame(fn)</code> 的差別：前者 16 毫秒後進任務佇列排隊，不保證對齊渲染，可能剛好錯過這一幀；後者在下一次渲染前（上面第 3 步）執行，與渲染對齊。長時間同步運算（例如死迴圈）讓 Call Stack 一直不清空，微任務與渲染全部輪不到，畫面就凍結。</p>
+<h3>規格原文翻譯：HTML Living Standard 8.1.7.3「Processing model」（事件循環處理模型）</h3>
+
+<p class="bridge">上面的「一輪順序」是面試用的簡化模型。這一節把規格的這一整段逐步翻成中文，讓簡化模型的每一句都能回到規格原文的編號查證。</p>
+
+<p><mark><strong>重點先講：規格第 1 步「令 oldestTask 與 taskStartTime 為 null」發生在每一輪事件循環的開頭，不是在微任務被清空的時候。</strong></mark>微任務檢查點在第 2.8 步，是每一輪中間、任務跑完之後的事，兩者不在同一個位置。</p>
+
+<h4>先用白話對照：這些規格名字是你筆記裡的哪一格</h4>
+<p class="bridge">上面的翻譯有一堆變數名。先把它們對到你原本筆記裡的哪一格，再回頭看逐步翻譯就不會迷路。</p>
+<table><thead><tr><th>規格裡的名字</th><th>白話</th><th>對應你筆記裡的哪一格</th></tr></thead><tbody>
+<tr><th scope="row">oldestTask</th><td>這一輪從巨任務佇列「拿到手」的那個任務。叫 oldest（最舊）是因為佇列先進先出，拿的是排最前面、等最久的那個。</td><td>5W1H 的「取一個巨任務」、時間軸 ④、主軸圖步驟 3「剷起任務來跑」</td></tr>
+<tr><th scope="row">taskStartTime</th><td>這個任務「開始跑」的時間點（一個時間數字）。</td><td>筆記原本沒有。它不影響誰先誰後，只是拿來量時間</td></tr>
+<tr><th scope="row">taskEndTime</th><td>這個任務「全部做完」的時間點。規格把它記在 2.8 之後，所以包含任務跑完後清微任務的時間。</td><td>同上，筆記原本沒有</td></tr>
+<tr><th scope="row">微任務檢查點（microtask checkpoint）</th><td>每個巨任務跑完後的「清場」：把微任務佇列裡的任務一個一個取出來跑，直到佇列空了為止。Promise.then 的回呼就是在這時候跑。</td><td>時間軸 ② 與 ⑤ 的「清空微任務」、前面講的「徹底清空」</td></tr>
+<tr><th scope="row">長任務（long task）</th><td>從 taskStartTime 到 taskEndTime 花太久的任務。瀏覽器在第 4 步把它回報給效能工具。</td><td>筆記說的「長時間同步運算讓 Call Stack 不清空、畫面凍結」，就是這種任務</td></tr>
+</tbody></table>
+<p>oldestTask 有兩個用途：2.3 把任務記在它裡面，2.6 就用它執行這個任務；任務結束後，第 4 步再拿它和 taskStartTime、taskEndTime 一起回報「這個任務跑了多久」。回報只是記帳，<strong>不會改變任何任務的執行順序</strong>，所以你原本筆記裡「誰先誰後」的規則完全不受影響。</p>
+<p>規格第 1 步「Let oldestTask and taskStartTime be null」翻成白話：每一輪開始前，先拿出兩張空白便條紙，一張寫「這一輪拿到哪個任務」，一張寫「幾點開始」。Let 的意思是「拿一張新的」，所以每一輪都是新的空白，不會留著上一輪寫的字。null 的意思是「還沒有」。</p>
+<p>為什麼一定要有這個動作：有些輪沒有任務可拿（任務佇列是空的，第 2 步整個略過），這時便條紙一直是空白，第 4 步一看到 oldestTask 是空白，就知道「這一輪沒跑任務，不用回報」。如果便條紙沒有先擦乾淨，上一輪的任務和時間還留在上面，第 4 步會以為這一輪又跑了那個任務，把同一個任務回報兩次。</p>
+<svg viewBox="0 0 820 810" role="img" aria-label="一輪事件循環中 oldestTask 與 taskStartTime 的變化流程圖" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="arrFlow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+<rect x="30" y="10" width="440" height="60" rx="30" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="36">每一輪開頭（規格第 1 步）：兩張空白便條紙</tspan><tspan x="250" y="54">oldestTask＝null　taskStartTime＝null</tspan></text>
+<path d="M250 70 L250 108" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<polygon points="250,108 430,156 250,204 70,156" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="152">任務佇列有可執行的任務？</tspan><tspan x="250" y="170">（第 2 步）</tspan></text>
+<path d="M250 204 L250 236" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<text x="262" y="226" font-size="13" fill="currentColor" opacity="0.75">有</text>
+<rect x="50" y="236" width="400" height="62" rx="7" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="263">記下開始時間 taskStartTime（2.2）</tspan><tspan x="250" y="281">拿最前面的任務記進 oldestTask（2.3）</tspan></text>
+<path d="M250 298 L250 326" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<rect x="50" y="326" width="400" height="46" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="354">執行這個任務（2.6）＝Call Stack 跑它的程式碼</tspan></text>
+<path d="M250 372 L250 400" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<rect x="50" y="400" width="400" height="62" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="427">執行微任務檢查點（2.8）</tspan><tspan x="250" y="445">微任務一個一個取出來跑，直到佇列空</tspan></text>
+<path d="M250 462 L250 490" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<rect x="50" y="490" width="400" height="46" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="518">記下結束時間 taskEndTime（第 3 步）</tspan></text>
+<path d="M250 536 L250 566" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<path d="M430 156 L470 156" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<text x="436" y="148" font-size="13" fill="currentColor" opacity="0.75">沒有</text>
+<rect x="470" y="125" width="320" height="62" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="630" y="152">沒有任務可拿：整個第 2 步略過</tspan><tspan x="630" y="170">便條紙維持空白（null）</tspan></text>
+<path d="M630 187 L630 513 L450 513" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<polygon points="250,566 430,614 250,662 70,614" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="610">oldestTask 不是 null？</tspan><tspan x="250" y="628">（第 4 步）</tspan></text>
+<path d="M430 614 L470 614" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<text x="436" y="606" font-size="13" fill="currentColor" opacity="0.75">是</text>
+<rect x="470" y="583" width="320" height="62" rx="7" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="630" y="610">回報長任務（4.3）</tspan><tspan x="630" y="628">用 taskStartTime、taskEndTime 算耗時</tspan></text>
+<path d="M250 662 L250 700" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<text x="262" y="686" font-size="13" fill="currentColor" opacity="0.75">是 null：不回報</text>
+<rect x="30" y="700" width="440" height="50" rx="25" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="721">第 5、6 步（閒置期間、worker）之後</tspan><tspan x="250" y="739">回到下一輪的第 1 步</tspan></text>
+<path d="M630 645 L630 725 L470 725" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFlow)"/>
+<rect x="20" y="772" width="26" height="16" rx="4" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text x="56" y="785" font-size="13" fill="currentColor">藍框＝會寫入或讀取 oldestTask、taskStartTime 的步驟；其餘是一般步驟</text>
+</svg>
+<p>（上圖：規格主流程第 1～4 步，一輪裡 oldestTask 與 taskStartTime 的變化。左邊是有任務可拿的路，右邊是沒有任務的路。）</p>
+<p>微任務檢查點做什麼：每個巨任務跑完（2.6）之後，主流程在 2.8 呼叫它，它做三件事。第一，第 3 步用 While 把微任務一個一個取出來跑，直到佇列真的空了，這就是「徹底清空」的出處。第二，第 4 步通知「被拒絕卻沒人接住的 promise」（瀏覽器上的 unhandledrejection 事件屬於這一類；這句是我憑記憶補的，這次沒有翻到該演算法）。第三，第 5～6 步是收尾雜務（清理 IndexedDB 交易、清除 WeakRef 暫時保留的物件），和你寫 Promise 的順序無關，初學可以略過。</p>
+<p>所以 Promise.then 不會等到下一個巨任務才跑：只要目前這個巨任務跑完，檢查點就會立刻把它們清掉（比喻見本篇「為什麼微任務要優先？（銀行櫃檯比喻）」：櫃員辦完一位客人，先把這位客人當場補充的事項全辦完，才叫下一號）。檢查點另有一個旗標，白話是「已經有人在清場了」：微任務執行中如果又觸發檢查點，第二次會直接 return，免得兩層迴圈同時清同一條佇列。</p>
+<p>翻譯來源是規格頁 2026-11-24 的內容（頁首標示 Last Updated 24 November 2026），非官方翻譯，英文專有名詞保留在括號裡方便對照；規格裡的方括號標記（如 [HRT]）是它引用的其他規格。這一整節只翻 8.1.7.3，不含 8.1.7.4 之後的內容；兩個「旋轉事件循環」的展開範例（用 Do something 當佔位文字）只是把上面 spin the event loop 的 1～7 套進去示範，這裡省略沒翻。</p>
+
+<h4>A. 事件循環主流程（規格 1～6 步）</h4>
+
+<p>規格開頭那一句：只要事件循環還存在，就<strong>持續</strong>重複執行下面這些步驟。每重複一次就是一輪。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">令 oldestTask 與 taskStartTime 為 null。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">如果這個事件循環有一個任務佇列（task queue），裡面至少有一個<strong>可執行</strong>（runnable）的任務：</td></tr>
+<tr><th scope="row">2.1</th><td style="padding-left:2.0em">令 taskQueue 為這樣的任務佇列之一，挑選方式由實作自行定義（implementation-defined）。<br><em>▸ 註記：請記得，微任務佇列（microtask queue）<strong>不是</strong>任務佇列，所以這一步不會選到它。不過，與「微任務任務來源」（microtask task source）相關聯的某個任務佇列，有可能在這一步被選中。這時，下一步選出來的任務，原本是微任務，但在「旋轉事件循環」（spinning the event loop）的過程中被搬了過來。</em></td></tr>
+<tr><th scope="row">2.2</th><td style="padding-left:2.0em">把 taskStartTime 設為「不安全共享現在時間」（unsafe shared current time）。</td></tr>
+<tr><th scope="row">2.3</th><td style="padding-left:2.0em">把 oldestTask 設為 taskQueue 裡第一個可執行的任務，並把它從 taskQueue 移除。</td></tr>
+<tr><th scope="row">2.4</th><td style="padding-left:2.0em">如果 oldestTask 的 document 不是 null，就用 taskStartTime 與 oldestTask 的 document 執行「記錄任務開始時間」（record task start time）。</td></tr>
+<tr><th scope="row">2.5</th><td style="padding-left:2.0em">把事件循環的「目前正在執行的任務」（currently running task）設為 oldestTask。</td></tr>
+<tr><th scope="row">2.6</th><td style="padding-left:2.0em">執行 oldestTask 的步驟。</td></tr>
+<tr><th scope="row">2.7</th><td style="padding-left:2.0em">把事件循環的目前正在執行的任務設回 null。</td></tr>
+<tr><th scope="row">2.8</th><td style="padding-left:2.0em"><strong>執行微任務檢查點（perform a microtask checkpoint）。</strong></td></tr>
+<tr><th scope="row">3</th><td style="padding-left:0.6em">令 taskEndTime 為不安全共享現在時間。[HRT]</td></tr>
+<tr><th scope="row">4</th><td style="padding-left:0.6em">如果 oldestTask 不是 null：</td></tr>
+<tr><th scope="row">4.1</th><td style="padding-left:2.0em">令 top-level browsing contexts 為空集合。</td></tr>
+<tr><th scope="row">4.2</th><td style="padding-left:2.0em">對 oldestTask 的「腳本執行環境設定物件集合」（script evaluation environment settings object set）裡的每個環境設定物件 settings：</td></tr>
+<tr><th scope="row">4.2.1</th><td style="padding-left:3.4em">令 global 為 settings 的全域物件。</td></tr>
+<tr><th scope="row">4.2.2</th><td style="padding-left:3.4em">如果 global 不是 Window 物件，就 continue（跳過這個 settings）。</td></tr>
+<tr><th scope="row">4.2.3</th><td style="padding-left:3.4em">如果 global 的瀏覽情境（browsing context）是 null，就 continue。</td></tr>
+<tr><th scope="row">4.2.4</th><td style="padding-left:3.4em">令 tlbc 為 global 的瀏覽情境所屬的頂層瀏覽情境（top-level browsing context）。</td></tr>
+<tr><th scope="row">4.2.5</th><td style="padding-left:3.4em">如果 tlbc 不是 null，就把它加進 top-level browsing contexts。</td></tr>
+<tr><th scope="row">4.3</th><td style="padding-left:2.0em"><strong>回報長任務</strong>（Report long tasks），傳入 taskStartTime、taskEndTime、top-level browsing contexts 與 oldestTask。</td></tr>
+<tr><th scope="row">4.4</th><td style="padding-left:2.0em">如果 oldestTask 的 document 不是 null，就用 taskEndTime 與 oldestTask 的 document 執行「記錄任務結束時間」（record task end time）。</td></tr>
+<tr><th scope="row">5</th><td style="padding-left:0.6em">如果這是一個<strong>視窗事件循環</strong>（window event loop），而且這個事件循環的任務佇列裡沒有任何可執行的任務：</td></tr>
+<tr><th scope="row">5.1</th><td style="padding-left:2.0em">把這個事件循環的「上次閒置期間開始時間」（last idle period start time）設為不安全共享現在時間。</td></tr>
+<tr><th scope="row">5.2</th><td style="padding-left:2.0em">令 computeDeadline 為以下步驟：</td></tr>
+<tr><th scope="row">5.2.1</th><td style="padding-left:3.4em">令 deadline 為這個事件循環的上次閒置期間開始時間加 50（毫秒）。<br><em>▸ 註記：把上限訂在未來 50 毫秒，是為了確保在人類感知的門檻內，能回應新的使用者輸入。</em></td></tr>
+<tr><th scope="row">5.2.2</th><td style="padding-left:3.4em">令 hasPendingRenders 為 false。</td></tr>
+<tr><th scope="row">5.2.3</th><td style="padding-left:3.4em">對這個事件循環的每個「同循環視窗」（same-loop windows）windowInSameLoop：</td></tr>
+<tr><th scope="row">5.2.3.1</th><td style="padding-left:4.799999999999999em">如果 windowInSameLoop 的「動畫影格回呼對照表」（map of animation frame callbacks）不是空的，或者使用者代理（user agent）認為 windowInSameLoop 可能有待處理的渲染更新，就把 hasPendingRenders 設為 true。</td></tr>
+<tr><th scope="row">5.2.3.2</th><td style="padding-left:4.799999999999999em">令 timerCallbackEstimates 為取得 windowInSameLoop 的「有效計時器對照表」（map of active timers）所有值的結果。</td></tr>
+<tr><th scope="row">5.2.3.3</th><td style="padding-left:4.799999999999999em">對 timerCallbackEstimates 裡的每個 timeoutDeadline，如果它小於 deadline，就把 deadline 設為 timeoutDeadline。</td></tr>
+<tr><th scope="row">5.2.4</th><td style="padding-left:3.4em">如果 hasPendingRenders 為 true：</td></tr>
+<tr><th scope="row">5.2.4.1</th><td style="padding-left:4.799999999999999em">令 nextRenderDeadline 為這個事件循環的「上次渲染機會時間」（last render opportunity time）加上（1000 除以目前的更新率）。<br><em>▸ 註記：更新率可以由硬體或實作決定。以 60Hz 為例，nextRenderDeadline 約是上次渲染機會時間之後 16.67 毫秒。</em></td></tr>
+<tr><th scope="row">5.2.4.2</th><td style="padding-left:4.799999999999999em">如果 nextRenderDeadline 小於 deadline，就回傳 nextRenderDeadline。</td></tr>
+<tr><th scope="row">5.2.5</th><td style="padding-left:3.4em">回傳 deadline。</td></tr>
+<tr><th scope="row">5.3</th><td style="padding-left:2.0em">對這個事件循環的每個同循環視窗 win，執行 win 的「開始閒置期間」（start an idle period）演算法，其中指定的那一步是：回傳呼叫 computeDeadline 的結果，並依 win 的相關設定物件的跨來源隔離能力（cross-origin isolated capability）做粗化（coarsened）。[REQUESTIDLECALLBACK]</td></tr>
+<tr><th scope="row">6</th><td style="padding-left:0.6em">如果這是一個 <strong>worker 事件循環</strong>：</td></tr>
+<tr><th scope="row">6.1</th><td style="padding-left:2.0em">如果這個事件循環所屬 agent 的唯一 realm 的全域物件是受支援的 DedicatedWorkerGlobalScope，而且使用者代理認為此時更新它的渲染有好處：<br><em>▸ 註記：與視窗事件循環更新渲染的註記類似，使用者代理可以自行決定專用 worker 的渲染頻率。</em></td></tr>
+<tr><th scope="row">6.1.1</th><td style="padding-left:3.4em">令 now 為該 DedicatedWorkerGlobalScope 的目前高解析度時間。[HRT]</td></tr>
+<tr><th scope="row">6.1.2</th><td style="padding-left:3.4em">對該 DedicatedWorkerGlobalScope 執行動畫影格回呼，並把 now 當作時間戳傳入。</td></tr>
+<tr><th scope="row">6.1.3</th><td style="padding-left:3.4em">更新該專用 worker 的渲染，以反映目前狀態。</td></tr>
+<tr><th scope="row">6.2</th><td style="padding-left:2.0em">如果事件循環的任務佇列裡沒有任何任務，而且 WorkerGlobalScope 物件的 closing 旗標為 true，就銷毀這個事件循環並中止這些步驟，回到下方 Web workers 章節所述的「run a worker」步驟繼續。</td></tr>
+</tbody></table>
+
+<p>「2.1 的註記」就是你問的那段 Remember that…：它掛在 <strong>2.1</strong>，所以註記裡的「this step」是 2.1（挑任務佇列），「the next step」字面上是 2.2，但真正「選出任務」的是 2.3，規格是用寬鬆的說法。</p>
+
+<h4>B. 視窗事件循環「另外平行執行」的渲染步驟</h4>
+
+<p>規格這句話：視窗事件循環（window event loop）eventLoop，在它存在期間，還必須<strong>同時在 parallel 裡</strong>執行下面的步驟。這一組步驟<strong>不在</strong>上面主流程的 1～6 步裡，它只負責等渲染機會、再往事件循環排一個「更新渲染」的任務。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">等到至少一個 navigable（它的作用中 document 所屬 agent 的事件循環是 eventLoop）<strong>可能有渲染機會</strong>（rendering opportunity）。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">把 eventLoop 的「上次渲染機會時間」設為不安全共享現在時間。</td></tr>
+<tr><th scope="row">3</th><td style="padding-left:0.6em">對每個有渲染機會的 navigable，在<strong>渲染任務來源</strong>（rendering task source）上，以該 navigable 的作用中視窗排入一個全域任務（queue a global task），內容是「<strong>更新渲染</strong>」（update the rendering）：<br><em>▸ 註記：這可能造成重複呼叫「更新渲染」，但這些呼叫不會有任何可觀察的效果，因為依下面「不必要的渲染」那一步，會判定不需要渲染。實作可以再做優化，例如這個任務已經在佇列中就不再排入。但要注意，任務被處理之前，它所關聯的 document 可能已經變成非作用中。</em></td></tr>
+<tr><th scope="row">3.1</th><td style="padding-left:2.0em">令 frameTimestamp 為 eventLoop 的上次渲染機會時間。</td></tr>
+<tr><th scope="row">3.2</th><td style="padding-left:2.0em">令 docs 為所有「完全作用中」（fully active）、且相關 agent 的事件循環是 eventLoop 的 Document 物件。排序方式任意，但必須滿足下列條件；下面遍歷 docs 的每一步，都要依列表順序處理每個 Document：<br>・容器文件（container document）是 A 的 Document B，必須排在 A 之後。<br>・如果 A 與 B 的容器文件是同一個非 null 的 C，那麼 A、B 的順序必須與它們各自的 navigable container 在 C 的節點樹中的「含 shadow 樹序」（shadow-including tree order）一致。</td></tr>
+<tr><th scope="row">3.3</th><td style="padding-left:2.0em"><strong>過濾不可渲染的文件</strong>（Filter non-renderable documents）：符合下列任一條件的 Document doc，從 docs 移除：<br>・doc 是 render-blocked；<br>・doc 的可見狀態（visibility state）是 "hidden"；<br>・doc 的渲染因 view transitions 被抑制；或<br>・doc 的 node navigable 目前沒有渲染機會。<br><em>▸ 註記：這裡要再檢查一次渲染機會（前面 in parallel 的步驟已檢查過），因為共用同一個事件循環的文件，不一定在同一時間都有渲染機會。</em></td></tr>
+<tr><th scope="row">3.4</th><td style="padding-left:2.0em"><strong>不必要的渲染</strong>（Unnecessary rendering）：同時符合下列兩個條件的 Document doc，從 docs 移除：<br>・使用者代理認為更新 doc 的 node navigable 的渲染，不會有可見的效果；而且<br>・doc 的動畫影格回呼對照表是空的。</td></tr>
+<tr><th scope="row">3.5</th><td style="padding-left:2.0em">把所有使用者代理認為「基於其他理由」最好略過渲染更新的 Document，從 docs 移除。<br><em>▸ 註記：「過濾不可渲染的文件」那一步，是避免使用者代理在無法呈現新內容時更新渲染。「不必要的渲染」那一步，是避免在沒有新內容可畫時更新渲染。這一步讓使用者代理能出於其他理由，不去執行下面的步驟，例如確保某些任務緊接著執行、中間只穿插微任務檢查點（不穿插動畫影格回呼之類）。具體來說，使用者代理可能想把計時器回呼合併在一起，中間不做渲染更新。</em></td></tr>
+<tr><th scope="row">3.6</th><td style="padding-left:2.0em">對 docs 裡的每個 doc，<strong>揭露</strong>（reveal）doc。</td></tr>
+<tr><th scope="row">3.7</th><td style="padding-left:2.0em">對每個 doc，如果它的 node navigable 是頂層 traversable，就清空 doc 的自動聚焦候選（flush autofocus candidates）。</td></tr>
+<tr><th scope="row">3.8</th><td style="padding-left:2.0em">對每個 doc，執行 doc 的 <strong>resize 步驟</strong>。[CSSOMVIEW]</td></tr>
+<tr><th scope="row">3.9</th><td style="padding-left:2.0em">對每個 doc，執行 doc 的 <strong>scroll 步驟</strong>。[CSSOMVIEW]</td></tr>
+<tr><th scope="row">3.10</th><td style="padding-left:2.0em">對每個 doc，<strong>評估媒體查詢並回報變化</strong>（evaluate media queries and report changes）。[CSSOMVIEW]</td></tr>
+<tr><th scope="row">3.11</th><td style="padding-left:2.0em">對每個 doc，<strong>更新動畫並送出事件</strong>（update animations and send events），時間戳傳入「以 frameTimestamp 與 doc 的相關全域物件算出的相對高解析度時間」。[WEBANIMATIONS]</td></tr>
+<tr><th scope="row">3.12</th><td style="padding-left:2.0em">對每個 doc，執行全螢幕步驟（fullscreen steps）。[FULLSCREEN]</td></tr>
+<tr><th scope="row">3.13</th><td style="padding-left:2.0em">對每個 doc，如果使用者代理偵測到某個 CanvasRenderingContext2D 或 OffscreenCanvasRenderingContext2D（context）關聯的後端儲存（backing storage）已遺失，就必須對每個這樣的 context 執行「context lost 步驟」：</td></tr>
+<tr><th scope="row">3.13.1</th><td style="padding-left:3.4em">令 canvas 為 context 的 canvas 屬性值（如果 context 是 CanvasRenderingContext2D），否則為 context 對應的 OffscreenCanvas 物件。</td></tr>
+<tr><th scope="row">3.13.2</th><td style="padding-left:3.4em">把 context 的 context lost 設為 true。</td></tr>
+<tr><th scope="row">3.13.3</th><td style="padding-left:3.4em">把 context 重設為預設狀態。</td></tr>
+<tr><th scope="row">3.13.4</th><td style="padding-left:3.4em">令 shouldRestore 為「在 canvas 上觸發名為 contextlost 的事件（cancelable 屬性初始化為 true）」的結果。</td></tr>
+<tr><th scope="row">3.13.5</th><td style="padding-left:3.4em">如果 shouldRestore 為 false，就中止這些步驟。</td></tr>
+<tr><th scope="row">3.13.6</th><td style="padding-left:3.4em">嘗試用 context 的屬性建立後端儲存並與 context 關聯，來還原 context；如果失敗，就中止這些步驟。</td></tr>
+<tr><th scope="row">3.13.7</th><td style="padding-left:3.4em">把 context 的 context lost 設為 false。</td></tr>
+<tr><th scope="row">3.13.8</th><td style="padding-left:3.4em">在 canvas 上觸發名為 contextrestored 的事件。</td></tr>
+<tr><th scope="row">3.14</th><td style="padding-left:2.0em">對每個 doc，<strong>執行動畫影格回呼</strong>（run the animation frame callbacks，也就是 requestAnimationFrame 登記的回呼），時間戳傳入「以 frameTimestamp 與 doc 的相關全域物件算出的相對高解析度時間」。</td></tr>
+<tr><th scope="row">3.15</th><td style="padding-left:2.0em">令 unsafeStyleAndLayoutStartTime 為不安全共享現在時間。</td></tr>
+<tr><th scope="row">3.16</th><td style="padding-left:2.0em">對每個 doc：</td></tr>
+<tr><th scope="row">3.16.1</th><td style="padding-left:3.4em">令 resizeObserverDepth 為 0。</td></tr>
+<tr><th scope="row">3.16.2</th><td style="padding-left:3.4em">當條件為 true 時一直重複（While true）：</td></tr>
+<tr><th scope="row">3.16.2.1</th><td style="padding-left:4.799999999999999em"><strong>重新計算 doc 的樣式並更新版面配置</strong>（Recalculate styles and update layout）。</td></tr>
+<tr><th scope="row">3.16.2.2</th><td style="padding-left:4.799999999999999em">令 hadInitialVisibleContentVisibilityDetermination 為 false。</td></tr>
+<tr><th scope="row">3.16.2.3</th><td style="padding-left:4.799999999999999em">對每個 'content-visibility' 使用值為 'auto' 的元素 element：</td></tr>
+<tr><th scope="row">3.16.2.3.1</th><td style="padding-left:6.199999999999999em">如果 element 與視窗的接近程度（proximity to the viewport）尚未判定，而且它對使用者還不是「相關的」（relevant to the user），就令 checkForInitialDetermination 為 true；否則為 false。</td></tr>
+<tr><th scope="row">3.16.2.3.2</th><td style="padding-left:6.199999999999999em">判定 element 與視窗的接近程度。</td></tr>
+<tr><th scope="row">3.16.2.3.3</th><td style="padding-left:6.199999999999999em">如果 checkForInitialDetermination 為 true，而且 element 現在對使用者相關，就把 hadInitialVisibleContentVisibilityDetermination 設為 true。</td></tr>
+<tr><th scope="row">3.16.2.4</th><td style="padding-left:4.799999999999999em">如果 hadInitialVisibleContentVisibilityDetermination 為 true，就 continue。<br><em>▸ 註記：這一步的用意，是讓「初次的視窗接近程度判定」（它會立刻生效）反映在這個迴圈前面步驟做的樣式與版面計算裡。初次以外的判定，要到下一個渲染機會才生效。[CSSCONTAIN]</em></td></tr>
+<tr><th scope="row">3.16.2.5</th><td style="padding-left:4.799999999999999em">在深度 resizeObserverDepth，收集 doc 的有效 resize 觀察（Gather active resize observations）。</td></tr>
+<tr><th scope="row">3.16.2.6</th><td style="padding-left:4.799999999999999em">如果 doc 有有效的 resize 觀察：</td></tr>
+<tr><th scope="row">3.16.2.6.1</th><td style="padding-left:6.199999999999999em">把 resizeObserverDepth 設為「廣播有效 resize 觀察」（broadcasting active resize observations）的結果。</td></tr>
+<tr><th scope="row">3.16.2.6.2</th><td style="padding-left:6.199999999999999em">continue。</td></tr>
+<tr><th scope="row">3.16.2.7</th><td style="padding-left:4.799999999999999em">否則，break（跳出迴圈）。</td></tr>
+<tr><th scope="row">3.16.3</th><td style="padding-left:3.4em">如果 doc 有被略過的 resize 觀察，就送出 resize loop 錯誤（deliver resize loop error）。</td></tr>
+<tr><th scope="row">3.17</th><td style="padding-left:2.0em">對每個 doc，如果 doc 的聚焦區域（focused area）已不是可聚焦區域，就對 doc 的 viewport 執行聚焦步驟（focusing steps），並把 doc 的相關全域物件的 navigation API 的 focus changed during ongoing navigation 設為 false。<br><em>▸ 註記：例如元素被加上 hidden 屬性而不再被渲染，或 input 元素被 disabled 時，都可能發生這種情況。這通常會觸發 blur 事件，也可能觸發 change 事件。除了這個非同步的修正，如果文件的聚焦區域被移除，還有一個同步的修正，那個修正不會觸發 blur 或 change 事件。</em></td></tr>
+<tr><th scope="row">3.18</th><td style="padding-left:2.0em">對每個 doc，執行待處理的轉場操作（perform pending transition operations）。[CSSVIEWTRANSITIONS]</td></tr>
+<tr><th scope="row">3.19</th><td style="padding-left:2.0em">對每個 doc，執行「更新交叉觀察」的步驟（update intersection observations），時間戳傳入「以 now 與 doc 的相關全域物件算出的相對高解析度時間」。[INTERSECTIONOBSERVER]<br><em>▸ 註記：⚠️ 待確認：這一步寫的是 now，但 3.1～3.18 並沒有宣告 now（3.1 宣告的是 frameTimestamp，6.1.1 的 now 只屬於 worker 的步驟），看起來像規格文字的筆誤。這裡照規格頁 2026-11-24 的原文翻譯，不自行更正。</em></td></tr>
+<tr><th scope="row">3.20</th><td style="padding-left:2.0em">對每個 doc，記錄渲染時間（record rendering time），傳入 unsafeStyleAndLayoutStartTime。</td></tr>
+<tr><th scope="row">3.21</th><td style="padding-left:2.0em">對每個 doc，標記繪製時間（mark paint timing）。</td></tr>
+<tr><th scope="row">3.22</th><td style="padding-left:2.0em">對每個 doc，<strong>更新 doc 及其 node navigable 的渲染或使用者介面，以反映目前狀態</strong>。</td></tr>
+<tr><th scope="row">3.23</th><td style="padding-left:2.0em">對每個 doc，處理 top layer 的移除（process top layer removals）。</td></tr>
+</tbody></table>
+
+<p class="bridge">上面 B 組的 3.3 有一句註記：這裡要再檢查一次渲染機會，因為共用同一個事件循環的文件，不一定在同一時間都有渲染機會。下面用一個例子說明這句話。</p>
+<p>先對一下名詞：<strong>文件（Document）</strong>是一份網頁；<strong>navigable</strong> 是顯示文件的容器（分頁的最上層視窗，或頁面裡的 iframe）；<strong>渲染機會</strong>是「這個 navigable 現在能把畫面呈現給使用者」的時機，由螢幕更新率、可見狀態和瀏覽器節流決定。</p>
+<p>事件循環只有一個迴圈，但它服務的文件可以不只一份。例如前景分頁的頁面 A，用 <code>window.open</code> 開了一個同站的背景視窗 B，這兩份文件可能共用同一個事件循環（規格是讓「相似來源」的視窗共用；是否真的同一個迴圈，還要看瀏覽器怎麼分行程。這句我憑記憶寫，沒有在這次的規格頁核對）。</p>
+<p>迴圈被叫醒去更新渲染，是因為「至少一個 navigable 可能有渲染機會」（B 組步驟 1），例如 A 有。步驟 3 替有機會的 A 排了「更新渲染」任務；但任務裡的 3.2 會把<strong>整個迴圈的所有完全作用中文件</strong>（A 和 B）都收進 docs。B 在背景，可見狀態是 hidden，或被瀏覽器節流到每秒 4 次（見下面 C 的註記），它現在沒有渲染機會。所以 3.3 要對每份文件各檢查一次，把沒有機會的 B 移除，這一輪只渲染 A。</p>
+<svg viewBox="0 0 820 440" role="img" aria-label="同一個事件循環的多份文件逐份過濾渲染機會的流程圖" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="arrFilter" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+<rect x="20" y="10" width="460" height="50" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="40">docs（3.2）：同一個事件循環的所有完全作用中文件</tspan></text>
+<path d="M170 60 L130 100" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<path d="M330 60 L370 100" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<rect x="15" y="100" width="230" height="66" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="130" y="129">文件 A：前景分頁</tspan><tspan x="130" y="147">它的 navigable 現在有渲染機會</tspan></text>
+<rect x="255" y="100" width="230" height="66" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="370" y="129">文件 B：背景分頁</tspan><tspan x="370" y="147">可見狀態 hidden（或被節流）</tspan></text>
+<path d="M130 166 L190 204" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<path d="M370 166 L310 204" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<rect x="20" y="204" width="460" height="66" rx="7" fill="none" stroke="oklch(0.55 0.15 250)" stroke-width="2.5"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="250" y="233">3.3 過濾不可渲染的文件</tspan><tspan x="250" y="251">逐份檢查：每份文件自己的 navigable 有沒有渲染機會</tspan></text>
+<path d="M150 270 L150 320" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<text x="160" y="302" font-size="13" fill="currentColor" opacity="0.75">A：通過</text>
+<path d="M350 270 L350 320" fill="none" stroke="currentColor" stroke-width="1.4" marker-end="url(#arrFilter)"/>
+<text x="360" y="302" font-size="13" fill="currentColor" opacity="0.75">B：被移除</text>
+<rect x="15" y="320" width="270" height="66" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="150" y="349">A 留在 docs</tspan><tspan x="150" y="367">再過 3.4、3.5，接著做 3.6～3.23</tspan></text>
+<rect x="215" y="320" width="270" height="66" rx="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+<text text-anchor="middle" font-size="14" fill="currentColor"><tspan x="350" y="349">B 從 docs 移除</tspan><tspan x="350" y="367">這一輪不渲染 B</tspan></text>
+<text x="20" y="420" font-size="13" fill="currentColor">重點：渲染機會是「每一份文件各自」判斷，不是整個事件循環一起判斷。藍框＝逐份檢查的那一步。</text>
+</svg>
+<p>白話：步驟 1 問的是「整個迴圈有沒有人有機會」，是粗篩；3.3 問的是「每一份文件自己有沒有機會」，是逐份確認，所以才要檢查兩次。上面「規格列出的情況」表裡，「目前沒有渲染機會」和「可見狀態是 hidden」這兩列，也是對每份文件各別套用。</p>
+<h4>C. 渲染機會（rendering opportunity）的定義與註記</h4>
+
+<p>當使用者代理目前能夠把 navigable 的內容呈現給使用者時，這個 navigable 就有渲染機會。判斷時要考慮硬體更新率的限制，以及使用者代理為了效能而做的節流，但在視窗之外的內容也視為可呈現。</p>
+
+<p>▸ 註記：navigable 的渲染機會，由硬體限制（例如螢幕更新率）與其他因素（例如頁面效能、作用中 document 的可見狀態是否為 "visible"）決定。渲染機會通常以固定間隔出現。</p>
+
+<p>▸ 註記：規格不強制任何特定的渲染機會選擇模型。例如，瀏覽器若要達到 60Hz，渲染機會最多每 60 分之 1 秒（約 16.7 毫秒）出現一次；如果瀏覽器發現某個 navigable 撐不住這個速率，可能降到較能持續的每秒 30 次渲染機會，而不是偶爾掉影格；同樣地，如果 navigable 不可見，使用者代理可能把那個頁面降到慢得多的每秒 4 次，甚至更少。</p>
+
+<h4>D. 執行微任務檢查點（perform a microtask checkpoint）</h4>
+
+<p>規格的描述：當使用者代理要執行微任務檢查點時，依下列步驟。第 3 步用的是 While，所以是<strong>一個一個取出、一直做到佇列真的空了才停</strong>，這就是筆記說的「徹底清空」在規格裡的出處。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">如果事件循環的「正在執行微任務檢查點」（performing a microtask checkpoint）旗標為 true，就回傳。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">把事件循環的 performing a microtask checkpoint 設為 true。</td></tr>
+<tr><th scope="row">3</th><td style="padding-left:0.6em"><strong>當事件循環的微任務佇列不是空的（While）</strong>：</td></tr>
+<tr><th scope="row">3.1</th><td style="padding-left:2.0em">令 oldestMicrotask 為從事件循環的微任務佇列「取出」（dequeue）的結果。</td></tr>
+<tr><th scope="row">3.2</th><td style="padding-left:2.0em">把事件循環的目前正在執行的任務設為 oldestMicrotask。</td></tr>
+<tr><th scope="row">3.3</th><td style="padding-left:2.0em">執行 oldestMicrotask。<br><em>▸ 註記：這可能會呼叫腳本回呼，而腳本回呼最終會呼叫「執行腳本後的清理」（clean up after running script）步驟，那個步驟又會再呼叫這個「執行微任務檢查點」演算法，所以才需要 performing a microtask checkpoint 這個旗標，來避免重入（reentrancy）。</em></td></tr>
+<tr><th scope="row">3.4</th><td style="padding-left:2.0em">把事件循環的目前正在執行的任務設回 null。</td></tr>
+<tr><th scope="row">4</th><td style="padding-left:0.6em">對每個「負責的事件循環是這個事件循環」的環境設定物件 settingsObject，通知被拒絕的 promise（notify about rejected promises），傳入 settingsObject 的全域物件。</td></tr>
+<tr><th scope="row">5</th><td style="padding-left:0.6em">清理 Indexed Database 的交易（Cleanup Indexed Database transactions）。</td></tr>
+<tr><th scope="row">6</th><td style="padding-left:0.6em">執行 ClearKeptObjects()。<br><em>▸ 註記：當 WeakRef.prototype.deref() 回傳一個物件時，那個物件會一直保持存活，直到下一次呼叫 ClearKeptObjects()，之後它才再次受垃圾回收管轄。</em></td></tr>
+<tr><th scope="row">7</th><td style="padding-left:0.6em">把事件循環的 performing a microtask checkpoint 設為 false。</td></tr>
+<tr><th scope="row">8</th><td style="padding-left:0.6em">記錄微任務檢查點的計時資訊（Record timing info for microtask checkpoint）。</td></tr>
+</tbody></table>
+
+<h4>E. 等待穩定狀態（await a stable state）</h4>
+
+<p>當一個 in parallel 執行的演算法要「等待穩定狀態」時，使用者代理必須排入一個微任務來執行下面的步驟，然後停止執行（演算法會在那個微任務執行時，依下面的步驟恢復）。規格註記：同步區段裡的步驟會標上 ⌛ 符號。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">執行這個演算法的「同步區段」（synchronous section）。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">如該演算法的步驟所述，在適當時機以 in parallel 的方式繼續執行這個演算法。</td></tr>
+</tbody></table>
+
+<h4>F. 旋轉事件循環（spin the event loop）</h4>
+
+<p>演算法步驟裡寫「旋轉事件循環直到條件 goal 成立」，等同於換成下面這些步驟。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">令 task 為事件循環目前正在執行的任務（task 可能是微任務）。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">令 task source 為 task 的來源。</td></tr>
+<tr><th scope="row">3</th><td style="padding-left:0.6em">令 old stack 為 JavaScript 執行環境堆疊（JavaScript execution context stack）的一份複本。</td></tr>
+<tr><th scope="row">4</th><td style="padding-left:0.6em">清空 JavaScript 執行環境堆疊。</td></tr>
+<tr><th scope="row">5</th><td style="padding-left:0.6em">執行微任務檢查點。如果 task 是微任務，這一步不會做任何事，因為 performing a microtask checkpoint 此時為 true。</td></tr>
+<tr><th scope="row">6</th><td style="padding-left:0.6em">In parallel：</td></tr>
+<tr><th scope="row">6.1</th><td style="padding-left:2.0em">等到條件 goal 成立。</td></tr>
+<tr><th scope="row">6.2</th><td style="padding-left:2.0em">在 task source 上排入一個任務，內容是：</td></tr>
+<tr><th scope="row">6.2.1</th><td style="padding-left:3.4em">把 JavaScript 執行環境堆疊換回 old stack。</td></tr>
+<tr><th scope="row">6.2.2</th><td style="padding-left:3.4em">執行原本演算法中，這個「旋轉事件循環」之後的所有步驟。這會讓 task 恢復執行。</td></tr>
+<tr><th scope="row">7</th><td style="padding-left:0.6em">停止 task，讓呼叫它的那個演算法得以繼續。這會讓事件循環的主要步驟，或「執行微任務檢查點」演算法繼續往下走。</td></tr>
+</tbody></table>
+
+<p>▸ 註記：和這份規格及其他規格裡「行為像程式語言函式呼叫」的演算法不同，spin the event loop 比較像<strong>巨集</strong>（macro）：它在使用處展開成一串步驟與操作，省下打字與縮排。</p>
+
+<h4>G. 暫停（pause）</h4>
+
+<p>基於歷史原因，這份規格裡有些演算法要求使用者代理在執行任務的途中暫停，直到條件 goal 成立。意思是執行下面的步驟。</p>
+
+<table><thead><tr><th>編號</th><th>規格步驟（中文翻譯）</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td style="padding-left:0.6em">令 global 為目前的全域物件。</td></tr>
+<tr><th scope="row">2</th><td style="padding-left:0.6em">令 timeBeforePause 為 global 的目前高解析度時間。</td></tr>
+<tr><th scope="row">3</th><td style="padding-left:0.6em">如有必要，更新任何 Document 或 navigable 的渲染或使用者介面，以反映目前狀態。</td></tr>
+<tr><th scope="row">4</th><td style="padding-left:0.6em">等到條件 goal 成立。<br><em>▸ 註記：使用者代理有一個暫停中的任務時，對應的事件循環不得再執行其他任務，目前正在執行的任務裡的任何腳本都必須阻塞。不過，使用者代理應該仍然回應使用者輸入，只是能力會降低，因為事件循環這時什麼事也不做。</em></td></tr>
+<tr><th scope="row">5</th><td style="padding-left:0.6em">記錄暫停時長（Record pause duration），時長是從 timeBeforePause 到 global 的目前高解析度時間。</td></tr>
+</tbody></table>
+
+<p>▸ 警告：暫停對使用者體驗非常不利，尤其是單一事件循環被多個文件共用時。規格鼓勵使用者代理試驗暫停以外的替代方案，例如旋轉事件循環，甚至在能維持與既有內容相容的前提下，乾脆不做任何形式的暫停執行。如果找到相容性夠好、影響較小的替代方案，規格樂意改動。在那之前，實作者要知道，使用者代理試驗的各種替代方案，可能改變事件循環行為的細節，包括任務與微任務的時間點。實作者應該繼續試驗，即使這樣做會違反暫停操作所隱含的精確語意。</p>
+
+<h4>H. 規格怎麼寫 vs 筆記上面的簡化說法</h4>
+
+<p>上面「一輪順序」的簡化模型沒有錯，但有幾處和規格的字面寫法不同，讀規格時要知道差在哪：</p>
+
+<table><thead><tr><th>項目</th><th>規格怎麼寫（對照筆記的簡化說法）</th></tr></thead><tbody>
+<tr><th scope="row">一輪的範圍</th><td style="padding-left:0.6em">筆記的簡化模型：一輪＝任務 → 微任務 → rAF → 渲染。規格：主流程 1～6 沒有渲染；渲染是 B 組在 in parallel 等到渲染機會後，往渲染任務來源「排一個任務」去做（B 的第 3 步），那個任務跑的時候才執行 rAF 與樣式、版面。</td></tr>
+<tr><th scope="row">徹底清空</th><td style="padding-left:0.6em">規格的微任務檢查點第 3 步是 While 佇列不是空的，逐一取出執行；執行中新排入的微任務也會被同一個迴圈處理。出處是 D 的第 3 步。</td></tr>
+<tr><th scope="row">微任務在哪裡清</th><td style="padding-left:0.6em">主流程 2.8（每個任務之後）；另外腳本回呼結束後的「clean up after running script」也會呼叫檢查點（D 的 3.3 註記），旗標避免重入。</td></tr>
+<tr><th scope="row">rAF 與樣式、版面的順序</th><td style="padding-left:0.6em">3.14 執行 rAF 回呼，3.16 才重新計算樣式與版面；rAF 之前還有 resize、scroll、媒體查詢、動畫（3.8～3.11），之後還有 ResizeObserver 迴圈與 IntersectionObserver（3.16.2、3.19）。</td></tr>
+<tr><th scope="row">Paint、Composite</th><td style="padding-left:0.6em">規格這段沒有寫這兩個詞。最接近的是 3.21 標記繪製時間與 3.22「更新渲染或使用者介面」；Composite 由哪個執行緒做，規格沒有定義。</td></tr>
+<tr><th scope="row">requestIdleCallback</th><td style="padding-left:0.6em">主流程第 5 步：視窗事件循環在沒有任何可執行任務時，才進入閒置期間，deadline 最多是 50 毫秒，遇到待處理的渲染或計時器會更早。</td></tr>
+<tr><th scope="row">長任務（long task）</th><td style="padding-left:0.6em">主流程第 4 步：任務跑完後，如果 oldestTask 有值（這一輪真的拿過任務），就回報這個任務花了多久；便條紙是空白（null）的那一輪沒有任務，不回報。上面的白話對照表與流程圖有詳細說明。</td></tr>
+</tbody></table>
+
 <h3>追加（2026-07-29）：Stack Frame 跟 Event Loop 到底有什麼關係？</h3>
 <p><mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">Event Loop並不直接操作stack frame，但它的核心運作規則，本質上就是在監控「Call Stack上還剩下幾個stack frame」。</mark>上面講的「Call Stack完全清空」，精確地講就是：<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">目前stack frame數量歸零</mark>——跟[[12-return-清理記憶體-stack-frame與閉包例外]]裡講的那個「return才會pop掉frame」是同一件事，只是這裡把角度拉到「整個Call Stack何時變空」來看。</p>
 <p>具體連起來是這樣：</p>
@@ -258,6 +607,15 @@ eatBreakfast(); // 程式從這裡開始
 <li><strong>同步 Callback</strong>：主程式碼執行當下立刻被執行，如 <code>numbers.map(num =&gt; num * 2)</code>，傳入的箭頭函式就是 Callback，<code>map</code> 會立刻依序執行它。</li>
 <li><strong>非同步 Callback</strong>：不會立刻執行，交由 Web APIs 背景處理，等特定條件達成（計時結束、使用者點擊、伺服器回傳資料）後才透過 Event Loop 送回 Call Stack 執行，如 <code>btn.addEventListener('click', function onClick(){...})</code>。</li>
 </ul>
+<p>「callback 也是一種同步」只對了一半：<mark style="background: #BBFABBA6;">callback 說的是函式的「角色」（被傳進去、等著被呼叫），不是執行的「時機」</mark>，所以同步與非同步兩種都有。要分清楚的是同一行程式裡的兩個動作：</p>
+<table>
+<thead><tr><th>動作</th><th>同步還是非同步</th><th>例子：<code>setTimeout(cb, 1000)</code></th><th>例子：<code>numbers.map(cb)</code></th></tr></thead>
+<tbody>
+<tr><th scope="row">把 cb 傳進去、登記</th><td>一律同步，在目前這段 JS 立刻做完</td><td>立刻把 cb 交給計時器</td><td>立刻把 cb 交給 map</td></tr>
+<tr><th scope="row">cb 本身被呼叫執行</th><td>看接收它的函式怎麼設計</td><td>非同步：1 秒後由任務佇列送回 Call Stack</td><td>同步：map 在迴圈裡立刻逐個呼叫</td></tr>
+</tbody>
+</table>
+<p><code>fetch(url).then(f)</code> 也是這樣：<code>.then(f)</code> 這個「登記」動作是同步的，f 的「執行」是非同步的（見上面的七步表）。</p>
 <p>(c) 自訂 Callback 結構範例：</p>
 <pre><code class="language-javascript">// 1. 建立一個接收 Callback 的外部函式
 function processUserInput(name, callbackFn) {
