@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fetch 的 Response、res.ok 與 HTTP 狀態碼，Request.url 與 Service Worker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" onerror="this.remove()">
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<link rel="stylesheet" href="../../assets/note-interactive.css">
+<style>
+:root{--muted:var(--sub);}
+header.note{border:1px solid var(--line);border-radius:16px;padding:24px 26px;margin-bottom:22px;background:var(--card);}
+header.note h1{margin:0 0 12px;font-size:1.7rem;line-height:1.35;}
+.pill{display:inline-block;margin:3px 5px 3px 0;}
+.meta{margin-top:8px;color:var(--muted);font-size:.85rem;}
+h2{border-left:5px solid var(--accent);padding-left:12px;}
+.bridge{color:var(--muted);border-left:3px solid var(--line);padding-left:10px;margin:.6em 0 1em;}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0;}
+.fig svg{width:100%;height:auto;display:block;max-width:100%;}
+.fig figcaption{color:var(--muted);font-size:.85rem;margin-top:6px;}
+.out{background:var(--code);color:var(--pre-ink);border-radius:10px;padding:12px 16px;font-family:var(--ls-mono,monospace);font-size:.85rem;line-height:1.7;white-space:pre-wrap;overflow-x:auto;}
+.warn{border-left:4px solid var(--warn);background:var(--soft);padding:8px 12px;border-radius:8px;margin:10px 0;}
+.toolbar{margin:8px 0;}
+.toolbar button{background:var(--accent);color:var(--on-accent,#fff);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;margin-right:8px;}
+pre code{display:block;font-size:.88rem;line-height:1.6;}
+</style><link rel="stylesheet" href="../../assets/notes.css">
+</head>
+<body><div class="wrap">
+<header class="note">
+<h1>fetch 的 Response、res.ok 與 HTTP 狀態碼，Request.url 與 Service Worker</h1>
+<div><span class="pill">#fetch</span><span class="pill">#http</span><span class="pill">#status-code</span><span class="pill">#service-worker</span><span class="pill">#web-api</span></div>
+<div class="meta">更新於 2026-11-28 · 查證日期 2026-11-28 · 來源見文末表格 · 實驗程式：<code>fetch-標頭先到內容後到-demo.mjs</code>（同資料夾）</div>
+</header>
+
+<h2>本篇路線</h2>
+<table>
+<thead><tr><th>你問的問題</th><th>一句答案</th><th>在哪一節</th></tr></thead>
+<tbody>
+<tr><th scope="row">Promise 解析後會變成 Response？</th><td>Promise 不會「變成」Response。fulfilled 時，Promise 帶著的值是一個 Response 物件</td><td>第 1 節</td></tr>
+<tr><th scope="row">res.ok 為 true 是 2xx～3xx？</th><td>只有 200～299。3xx 不是 ok</td><td>第 2 節</td></tr>
+<tr><th scope="row">網路請求狀態碼有哪些？</th><td>五大類，1xx 到 5xx，常用碼見表</td><td>第 2 節</td></tr>
+<tr><th scope="row">demo 為什麼要寫 /slow、/missing？</th><td>每個路徑都是為了證明 fetch 的一種行為</td><td>第 3 節</td></tr>
+<tr><th scope="row">createServer 就只是這樣嗎？</th><td>它只負責「造出伺服器物件」，還要 listen 才開始收請求</td><td>第 3 節</td></tr>
+<tr><th scope="row">req.url 是唯一功能嗎？Service Worker 常見嗎？</th><td>req.url 只回答「請求要去哪」。Service Worker 用它決定怎麼處理每個請求</td><td>第 4 節</td></tr>
+</tbody></table>
+
+<h2>1. fetch 的 Promise 解析成什麼</h2>
+<p class="bridge">先從你的第一句話開始：fetch 回傳 Promise，「成功解析」之後手上拿到的東西是什麼？它是在哪個時間點拿到的？</p>
+<p><code>fetch(url)</code> 立刻回傳一個 pending 的 Promise。伺服器的<strong>標頭（header）</strong>一到，這個 Promise 變成 fulfilled，<strong>值是一個 <code>Response</code> 物件</strong>。Response 物件上有 <code>status</code>（狀態碼數字）、<code>ok</code>（布林值）、<code>headers</code>，還有讀內容的方法 <code>json()</code>、<code>text()</code>。</p>
+
+<figure class="fig">
+<svg viewBox="0 0 700 690" role="img" aria-label="fetch 流程圖：從呼叫 fetch 到 res.ok 判斷" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="fx-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub)"/></marker></defs>
+<g style="font-size:14px;text-anchor:middle;fill:var(--ink)">
+<!-- 起點（橢圓＝起止） -->
+<ellipse cx="300" cy="30" rx="90" ry="20" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="300" y="35">fetch(url)</text>
+<line x1="300" y1="50" x2="300" y2="75" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<!-- 處理（矩形＝處理） -->
+<rect x="170" y="75" width="260" height="50" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="300" y="97">請求交給瀏覽器的網路元件</text><text x="300" y="116">立刻回傳 pending 的 Promise</text>
+<line x1="300" y1="125" x2="300" y2="150" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<!-- 判斷（菱形＝判斷） -->
+<polygon points="300,150 420,195 300,240 180,195" style="fill:var(--soft);stroke:var(--line);stroke-width:1.6"/><text x="300" y="200">連得上伺服器嗎？</text>
+<line x1="420" y1="195" x2="500" y2="195" style="stroke:var(--sub);stroke-width:1.6;stroke-dasharray:6 4" marker-end="url(#fx-arrow)"/><text x="460" y="187" style="font-size:13px">否</text>
+<ellipse cx="590" cy="195" rx="95" ry="30" style="fill:var(--card);stroke:var(--sub);stroke-width:1.6;stroke-dasharray:6 4"/><text x="590" y="190">rejected</text><text x="590" y="208" style="font-size:12px">TypeError: fetch failed</text>
+<text x="590" y="245" style="font-size:12px;fill:var(--sub)">斷線、DNS 查不到、被拒絕連線</text>
+<line x1="300" y1="240" x2="300" y2="270" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/><text x="316" y="260" style="font-size:13px">是</text>
+<!-- 資料（平行四邊形＝資料） -->
+<polygon points="200,270 440,270 400,320 160,320" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="300" y="300">標頭到達（狀態碼＋headers）</text>
+<line x1="300" y1="320" x2="300" y2="345" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<rect x="170" y="345" width="260" height="50" rx="4" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/><text x="300" y="367">Promise 變 fulfilled</text><text x="300" y="386">值＝Response 物件</text>
+<line x1="300" y1="395" x2="300" y2="420" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<polygon points="300,420 420,465 300,510 180,465" style="fill:var(--soft);stroke:var(--line);stroke-width:1.6"/><text x="300" y="462">res.ok ？</text><text x="300" y="481" style="font-size:12px">（status 200～299）</text>
+<!-- 是：往左下 -->
+<polyline points="180,465 115,465 115,545" style="fill:none;stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/><text x="150" y="457" style="font-size:13px">是</text>
+<rect x="20" y="545" width="190" height="60" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="115" y="570">res.json()／text()</text><text x="115" y="590" style="font-size:12px">內容是另一個 Promise</text>
+<!-- 否：往右下 -->
+<polyline points="420,465 492,465 492,545" style="fill:none;stroke:var(--sub);stroke-width:1.6;stroke-dasharray:6 4" marker-end="url(#fx-arrow)"/><text x="455" y="457" style="font-size:13px">否</text>
+<rect x="385" y="545" width="215" height="60" rx="4" style="fill:var(--card);stroke:var(--sub);stroke-width:1.6;stroke-dasharray:6 4"/><text x="492" y="570">自己處理錯誤</text><text x="492" y="590" style="font-size:12px">404、500、3xx 都走這裡</text>
+<line x1="115" y1="605" x2="115" y2="635" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<line x1="492" y1="605" x2="492" y2="635" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#fx-arrow)"/>
+<ellipse cx="115" cy="658" rx="50" ry="20" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="115" y="663">結束</text>
+<ellipse cx="492" cy="658" rx="50" ry="20" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="492" y="663">結束</text>
+</g></svg>
+<figcaption>流程圖（依 ISO 5807 的圖形：橢圓＝起止、矩形＝處理、菱形＝判斷、平行四邊形＝資料）。實線是一路順利，虛線是「出事了」的路徑。</figcaption>
+</figure>
+
+<p>下面是我在這台電腦用 Node 實際跑出來的結果（實驗程式在同資料夾）。第 1 行與第 2 行相差約 3 秒，證明「標頭先到、內容後到」是兩個不同的時間點：</p>
+<pre class="out">[61ms]   標頭到了：status=200 ok=true
+[3065ms] 內容到了：內容終於到了
+404：Promise 照樣 fulfilled，status=404 ok=false
+跟隨轉址：status=200 ok=true redirected=true
+不跟轉址：status=302 ok=false
+連不上：Promise rejected，TypeError: fetch failed
+完整網址：http://127.0.0.1:52611/slow
+相對網址：TypeError: Failed to parse URL from flowers.jpg</pre>
+
+<h2>2. res.ok 與 HTTP 狀態碼</h2>
+<p class="bridge">第 1 節的流程圖有一個菱形「res.ok？」。這一節回答它到底怎麼判斷，以及你問的「狀態碼有哪些」。</p>
+<div class="warn"><b>⚠️ 更正：</b>你寫的「ok 為 true 是 2xx～3xx」不對。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a> 寫的是「status in the range 200-299」，<strong>只有 2xx</strong>。3xx 的 <code>res.ok</code> 是 <code>false</code>（上方實驗：不跟轉址時 status=302、ok=false）。</div>
+<p>那為什麼平常寫 fetch 很少看到 3xx？因為 fetch 預設會自動跟著轉址（<code>redirect: 'follow'</code>），你拿到的已經是「轉址終點」的回應。上方實驗的 <code>redirected=true</code> 就是這個意思。只有手動設成 <code>redirect: 'manual'</code>，才會拿到 302 本身。⚠️ 瀏覽器裡 manual 模式的回應類型是 opaqueredirect、status 為 0，這點是規格知識，這次只在 Node 實測，沒在瀏覽器實測。</p>
+
+<table>
+<thead><tr><th>類別</th><th>意思</th><th>常用碼（MDN 名稱）</th><th>res.ok</th></tr></thead>
+<tbody>
+<tr><th scope="row">1xx</th><td>資訊：還沒完，請繼續</td><td>100 Continue</td><td>false（fetch 幾乎不會讓你看到）</td></tr>
+<tr><th scope="row">2xx</th><td>成功：伺服器收到、看懂、處理好了</td><td>200 OK、201 Created、204 No Content</td><td><strong>true</strong></td></tr>
+<tr><th scope="row">3xx</th><td>轉址：資源換地方了，或可以用快取</td><td>301 Moved Permanently、302 Found、304 Not Modified、307 Temporary Redirect、308 Permanent Redirect</td><td>false</td></tr>
+<tr><th scope="row">4xx</th><td>用戶端錯誤：這個請求有問題，換你改</td><td>400 Bad Request、401 Unauthorized、403 Forbidden、404 Not Found、405 Method Not Allowed、409 Conflict、422 Unprocessable Content、429 Too Many Requests</td><td>false</td></tr>
+<tr><th scope="row">5xx</th><td>伺服器錯誤：請求沒問題，是伺服器出事</td><td>500 Internal Server Error、502 Bad Gateway、503 Service Unavailable、504 Gateway Timeout</td><td>false</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>容易混淆的兩個碼</th><th>MDN 的說明</th><th>白話</th></tr></thead>
+<tbody>
+<tr><th scope="row">401 Unauthorized</th><td>標準叫 unauthorized，但語意是 unauthenticated</td><td>你還沒登入（或憑證無效）。對照你專案 <code>/auth/verify</code> 的 401</td></tr>
+<tr><th scope="row">403 Forbidden</th><td>用戶端沒有存取權，伺服器拒絕</td><td>你登入了，但你沒有權限</td></tr>
+</tbody></table>
+<p>記憶口訣：<strong>401＝誰啊？（不知道你是誰）；403＝我知道你是誰，但不給進</strong>。對應的流程在 <a href="../../backend/HTTP-Headers-Request與Response-誰送給誰-互動版.html">HTTP-Headers-Request與Response-誰送給誰</a> 與你專案的登入筆記。</p>
+
+<h2>3. 實驗程式：為什麼要自己寫 /slow、/missing</h2>
+<p class="bridge">第 1、2 節說了好幾個結論，結論不能只靠我說。所以要造一個「想要什麼回應就給什麼回應」的測試伺服器，每個路徑對應一個要證明的行為。</p>
+<table>
+<thead><tr><th>路徑</th><th>伺服器故意做什麼</th><th>要證明什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">/slow</th><td>先送標頭（200）並立刻送出，等 3 秒才送內容</td><td>標頭和內容是兩個時間點：<code>await fetch()</code> 在約 60ms 就繼續，<code>await res.text()</code> 要等到約 3 秒</td></tr>
+<tr><th scope="row">/missing</th><td>回 404</td><td>伺服器有回話就算 fulfilled，404 不會 reject，只是 <code>ok</code> 是 false</td></tr>
+<tr><th scope="row">/redirect</th><td>回 302，Location 指到 /slow</td><td>3xx 的 <code>ok</code> 是 false，而且 fetch 預設會自動跟轉址</td></tr>
+<tr><th scope="row">埠 1（沒人在聽）</th><td>根本沒有伺服器</td><td>只有連不上才 reject</td></tr>
+</tbody></table>
+<p>真實世界的伺服器不會剛好在你要的時刻慢三秒、剛好回 404，所以實驗要自己造。這是做實驗的通用手法：<strong>把變因控制在你手上</strong>。</p>
+
+<h3>http.createServer 就只是這樣嗎？</h3>
+<p>對，<code>http.createServer</code> 就是 Node 官方「造 HTTP 伺服器」的入口，但它只做一件事，後面還要接幾步：</p>
+<table>
+<thead><tr><th>步驟</th><th>程式</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 造出伺服器物件</th><td><code>http.createServer(listener)</code></td><td>回傳一個新的 <code>http.Server</code>。這時還沒有開任何連接埠</td></tr>
+<tr><th scope="row">2. 註冊「每個請求怎麼處理」</th><td><code>(req, res) =&gt; {...}</code></td><td>這個函式（requestListener）會被自動加到 <code>'request'</code> 事件，每來一個請求就呼叫一次。<code>req</code> 是進來的請求，<code>res</code> 是要寫回去的回應</td></tr>
+<tr><th scope="row">3. 開始收請求</th><td><code>server.listen(埠號)</code></td><td>真正占用連接埠，這之後才有人連得進來</td></tr>
+</tbody></table>
+<p>Express、Next.js 自訂伺服器這類框架，底層也是這一套，只是幫你包了路由與中介層。來源：<a href="https://nodejs.org/api/http.html#httpcreateserveroptions-requestlistener" target="_blank" rel="noopener">Node.js http.createServer</a>（查證 2026-11-28，頁面顯示 v26.13.1 文件）。</p>
+
+<h3>兩個長得一樣的 req.url</h3>
+<p class="bridge">demo 裡的 <code>req.url</code>，跟你接下來要查的 <code>Request.url</code> 名字相同、東西不同，很容易搞混，先分清楚。</p>
+<table>
+<thead><tr><th>比較</th><th>Node 伺服器的 req.url</th><th>Fetch API 的 Request.url</th></tr></thead>
+<tbody>
+<tr><th scope="row">屬於什麼物件</th><td><code>http.IncomingMessage</code>（Node 伺服器收到的請求）</td><td><code>Request</code>（Web 標準；瀏覽器、Service Worker、Node 18 以上都有）</td></tr>
+<tr><th scope="row">內容長怎樣</th><td>只有請求行裡的路徑與查詢字串，例如 <code>/status?name=ryan</code></td><td><strong>完整的絕對網址</strong>，例如 <code>https://example.com/api/users?id=1</code></td></tr>
+<tr><th scope="row">誰在用</th><td>你自己寫的 Node 後端（demo 用 <code>req.url === '/slow'</code> 分路由）</td><td>瀏覽器的 fetch、Service Worker 的 <code>event.request</code></td></tr>
+<tr><th scope="row">官方說明</th><td>Node：只含實際 HTTP 請求裡的 URL</td><td>MDN：唯讀字串，值是請求的 URL</td></tr>
+</tbody></table>
+
+<h2>4. Request.url 與 Service Worker</h2>
+<p class="bridge">第 3 節最後那張表，右邊那欄就是你在查的 <code>req.url</code>。這一節回答兩件事：它被解析成絕對網址是怎麼回事、它是不是只有這個功能，以及為什麼在 Service Worker 裡特別常看到它。</p>
+
+<h3>a. 相對網址怎麼變成絕對網址</h3>
+<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a> 說它是唯讀屬性，值是請求的 URL 字串。你說「傳入同個資料夾的圖片檔名，會被解析成完整絕對網址」，這點我在瀏覽器實測確認：</p>
+<table>
+<thead><tr><th>在這個頁面執行</th><th>頁面網址</th><th>new Request(...).url 的結果</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>new Request('flowers.jpg')</code></th><td>https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API</td><td>https://developer.mozilla.org/en-US/docs/Web/API/flowers.jpg（接在同一層資料夾）</td></tr>
+<tr><th scope="row"><code>new Request('/api/users?id=1')</code></th><td>同上</td><td>https://developer.mozilla.org/api/users?id=1（從網站根開始）</td></tr>
+<tr><th scope="row"><code>new Request('flowers.jpg')</code>（Node）</th><td>沒有「目前頁面」</td><td>丟出 <code>TypeError: Failed to parse URL</code>，因為沒有基準網址可以補</td></tr>
+</tbody></table>
+<p>所以「補成絕對網址」的規則是：<strong>拿當前頁面的網址當基準（base URL），再把你給的相對網址接上去</strong>。沒有基準（Node）就補不了。對 <code>url</code> 賦值沒有作用（實測：賦值後 url 沒變），因為它只有 getter、沒有 setter。</p>
+
+<h3>b. url 是唯一功能嗎</h3>
+<p>不是。<code>url</code> 只回答「這個請求要去哪」。同一個 Request 物件上還有別的資訊（⚠️ 以下欄位是一般知識，這次只重讀了 <code>url</code> 與 <code>Response.ok</code> 兩頁）：</p>
+<table>
+<thead><tr><th>屬性</th><th>回答什麼問題</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>url</code></th><td>要去哪（絕對網址）</td></tr>
+<tr><th scope="row"><code>method</code></th><td>用什麼方法（GET、POST…）</td></tr>
+<tr><th scope="row"><code>headers</code></th><td>帶了哪些標頭</td></tr>
+<tr><th scope="row"><code>destination</code>、<code>mode</code></th><td>這是拿圖片還是網頁、是不是跨網域</td></tr>
+</tbody></table>
+
+<h3>c. 為什麼 Service Worker 裡常看到它</h3>
+<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN</a> 把 Service Worker 描述成「坐在網頁應用、瀏覽器與網路之間的代理伺服器」，可以攔截並修改導覽與資源請求。攔到每一個請求時，它要先判斷「這是哪個請求」才知道怎麼處理，判斷的依據就是 <code>request.url</code>。</p>
+<table>
+<thead><tr><th>項目</th><th>MDN 的說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">它是什麼</th><td>事件驅動的 worker，註冊在某個 origin 與路徑上，是一支 JavaScript 檔</td></tr>
+<tr><th scope="row">生命週期</th><td>下載（Download）→ 安裝（Install）→ 啟用（Activate）；安裝時常拿來預先快取離線要用的檔案，啟用時常拿來清掉舊快取</td></tr>
+<tr><th scope="row">跑在哪</th><td>worker 環境，沒有 DOM，跟主程式不同執行緒；不能用同步 XHR 與 Web Storage</td></tr>
+<tr><th scope="row">使用條件</th><td>只能在安全環境（HTTPS；本機開發的 http://localhost 也算）</td></tr>
+<tr><th scope="row">怎麼攔請求</th><td>監聽 <code>FetchEvent</code>，可以用任何方式修改回應</td></tr>
+</tbody></table>
+
+<pre><code class="language-javascript">// sw.js：Service Worker 本體（示範用；你的 next-one 專案目前沒有使用 Service Worker）
+// 監聽 'fetch' 事件：這個網站發出的每一個請求，都會先經過這裡
+self.addEventListener('fetch', (event) => {
+  const req = event.request // event.request 是一個 Request 物件，也就是你在查的 req
+  const url = new URL(req.url) // req.url 是絕對網址字串；包成 URL 物件才方便取出路徑
+
+  // 只處理同一個網站的請求，別人家的 API 不管
+  if (url.origin !== self.location.origin) return // self.location 是這支 sw.js 所在位置，origin 是「協定＋網域＋埠」
+
+  // 路徑以 /api/ 開頭的請求：不要快取，直接走網路
+  if (url.pathname.startsWith('/api/')) return // 直接 return＝不攔截，交給瀏覽器照常處理
+
+  // 其他（圖片、CSS、JS…）：先找快取，沒有再上網拿
+  event.respondWith(
+    caches.match(req).then((cached) => cached || fetch(req)) // 有快取就回快取；沒有就用 fetch 真的去拿
+  )
+})</code></pre>
+<p>這段程式的白話：Service Worker 像大樓門口的警衛，每個人進出（每個請求）都先經過他。他看 <code>req.url</code> 決定「API 請求放行、圖片先看倉庫有沒有」。所以在 Service Worker 與「攔截請求」的文章裡，<code>req.url</code> 幾乎每段程式都會出現。</p>
+<p>它跟事件循環的關係：Service Worker 的 <code>fetch</code> 事件，是以事件的形式被排進 worker 自己的事件循環處理（⚠️ 一般知識）。事件循環的基本觀念見 [[事件循環-Event-Loop-微任務與巨任務]]。</p>
+
+<h2>5. 自我測驗</h2>
+<div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
+<h3>填空</h3>
+<div id="fills"></div>
+<h3>是非</h3>
+<div id="tf"></div>
+<h3>申論（寫完再看參考答案）</h3>
+<div id="essay"></div>
+
+<h2>資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">Response.ok 範圍 200–299</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a></td><td>MDN 頁面最後修改 2025-03-13；查證 2026-11-28</td></tr>
+<tr><th scope="row">Request.url 唯讀、值是請求的 URL</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a></td><td>MDN 頁面最後修改 2025-03-13；查證 2026-11-28</td></tr>
+<tr><th scope="row">相對網址補成絕對網址</th><td>本篇實測（在 MDN 頁面的瀏覽器環境與 Node 各跑一次）</td><td>實測 2026-11-28</td></tr>
+<tr><th scope="row">Service Worker 概念、生命週期、限制</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN Service Worker API</a></td><td>查證 2026-11-28（頁面長，生命週期之後的段落沒讀完）</td></tr>
+<tr><th scope="row">狀態碼名稱與分類</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">MDN HTTP response status codes</a></td><td>查證 2026-11-28</td></tr>
+<tr><th scope="row">createServer、message.url</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js HTTP 文件</a></td><td>頁面顯示 v26.13.1；查證 2026-11-28</td></tr>
+<tr><th scope="row">⚠️ 未重讀：Request 其他屬性、manual 轉址在瀏覽器的表現、Service Worker 事件循環</th><td>一般知識</td><td>待查證</td></tr>
+</tbody></table>
+
+<h2>相關筆記</h2>
+<p><a href="../../backend/HTTP-Headers-Request與Response-誰送給誰-互動版.html">HTTP-Headers-Request與Response-誰送給誰</a>、[[事件循環-Event-Loop-微任務與巨任務]]、[[XMLHttpRequest-CORS-explanation]]、[[HTML5演進-Quirks-Mode與HTML5-API]]</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" onerror="window.__nohl=1"></script>
+<script>
+/** 頁面載入後，若 highlight.js 有載入成功，就幫每一段程式碼上色；載入失敗就維持純文字 */
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.hljs) { document.querySelectorAll('pre code').forEach(function (b) { try { hljs.highlightElement(b) } catch (e) {} }) }
+})
+</script>
+<script src="../../assets/wikilink.js" data-root="../../"></script>
+<script src="../../assets/notes.js" defer></script>
+<script src="../../assets/note-quiz.js"></script>
+<script>
+// 掛上共用練習題：fills＝點擊填空 [前文, 答案, 後文]；tf＝是非題 {q 題目, a 答案(true/false), e 解釋}；essay＝申論 {q 題目, m 參考答案}
+NoteQuiz.mount({
+  fills: [
+    ['fetch 回傳的 Promise 在 ', '標頭', ' 到達時就變成 fulfilled，值是一個 Response 物件。'],
+    ['res.ok 為 true 的狀態碼範圍是 ', '200～299', '，3xx 不在內。'],
+    ['404 的 Promise 狀態是 ', 'fulfilled', '，要靠 res.ok 才看得出失敗。'],
+    ['只有 ', '連不上伺服器', '（斷線、DNS 失敗）時，fetch 的 Promise 才會 rejected。'],
+    ['Fetch API 的 Request.url 是 ', '唯讀', ' 的絕對網址字串。'],
+    ['Service Worker 靠監聽 ', 'fetch', ' 事件來攔截請求。']
+  ],
+  tf: [
+    { q: 'fetch 遇到 HTTP 500，Promise 會 rejected。', a: false, e: '500 代表伺服器有回話，所以 Promise 是 fulfilled，要自己檢查 res.ok。' },
+    { q: 'res.ok 在狀態碼 302 時是 true。', a: false, e: 'ok 只有 200～299 為 true，302 是 false。' },
+    { q: 'Node 伺服器的 req.url 與瀏覽器 Request.url 都是完整絕對網址。', a: false, e: 'Node 的 req.url 只有路徑與查詢字串（例如 /slow）；Request.url 才是絕對網址。' },
+    { q: 'fetch 只能在瀏覽器的前端檔案裡使用。', a: false, e: 'Node 18 以上也內建 fetch，Next.js 的 API route 與 lib 都可以用。' }
+  ],
+  essay: [
+    { q: '用自己的話說明：為什麼 fetch 的 404 不會 reject？寫程式時該怎麼處理？', m: '404 代表請求順利抵達伺服器、伺服器也回話了，只是說「找不到」，所以 Promise 是 fulfilled。寫程式時要在 await fetch 之後檢查 res.ok（或 res.status），false 時自己丟出錯誤或顯示訊息，再去讀 res.json()。' },
+    { q: 'Service Worker 為什麼常出現 req.url？它在做什麼？', m: 'Service Worker 坐在網頁與網路之間，會攔截每一個請求。它要靠 request.url 判斷這是哪個請求（API、圖片、頁面），再決定放行、回快取，或改寫回應。' }
+  ]
+})
+</script>
+<script src="../../assets/note-mask.js"></script>
+</body></html>
