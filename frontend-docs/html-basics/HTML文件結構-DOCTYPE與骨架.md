@@ -1,13 +1,13 @@
 ---
-title: HTML 文件結構:DOCTYPE、骨架、lang 與 charset
+title: HTML 文件結構:DOCTYPE、骨架、lang、charset 與 viewport
 type: topic-note
 source: Claude
 category: 技術
-tags: [html, doctype, quirks-mode, semantic-html, lang, charset, utf-8, 面試]
-updated: 2026-06-28
+tags: [html, doctype, quirks-mode, semantic-html, lang, charset, utf-8, viewport, link, href, rel, 面試]
+updated: 2026-11-29
 ---
 
-# HTML 文件結構:DOCTYPE、骨架、lang 與 charset
+# HTML 文件結構:DOCTYPE、骨架、lang、charset 與 viewport
 
 > [!quote] 📖 權威來源｜WHATWG HTML Living Standard
 > 這篇的所有說法都以 WHATWG 官方規範為準。想複習細節直接點進去即可（Living Standard 代表持續更新，你點到的永遠是最新版）。
@@ -43,6 +43,9 @@ updated: 2026-06-28
 | Q10 | 不寫 charset 會怎樣? | 中文可能變**亂碼 (mojibake)**,如 `ä¸­æ–‡` | §4 |
 | Q11 | 什麼是語意化標籤?為什麼用? | `<header>/<main>/<article>` 取代純 `<div>`,為**無障礙/SEO/可維護性** | §5 |
 | Q12 | **HTML5 新增了哪些 API?** | 儲存、繪圖、通訊、裝置、背景執行緒、離線、互動、表單八大類 | §6 |
+| Q13 | 為什麼手機版要寫 `<meta name="viewport" ...>`? | 不寫的話手機會用約 980px 的虛擬寬度排版再縮小，media query 與 `width` 都對不上裝置 | §4 (b-2) |
+| Q14 | `<link rel="./a.css">` 哪裡錯? | **路徑放錯屬性**。`rel` 是「關係」要寫 `stylesheet`，路徑要放 `href` | §3 |
+| Q15 | `href` 是什麼縮寫? | **H**yper**t**ext **REF**erence（超文字參照），指向目標資源的網址 | §3 |
 
 ---
 
@@ -136,6 +139,37 @@ HTML5 **不再依賴 [[SGML-標準通用標記語言|SGML]] / [[DTD-文件類型
 
 核心區分:<mark style="background: #BBFABBA6;">`<head>` 是「給瀏覽器/搜尋引擎/爬蟲讀的設定」,`<body>` 是「給人看的內容」。</mark>
 
+### `<head>` 裡最常用的 `<link>`：`rel` 與 `href` 各管什麼
+
+`<head>` 的 `<link>` 負責把外部檔案接進這份文件，最常見的是 CSS。它靠兩個屬性分工：
+
+| 屬性 | 全名／意思 | 回答的問題 | 寫什麼 |
+|---|---|---|---|
+| `rel` | relationship（關係） | 這個檔案**跟我這份文件是什麼關係**？ | 關鍵字，例如 `stylesheet`（樣式表）、`icon`（網站小圖示）、`preload` |
+| `href` | **H**yper**t**ext **REF**erence（超文字參照） | 這個檔案**在哪裡**？ | 網址或路徑，例如 `./style.css` |
+
+> 記憶提示：`href` 拆成 hypertext ＋ reference，意思是「超文字（網頁連結）要去參照的那個目的地」。`<a href="...">` 也是同一個字，兩者都是在回答「連到哪」。
+
+```html
+<!-- ✅ 正確：rel 說關係，href 給位置 -->
+<link rel="stylesheet" href="./stylle.css">
+
+<!-- ❌ 常見寫錯：把路徑塞進 rel，沒有 href，瀏覽器不知道要載入什麼，CSS 完全不生效 -->
+<link rel="./stylle.css">
+```
+
+寫錯時瀏覽器**不會報錯**，只是靜默忽略，所以最容易卡在「CSS 明明寫了卻沒效果」。檢查順序：F12 的 Network 分頁有沒有出現 `.css` 的請求，沒有就先看 `<link>` 的 `rel`、`href` 有沒有寫對。
+
+#### 順便記住：漸層是「圖片」不是「顏色」
+
+CSS 檔本身最常見的錯是把漸層放進 `background-color`：
+
+| 寫法 | 結果 | 原因 |
+|---|---|---|
+| `background-color: linear-gradient(red, blue);` | ❌ 整行被丟掉 | `linear-gradient()` 產生的是**圖片（`<image>` 型別）**，`background-color` 只收顏色 |
+| `background: linear-gradient(red, blue);` | ✅ | 簡寫屬性兩種都收 |
+| `background-image: linear-gradient(red, blue);` | ✅ | 專收圖片與漸層 |
+
 ---
 
 ## 4. `lang` 與 `charset` —— 最容易搞混的兩件事(面試重點)
@@ -146,10 +180,11 @@ HTML5 **不再依賴 [[SGML-標準通用標記語言|SGML]] / [[DTD-文件類型
 
 | | `lang="zh-TW"` | `<meta charset="UTF-8">` |
 |---|---|---|
-| 管什麼 | 這份內容是**哪一種「人類語言」** | 這份檔案的**位元組要怎麼「解碼」成文字** |
-| 層次 | 語意層(內容的語言) | 編碼層(bytes ↔ 字元) |
+| 管什麼 | 這份內容呈現給使用者看到的是**哪一種「人類語言」** | 這份檔案的**位元組要怎麼「解碼」成文字** |
+| 層次 | SEO、多語系、UX | 編碼層(bytes ↔ 字元) |
 | 寫在哪 | `<html>` 上 | `<head>` 第一個 `<meta>` |
-| 沒寫會怎樣 | 無障礙/SEO/翻譯判斷變差,但字照樣顯示 | <mark style="background: #FF5582A6;">中文可能變亂碼(亂碼/mojibake)</mark> |
+| 沒寫會怎樣 | 無障礙/SEO/翻譯判斷變差,但字照樣顯示。多語系| <mark style="background: #FF5582A6;">中文可能變亂碼(亂碼/mojibake)</mark> |
+`<link rel="alternate" hreflang="zh-TW" href="...">` ➡️是告訴搜尋引擎「這組網站還有哪些語言版本的網址」。
 
 ### (a-0) ⚠️ `<meta charset="UTF-8">` 是**宣告**，不是**設定**
 
@@ -167,6 +202,10 @@ HTML5 **不再依賴 [[SGML-標準通用標記語言|SGML]] / [[DTD-文件類型
 ⚠️ 如果檔案實際存成 Big5 卻寫 `<meta charset="UTF-8">`，結果就是**亂碼** —— 宣告與事實不符。修的方法是改**存檔編碼**，不是改 meta。
 
 ⚠️ 而且 **HTTP header 的 charset 優先於 meta**。伺服器送 `Content-Type: text/html; charset=big5` 時，你在 HTML 裡怎麼寫 meta 都沒用。
+
+⚠️ **`<meta charset="UTF-16">` 是常見手誤，但瀏覽器會幫你擋掉。** 邏輯是：瀏覽器是靠「讀到 `<meta>` 這一行」才知道編碼，而這一行本身是 ASCII 字元，若檔案真是 UTF-16，連這行都讀不到。所以 WHATWG 規範規定：**meta 裡宣告 UTF-16BE／LE 時，瀏覽器一律改當 UTF-8 處理**。結果是：檔案存成 UTF-8 就能正常顯示，不會因此亂碼。但寫成 `UTF-16` 仍是誤導讀者的錯誤寫法，應改回 `UTF-8`。
+
+> ⚠️ 更正：對話中曾說「UTF-16 可能讓中文變成亂碼」。查規範後確認，meta 的 UTF-16 會被改成 UTF-8，真正會亂碼的是「存檔編碼與宣告不一致」（例如存成 Big5 卻宣告 UTF-8）。
 
 #### Unicode 跟 ASCII 差在哪
 
@@ -256,7 +295,32 @@ new TextEncoder().encode('中')  // [228, 184, 173] ← 3 bytes
 > [!important] 為什麼 charset 要放在 `<head>` 「最前面」?
 > 因為瀏覽器是**邊讀邊解碼**。它必須在讀到任何中文之前就知道編碼,否則前面那段已經用錯編碼解析了。規範要求 charset 宣告必須出現在**檔案前 1024 bytes 內**,所以慣例擺 `<head>` 第一行。
 
-### (c) 兩者的真正關係(一句話講清楚)
+### (b-2) `<meta name="viewport" content="width=device-width, initial-scale=1.0">` 在做什麼?
+
+上一節的 charset 是教瀏覽器「怎麼讀這份檔案的文字」；接著 head 裡第二個最常見的 `<meta>` 是教**手機瀏覽器「用多寬的畫面來排版」**。
+
+| 設定 | 所屬屬性 | 意思 |
+|---|---|---|
+| `name="viewport"` | `name` | 這則 meta 是在設定「視埠 (viewport，瀏覽器顯示網頁的那塊可視區域)」。<br>![[viewport-瀏覽器可視區域-紅框標註.png]]<br>紅框範圍就是 viewport：只有「網頁顯示的那塊」，不含上方的分頁列與網址列（Chrome 截圖，2026-11-29） |
+| `width=device-width` | `content` | 排版寬度＝**裝置本身的寬度**（例如 iPhone 約 390 CSS px），不要自己假裝成很寬 |
+| `initial-scale=1.0` | `content` | 頁面一載入的縮放倍率是 1 倍，不放大也不縮小 |
+
+**為什麼一定要寫？** 手機瀏覽器為了讓「沒做手機版的舊網站」也能看，預設會**假裝自己有約 980px 寬**，先用 980px 排好版，再整張縮小塞進手機螢幕（MDN 描述：640px 寬的手機可能用 980px 的虛擬 viewport 排版再縮小）。結果是：
+
+| | 沒寫 viewport | 有寫 `width=device-width` |
+|---|---|---|
+| 排版寬度 | 約 980px 的虛擬寬度，再縮小 | 裝置真實寬度（例如 390px） |
+| 字體看起來 | 小到要手指放大 | 正常大小 |
+| `@media (max-width: 600px)` | **永遠不會觸發**（因為排版寬度是 980） | 正常觸發 |
+| 響應式設計 | 失效 | 有效 |
+
+兩個值的分工：`width=device-width` 決定**排版寬度**，`initial-scale=1.0` 決定**初始縮放**。兩者通常一起寫，這是目前通用的標準寫法。
+
+> 這則 meta 的名稱 `viewport` **不在 WHATWG HTML 規範的標準 meta 名稱表裡**，是 Apple 為 iPhone Safari 先發明、各家瀏覽器再跟進的事實標準，目前以 MDN 的文件為主要參考。電腦版瀏覽器會直接忽略它，所以在電腦上看不出差別，要用 F12 的手機模擬模式（Ctrl+Shift+M）才看得到有沒有生效。
+
+寫在 charset 的下一行，兩者順序慣例是：`charset` 第一、`viewport` 第二、再來才是 `<title>`、`<link>`。
+
+### (c) `lang` 與 `charset` 的真正關係(一句話講清楚)
 
 > <mark style="background: #BBFABBA6;">`charset=UTF-8` 負責「讓中文字能正確被解碼、不變亂碼」;`lang=zh-TW` 負責「告訴機器這些字是台灣中文」。</mark>
 >
@@ -344,7 +408,19 @@ new TextEncoder().encode('中')  // [228, 184, 173] ← 3 bytes
 - **骨架** = `<html>`(根、放 lang)→ `<head>`(給機器的設定,不顯示)→ `<body>`(給人看的內容)。
 - **`lang` vs `charset` 是兩件事**:`lang=zh-TW` 宣告「內容是台灣中文」(無障礙/SEO),`charset=UTF-8` 宣告「bytes 用 UTF-8 解碼」(防亂碼)。能用 zh-TW 跟 charset 無關;能顯示中文靠 UTF-8。
 - **charset 要放 head 最前面**:瀏覽器邊讀邊解碼,必須在讀到中文前就知道編碼。
+- **viewport 緊接在 charset 後面**:`width=device-width` 讓手機用真實寬度排版，沒寫就用約 980px 虛擬寬度再縮小，media query 會失效。
+- **`<link>` 的 `rel` 與 `href` 分工**:`rel` 說關係（`stylesheet`），`href`（hypertext reference）給位置；把路徑塞進 `rel` 會被靜默忽略。
+- **漸層是圖片**:`linear-gradient()` 要放 `background` 或 `background-image`，放 `background-color` 會整行失效。
 - **語意化標籤**:為了無障礙、SEO、可維護性,優先用 `<header>/<main>/<article>` 而非一堆 `<div>`。
+
+## 資料來源（含查證時間）
+
+| 主題 | 連結 | 版本／時間 |
+|---|---|---|
+| meta 宣告 UTF-16 時改當 UTF-8 | https://html.spec.whatwg.org/multipage/parsing.html | WHATWG Living Standard，2026-11-29 查證（parsing 章節 prescan 與 change the encoding 兩處） |
+| viewport 預設約 980px 虛擬寬度、`device-width`、`initial-scale` | https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport | MDN 現行版，2026-11-29 查證（舊網址 Web/HTML/Viewport_meta_element 已失效） |
+| `<link>` 的 `rel="stylesheet"` 與 `href` 範例 | https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/link | MDN 現行版，2026-11-29 查證 |
+| `href` 縮寫為 Hypertext REFerence | 業界通稱（W3Schools 等教學站），規範只定義其為連結目標網址 | ⚠️ MDN 未明載縮寫全名，屬通稱，2026-11-29 |
 
 ## 相關筆記
 
