@@ -14,6 +14,8 @@ title: "CSS練習位置索引"
 | 用 div 拼數字「10」             | `C:\coding\JavaScript-practicing\while-loop.html` + `stylesheet.css`                                        | ⚠️ 放在 JavaScript-practicing 資料夾(命名不符,易迷路)         |
 | 漸層 gradient 十種寫法（2026-11-29） | `C:\coding\JavaScript-practicing\OM\addEventListener.html`（`#id1`、`#g-*`）+ `OM\stylle.css`（`.joy`）                    | a 原本 90deg → b 角度 → c `to bottom right` → d 硬邊色標 → e radial → f conic → g repeating → h 多層背景 → i `background-clip:text` 漸層字 → j 動畫流動；每行都有中文註解。踩過的坑見 [[HTML文件結構-DOCTYPE與骨架]] 的「漸層是圖片」 |
 
+> 漸層練習 j 項（會動的漸層）背後的 `background-size` 與 `background-position`、`@keyframes` from／to 怎麼對應，詳見互動筆記 [[background-position-點對點對齊-互動版]]。
+
 ## 待整理
 - `JavaScript-practicing/` 裡其實混了 CSS 練習(while-loop.html 的 100DaysCSS 數字),
   建議搬到專門的 CSS 練習資料夾,或在這份索引持續登記。
