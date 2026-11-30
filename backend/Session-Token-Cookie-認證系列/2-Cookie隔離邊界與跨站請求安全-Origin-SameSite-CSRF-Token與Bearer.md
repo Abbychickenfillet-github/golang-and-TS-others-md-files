@@ -6,12 +6,12 @@ tags: [gemini, backend, 資安, cookie, samesite, csrf, cors, jwt, devtools]
 sources:
   - https://gemini.google.com/app/e0228a3107b0433a
   - https://gemini.google.com/app/3d4429ab61f43591
-updated: 2026-09-01
+updated: 2026-11-30
 ---
 
 # Cookie 的隔離邊界與跨站請求安全 — Origin、SameSite、CSRF Token 與 Bearer 的分工
 
-> 本篇重點 a–s，共 19 個。
+> 本篇重點 a–x，共 24 個；補充項 (d-2)(d-3)(d-4)(h-2)(h-3) 掛在對應的重點下。
 >
 > 這篇要回答的是四個很容易混在一起的問題：<mark style="background: #FFF3A3A6;">不同網站的 Cookie 同名會不會打架</mark>、<mark style="background: #FFF3A3A6;">SameSite 到底在管什麼</mark>、<mark style="background: #FFF3A3A6;">為什麼「藏起 Endpoint」不算防禦</mark>、以及 <mark style="background: #FFF3A3A6;">Cookie 自動夾帶跟 Bearer 手動夾帶的風險為什麼是相反的</mark>。
 
@@ -28,6 +28,43 @@ updated: 2026-09-01
 (c) 決定一支 Cookie「存到哪、要不要送出去」的是它的 <mark style="background: #ADCCFFA6;">`Domain`</mark> 與 <mark style="background: #ADCCFFA6;">`Path`</mark> 兩個屬性，跟名稱撞不撞沒有關係。
 
 (d) <mark style="background: #FF5582A6;">SameSite 不是用來劃分網域、也不是用來解決同名衝突的。</mark>這是最常見的誤解。`SameSite`（`Strict` ／ `Lax` ／ `None`）管的是<mark style="background: #BBFABBA6;">「當這個請求是從別的站發起的時候，瀏覽器要不要幫忙把這支 Cookie 塞進 Header」</mark>，目的是防 CSRF 與保護隱私。
+
+(d-2) SameSite 的 <mark style="background: #ADCCFFA6;">site（網站）</mark>不是 hostname，也不是 origin。MDN 定義：site 由<mark style="background: #ADCCFFA6;">可註冊網域（registrable domain）</mark>決定，也就是 Public Suffix List 的一筆，加上它前面那一段（例如 `theguardian.co.uk`、`bookshop.org`）。
+	所以換了 hostname 不一定是跨站：`app.example.com` 呼叫 `api.example.com` 是同 site，SameSite 不會限制。
+
+| 比較 | 結果 | 原因 |
+| --- | --- | --- |
+| `https://developer.mozilla.org` 與 `https://support.mozilla.org` | 同 site | 可註冊網域都是 `mozilla.org` |
+| `https://example.com:8080` 與 `https://example.com` | 同 site | 判斷 site 時忽略 port |
+| `https://developer.mozilla.org` 與 `https://example.com` | 跨 site | 可註冊網域不同 |
+| `http://example.com` 與 `https://example.com` | 處理 SameSite cookie 時算跨 site | MDN：這個情境把 scheme 也算進去（schemeful same-site）；只看網域則是同 site |
+
+	對照 (a)：origin 要 scheme、完整網域、port 全部相同，比 site 嚴格。同源政策（SOP）用 origin，SameSite 用 site。
+
+(d-3) <mark style="background: #ADCCFFA6;">`SameSite` 的三個值</mark>決定「從別的 site 發起的請求」要不要帶這支 cookie。同 site 發起的請求，三個值都帶。
+
+| 跨站發起的請求 | `Strict` | `Lax` | `None` |
+| --- | --- | --- | --- |
+| 使用者點連結進來（頂層導航，GET） | 不帶 | 帶 | 帶 |
+| 跨站頁面送出的表單 GET（頂層導航） | 不帶 | 帶 | 帶 |
+| 跨站頁面送出的表單 POST | 不帶 | 不帶 | 帶 |
+| `fetch()`、`<img>`、`<script>`、`<iframe>` | 不帶 | 不帶 | 帶 |
+| PUT、DELETE | 不帶 | 不帶 | 帶 |
+| 是否必須同時設 `Secure` | 否 | 否 | 是 |
+
+	`Lax` 放行要同時符合兩條（MDN）：一是頂層導航（網址列的網址會變），二是安全方法（不是 POST、PUT、DELETE）。
+	沒寫 SameSite 時，部分瀏覽器預設當 `Lax`，而且用較寬鬆版本：cookie 設定後 2 分鐘內的跨站 POST 也會帶。next-one 的 `createSession` 明確寫 `sameSite: 'lax'`，不受這條影響。
+
+(d-4) <mark style="background: #ADCCFFA6;">`SameSite=None`</mark> 的意思是「不限制發起者」：跨站請求照樣帶 cookie，所以 MDN 要求同時設 `Secure`（只在 https 送出）。用在 cookie 本來就要跨站收到的情境：
+
+| 情境 | 為什麼要 None |
+| --- | --- |
+| 網站嵌入第三方 iframe（影片、聊天、付款元件） | iframe 裡的請求對外層網站是跨站，要帶第三方自己的 cookie |
+| 前端與 API 在不同 site，`fetch` 用 `credentials: 'include'`（見 (h-2)） | 例如前端在 `a.com`、API 在 `b.com`，`Lax` 會擋掉 API 請求的 cookie |
+| 第三方網站用 POST 導回你的網站，回來時要帶登入狀態 | `Lax` 不放行跨站 POST |
+
+	代價：失去 SameSite 這層 CSRF（Cross-Site Request Forgery，跨站請求偽造）防線，要靠 CSRF token 與 Origin 校驗補。next-one 的前端與 `/api` 在同一個 Next.js 網站，不需要 `None`。
+	未查證：各家瀏覽器目前對第三方 cookie 的限制進度，不要假設 `None` 的 cookie 一定收得到。
 
 ### 二、在 F12 判讀一支 Cookie 是不是登入用的
 
@@ -46,7 +83,7 @@ updated: 2026-09-01
 
 ### 三、瀏覽器什麼時候會自動夾帶 Cookie
 
-(h) <mark style="background: #FFF3A3A6;">瀏覽器夾帶 Cookie 的唯一依據是「目標網址的 Domain 與 Path」，跟「誰發起這個請求」完全無關。</mark>使用者自己點連結、頁面裡的 `<img>`、第三方網站的 `fetch`、隱藏表單的自動送出，全部一視同仁。
+(h) <mark style="background: #FFF3A3A6;">瀏覽器用 Cookie 的 `Domain`、`Path`、`Secure` 比對目標網址，再用 `SameSite` 判斷「發起請求的頁面跟目標是不是同 site」。</mark>沒有 SameSite 限制時（`None`，或舊版瀏覽器的預設行為），使用者自己點連結、頁面裡的 `<img>`、第三方網站的 `fetch`、隱藏表單的自動送出，全部一視同仁地帶 cookie，CSRF 就是這樣成立。有 `Lax`／`Strict` 時，跨站發起的請求依 (d-3) 的表格被擋掉一部分。
 
 (h-2) <mark style="background: #ADCCFFA6;">fetch 的 `credentials` 選項</mark>決定瀏覽器「要不要把憑證附上、要不要接受回應的 `Set-Cookie`」。MDN 定義憑證是 Cookie、TLS 客戶端憑證、含帳密的認證標頭，這三樣是「或」的關係，不需要同時出現，一個開關管全部。
 	完整三個值（MDN 原意）：
@@ -58,6 +95,16 @@ updated: 2026-09-01
 | `include` | 跨來源也一律帶，此時伺服器必須回 `Access-Control-Allow-Credentials: true` 且 `Access-Control-Allow-Origin` 要點名來源，不能用 `*` |
 
 	注意：即使 `include`，`SameSite=Strict` 或 `Lax` 的 Cookie 在跨站請求仍不會送出。簡單請求會帶憑證直接送出，非簡單請求先送不帶憑證的 preflight。官方文件：[Request.credentials](https://developer.mozilla.org/en-US/docs/Web/API/Request/credentials)（最後修改 2025-05-19）、[Using Fetch](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch)（最後修改 2025-08-20）。實例見 next-one 的 `AIAnalysisSection.js`：`fetch('/api/timelogs', { credentials: 'include' })`。延伸見 [[express-http-server-socketio-cors]]。
+
+(h-3) <mark style="background: #FFF3A3A6;">Cookie 在 `Cookie` 請求標頭裡，不在 URL 裡。</mark>分享連結後面的 `?xxx=...` 是 URL 參數，由網站產生連結時寫進網址，點的人只是把整串網址送出。
+
+| 比較 | `Cookie` 標頭 | URL 的 query 參數 |
+| --- | --- | --- |
+| 誰放進請求 | 瀏覽器依 `Domain`、`Path`、`SameSite` 自動放 | 網站產生連結時寫進網址，網址被誰拿到就帶到哪 |
+| 跨站時 | 受 `SameSite` 限制 | 不受 `SameSite` 影響 |
+| 風險 | CSRF（見 (n)） | 網址會留在瀏覽器歷史、伺服器 log 與 `Referer`，把 session token 放進網址等於公開（一般實務說法，沒有對照 OWASP） |
+
+	未查證：Instagram 分享連結的參數實際編碼了什麼，這裡只說明它屬於 URL 參數而不是 cookie。
 
 (i) 比喻：<mark style="background: #D2B3FFA6;">Cookie 像是護照上的印章。只要你走過那道通關門（請求送到那個 Domain），警察（瀏覽器）就會自動把護照亮出來——哪怕是歹徒推你過門的，護照還是會被亮出來。</mark>
 
@@ -127,9 +174,43 @@ fetch('https://api.your-app.com/v1/user/profile', {
 
 (s) <mark style="background: #D2B3FFA6;">一句話記法</mark>：<mark style="background: #BBFABBA6;">Cookie 是瀏覽器的親生兒子，到哪都自動跟著；Authorization Header 是前端手動裝進行李箱的東西，惡意網站摸不到你的行李箱。</mark>所以選哪一種不是「哪個比較安全」，而是「你要防的是 CSRF 還是 XSS」——兩邊都要做。
 
+(t) **沒有一定誰比較好**：上表兩邊防的是不同的攻擊，選哪個看「誰在用你的 API」。（⚠️ 場景對照是一般實務說法，沒有重讀 OWASP。）
+
+| 場景 | 較常用 | 原因 |
+| --- | --- | --- |
+| 同一個網站的前端，打自家後端（本專案） | `HttpOnly` ＋ `Secure` ＋ `SameSite` 的 cookie | token 全程由瀏覽器搬運，JS 不碰，XSS 讀不走；CSRF 用 `SameSite` 與 CSRF token 擋 |
+| 行動 App、第三方程式、跨網域 API | `Authorization: Bearer` | 沒有瀏覽器自動夾帶，不受 CSRF 影響；代價是 token 要放在程式讀得到的地方 |
+
+(u) 三句話逐句對照：
+
+| 說法 | 判斷 | 補充 |
+| --- | --- | --- |
+| 自動夾帶是 CSRF 的成因，也是 HttpOnly 能成立的前提 | 正確 | token 全程由瀏覽器搬運：`Set-Cookie` → cookie 保管區 → `Cookie` 標頭，JS 不需要碰 |
+| `httpOnly: true` ＝ 不能用 `document.cookie` 讀 | 正確 | 只擋 JS 讀取；請求照樣會帶，DevTools 看得到值 |
+| XSS 時，（CSRF）就偷不走 cookie？ | 前半對，括號要拿掉 | XSS 與 CSRF 是兩種不同的攻擊；HttpOnly 擋「偷走 token 值」，擋不住「借用」 |
+
+(v) **XSS** 是惡意腳本跑在你自己的網站裡；**CSRF** 是別人的網站叫瀏覽器對你的網站發請求：
+
+| 情境 | HttpOnly cookie | 存在 localStorage 的 Bearer |
+| --- | --- | --- |
+| XSS（腳本在你的 origin） | 讀不到 token 值；但頁面開著時，腳本發同源請求會自動帶 cookie，等於借用身分；`SameSite` 擋不到，因為是同站請求 | 腳本直接讀走，之後在任何地方、到過期前都能用 |
+| CSRF（別人的網站發請求） | 瀏覽器自動帶，靠 `SameSite` 與 CSRF token 擋 | 帶不上，因為不是自動夾帶 |
+
+(w) **Cookie 標頭在 request 還是 response？兩邊都有，方向相反**：
+
+| 方向 | 標頭 | 在 DevTools 哪裡看 |
+| --- | --- | --- |
+| 伺服器 → 瀏覽器 | `Set-Cookie` | Network → 點該請求 → Headers → 捲到 Response Headers |
+| 瀏覽器 → 伺服器 | `Cookie` | 之後的請求的 Request Headers；登入前還沒存過 cookie，就沒有這一行 |
+| 存好的結果 | （不是標頭） | Application → Cookies，有 HttpOnly、Secure、SameSite 欄位 |
+
+(x) **Secure 擋中間人偷看，跟 LAN 那篇有關**：同 Wi-Fi 的人用 ARP 欺騙卡在中間時，http 請求（含 `Cookie` 標頭）是明文；`Secure` 讓瀏覽器不在 http 上送出該 cookie，HTTPS 讓路上看到的是密文，兩者要一起。見 [[公用Wi-Fi為什麼能偷看Cookie-明文HTTP-ARP欺騙與WPA2-Personal-互動版]]。
+
 ## ⚠️ 存疑／更正
 
 - Gemini 在對話裡把 `_ybar_latest_match` 說成「第三方元件或分析模組的狀態紀錄」，語氣是推測而非確認。<mark style="background: #FF5582A6;">實際判定請以該 Cookie 的 Domain 與該站的隱私權政策為準</mark>，不要把 AI 的猜測當成定論。可靠的做法是查該站的 Cookie 政策頁，或用 Cookiepedia 這類資料庫反查。
+- ⚠️ (h) 原本寫「唯一依據是目標網址的 Domain 與 Path，跟誰發起完全無關」，那是 SameSite 出現之前的講法，Gemini 對話沒有交代。2026-11-30 對照 [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) 後改寫：跨站發起的請求要不要帶 cookie，由 `SameSite` 決定。
+- ⚠️ next-one 的 `lib/jwt-session.js` 原註解把 `sameSite: 'lax'` 寫成「最鬆散：允許跨站請求」，不準確。`Lax` 只放行頂層導航的安全方法，最鬆的是 `None`，註解已更正（見 (d-3)）。
 - 對話中提到「改用 Authorization Header 就不會被自動夾帶」是正確的，但<mark style="background: #FF5582A6;">Gemini 沒有提醒的是：把 JWT 放進 LocalStorage 會把風險從 CSRF 換成 XSS，並不是無腦升級。</mark>業界目前較推薦的折衷是「Access Token 放記憶體 ＋ Refresh Token 放 `HttpOnly` ＋ `SameSite=Strict` 的 Cookie」，見 [[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]。
 - ⚠️ 上表「Bearer 比較安全」容易讀成「多一個 `Bearer ` 前綴就比較安全」，這是誤解。`Bearer` 只是 HTTP 驗證的**方案名稱**（RFC 6750），意思是「持有（bear）這張憑證的人就視為本人」，cookie 裡的 token 也是同樣的性質。差別在**誰負責把 token 放進請求**：cookie 是瀏覽器自動放，所以惡意網站發請求時也會跟著帶出去（CSRF）；Bearer 是前端 JS 手動放，惡意網站放不進去，但 token 必須存在 JS 讀得到的地方（記憶體、localStorage），一旦網站有 XSS 就會被讀走。
 - ⚠️ 上表「同源政策隔離了 JS 記憶體空間」只防**別的網站**的 JS。XSS 是惡意腳本跑在**你自己的網站**裡，同源政策擋不住它，所以記憶體裡的 token 一樣讀得到。
@@ -153,6 +234,7 @@ fetch('https://api.your-app.com/v1/user/profile', {
 - [[ClickFix社交工程攻擊-假驗證碼誘騙貼上PowerShell與網站被注入的處置]] — 同上，並且那篇有 F12 Application 分頁的實機截圖，可以搭配本篇 (e) 一起看。
 - [[XMLHttpRequest-CORS-explanation]] — (l) 提到 CORS 是防線之一，那篇解釋 CORS 的預檢請求與同源判定細節。
 - [[1-JWT_TOKEN_EXPLANATION]] — (q) 的 `Bearer ${userToken}` 裡那串東西的內部結構（Header／Payload／Signature）在那篇。
+- [[6-next-one-jwt-session-review]] — (d-3)(d-4) 講的 `SameSite` 在 next-one 的 `createSession` 裡怎麼設、為什麼用 `lax`。
 
 ## 各對話來源（原文）
 
@@ -206,7 +288,8 @@ fetch('https://api.your-app.com/v1/user/profile', {
 | Gemini 對話〈Cookie 隔離與登入狀態解析〉 | https://gemini.google.com/app/e0228a3107b0433a | 對話日期 2026-08-31，擷取於 2026-09-01 |
 | Gemini 對話〈瀏覽器 Cookie 與請求安全解析〉 | https://gemini.google.com/app/3d4429ab61f43591 | 對話日期 2026-08-31，擷取於 2026-09-01 |
 | MDN — Using HTTP cookies（`Domain`、`Path`、`SameSite` 屬性定義） | https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies | MDN 文件，查證於 2026-09-01 |
-| MDN — Set-Cookie `SameSite` 指令 | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie | MDN 文件，查證於 2026-09-01 |
+| MDN — Set-Cookie `SameSite` 指令（Strict／Lax／None 定義、Lax 預設的 2 分鐘 POST 例外） | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie | MDN 文件，查證於 2026-09-01，(d-3) 部分於 2026-11-30 重新核對 |
+| MDN Glossary — Site（可註冊網域、port 忽略、schemeful same-site） | https://developer.mozilla.org/en-US/docs/Glossary/Site | 頁面標示最後修改 2026-01-05，查證於 2026-11-30 |
 | MDN — Same-origin policy（Origin ＝ Protocol ＋ Domain ＋ Port） | https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy | MDN 文件，查證於 2026-09-01 |
 | OWASP — Cross-Site Request Forgery Prevention Cheat Sheet | https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html | OWASP Cheat Sheet Series，查證於 2026-09-01 |
 | RFC 6265bis — Cookies: HTTP State Management Mechanism（`SameSite` 規範來源） | https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/ | IETF 草案，查證於 2026-09-01 |
@@ -216,4 +299,4 @@ fetch('https://api.your-app.com/v1/user/profile', {
 
 ---
 
-*由 Gemini 對話自動整理 · 更新於 2026-09-01*
+*由 Gemini 對話自動整理 · 更新於 2026-11-30（補 SameSite 三個值與 site 定義）*
