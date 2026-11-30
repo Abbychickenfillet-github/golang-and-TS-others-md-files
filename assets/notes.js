@@ -253,12 +253,21 @@
         body.appendChild(document.createElement('br'));
         body.appendChild(la);
       }
+      var pimg = null;   // 有 data-img 的詞：釘住的卡片裡也放同一張圖
+      if (el.dataset.img) {
+        pimg = document.createElement('img');
+        pimg.className = 'tiphover-img';
+        pimg.src = el.dataset.img;
+        pimg.alt = el.dataset.imgAlt || el.textContent;
+        body.appendChild(pimg);
+      }
 
       card.appendChild(head); card.appendChild(body);
       document.body.appendChild(card);
       card.style.left = (r.left + r.width / 2 - card.offsetWidth / 2) + 'px';
       card.style.top = (r.bottom + 10) + 'px';
       clamp(card);
+      if (pimg && !pimg.complete) pimg.addEventListener('load', function () { clamp(card); });   // 圖載入後卡片變高，要再夾回視窗內
       card.addEventListener('pointerdown', function () { card.style.zIndex = ++z; });
 
       var ox = 0, oy = 0;
@@ -309,14 +318,16 @@
   /* ---------- 3b. .term[data-link]：滑過浮出「可以點連結」的說明卡 ----------
      語法：<span class="term" data-def="說明" data-link="網址" data-link-text="連結文字">詞</span>
            <span class="term" data-def="說明" data-float>詞</span>   ← 只要浮動卡片、不帶連結
-     .term 原本的 CSS 提示框是 ::after，不能放連結，也會被 overflow:hidden 的容器切掉，所以有 data-link
-     或 data-float 的詞改由這張真正的元素卡片負責（外觀沿用 .tipcard，掛在 body 上不會被切）。
+           <span class="term" data-def="說明" data-img="圖片網址" data-img-alt="圖片說明">詞</span>   ← 卡片裡多一張圖（例如 CSS box model 圖）
+     .term 原本的 CSS 提示框是 ::after，不能放連結，也會被 overflow:hidden 的容器切掉，所以有 data-link、
+     data-float 或 data-img 的詞改由這張真正的元素卡片負責（外觀沿用 .tipcard，掛在 body 上不會被切）。
+     data-img 的路徑相對於「目前這份 HTML」，跟 <img src> 的規則相同；圖片載入完成後會重新計算卡片位置。
      用事件委派，之後才動態產生的 .term 也有效。兩個屬性都沒有的詞完全不受影響。
      滑鼠從詞移到卡片上不會消失；離開 180ms 後才收起；Esc、點擊詞、捲動都會收起。 */
   function initTermLinks() {
     var card = null, cur = null, timer = null;
 
-    function termOf(n) { return n && n.closest ? n.closest('.term[data-link], .term[data-float]') : null; }
+    function termOf(n) { return n && n.closest ? n.closest('.term[data-link], .term[data-float], .term[data-img]') : null; }
     function inCard(n) { return !!(card && n && card.contains(n)); }
     function hide() {
       clearTimeout(timer);
@@ -347,16 +358,29 @@
         b.appendChild(document.createElement('br'));
         b.appendChild(a);
       }
+      var img = null;                                   // data-img：卡片裡的圖片（沒有就維持 null）
+      if (el.dataset.img) {
+        img = document.createElement('img');
+        img.className = 'tiphover-img';
+        img.src = el.dataset.img;                       // 路徑相對於目前這份 HTML
+        img.alt = el.dataset.imgAlt || el.textContent;  // 沒寫說明就用詞本身當替代文字
+        b.appendChild(img);
+      }
       c.appendChild(b);
       document.body.appendChild(c);
 
-      var r = el.getBoundingClientRect();
-      var cw = c.offsetWidth, ch = c.offsetHeight;
-      var left = Math.min(Math.max(8, r.left + r.width / 2 - cw / 2), innerWidth - cw - 8);
-      var top = r.bottom + 6;
-      if (top + ch > innerHeight - 8) top = Math.max(8, r.top - ch - 6);   // 下方放不下就翻到上方
-      c.style.left = left + 'px';
-      c.style.top = top + 'px';
+      /** 依詞的位置放置卡片：水平置中且不超出視窗；下方放不下就翻到上方 */
+      function place() {
+        var r = el.getBoundingClientRect();
+        var cw = c.offsetWidth, ch = c.offsetHeight;
+        var left = Math.min(Math.max(8, r.left + r.width / 2 - cw / 2), innerWidth - cw - 8);
+        var top = r.bottom + 6;
+        if (top + ch > innerHeight - 8) top = Math.max(8, r.top - ch - 6);
+        c.style.left = left + 'px';
+        c.style.top = top + 'px';
+      }
+      place();
+      if (img && !img.complete) img.addEventListener('load', place);   // 圖片載入後卡片變高，要重新計算位置
       card = c; cur = el;
     }
 

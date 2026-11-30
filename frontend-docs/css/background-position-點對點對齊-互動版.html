@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>background-position：背景圖的 p% 點，對齊方塊的 p% 點</title>
+<title>background-position：背景圖的百分比位置，對齊方塊的百分比位置</title>
 <link rel="stylesheet" href="../../assets/note-theme.css">
 <style>
   /* 本頁只放「本頁專用」的版面；顏色一律用 note-theme.css 的變數，新增顏色才用 oklch() */
@@ -33,7 +33,7 @@
   .verdict{margin-top:8px;padding:8px 12px;border-radius:8px;font-size:.9rem;font-weight:600}
   .verdict.ok{background:var(--okbg);color:var(--ok);border:1px solid var(--ok)}
   .verdict.no{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
-  /* 第 6 節的 demo 方塊：背景圖是 44px 的小圖塊，不重複，才看得出位置 */
+  /* 第 7 節的 demo 方塊：背景圖是 44px 的小圖塊，不重複，才看得出位置 */
   .gh{font-size:.98rem;margin:16px 0 4px;padding-left:8px;border-left:3px solid var(--accent)}
   .gnote{font-size:.86rem;color:var(--sub);margin:0 0 8px}
   .demos{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:8px 0 14px}
@@ -54,6 +54,19 @@
   details{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;background:var(--card)}
   summary{cursor:pointer;font-weight:600;font-size:.93rem}
   details p{color:var(--sub);font-size:.88rem;margin:8px 0 0}
+  /* 第 1 節的「百分比位置定義」卡：用單一主色的左邊框與淡底，讓定義比一般段落醒目 */
+  .def{border-left:5px solid var(--accent);background:var(--soft);border-radius:0 10px 10px 0;padding:10px 16px;margin:8px 0 14px}
+  .def p{margin:4px 0;font-size:.95rem}
+  .def p.small{font-size:.85rem;color:var(--sub)}
+  /* 本頁的程式碼區塊：註解很多，行太長時自動換行，不要橫向捲動 */
+  .card pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  /* 連連看的選項列：每一個有虛線的名稱，點一下會畫線連到圖中對應的位置 */
+  .chips{display:flex;flex-wrap:wrap;gap:8px 20px;margin:8px 0 10px;font-size:.88rem}
+  /* link-lines.js 對 HTML 元素加外框；SVG 內部元素不吃 outline，所以改用發光效果標出目標 */
+  svg .ll-target{outline:none;background:none;filter:drop-shadow(0 0 5px var(--accent))}
+  /* 1-5 的真實 CSS 對照條：同一組 background-size，只換 background-position */
+  .strips{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:6px 0 14px}
+  .strip{height:46px;border:2px dashed var(--ink);border-radius:6px;background:linear-gradient(90deg,#00c6ff,#0072ff,#00c6ff);background-size:300% 100%}
   .toolbar{margin-bottom:14px}
   .toolbar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 16px;cursor:pointer;font-size:.85rem}
   footer{padding:12px 0 0;color:var(--sub);font-size:.85rem}
@@ -63,27 +76,144 @@
 <body>
 <div class="wrap">
 
-<h1>background-position：背景圖的 p% 點，對齊方塊的 p% 點</h1>
-<div class="sub">主軸圖只有一張（第 2 節），後面的表格、數線、時間表全都指回它；第 5、6 節補座標系動畫與關鍵字／長度／百分比的 demo · 對應程式碼：<code>OM/addEventListener.html</code> 的 <code>#g-anim</code> 與 <code>@keyframes flow</code></div>
+<h1>background-position：背景圖的百分比位置，對齊方塊的百分比位置</h1>
+<div class="sub">從零開始：第 1 節定義百分比位置與名詞；第 3 節的主軸圖把水平與垂直一起調，後面的表格、數線、時間表全都指回它；第 6、7 節補座標系動畫與關鍵字／長度／百分比的 demo · 範例程式碼：<code>OM/addEventListener.html</code> 的 <code>#g-anim</code> 與 <code>@keyframes flow</code></div>
 
 <div class="card">
-  <h2>1. 先分清三組「兩個東西」</h2>
-  <p class="bridge">上一輪講解把 position 的兩個值、公式裡的兩個尺寸、對齊的兩個點混在一起講，所以先把它們拆開，後面看圖就不會搞混。</p>
+  <h2>1. 先從零開始：background-position 的百分比是什麼</h2>
+  <p class="bridge">CSS 的背景圖可以比方塊大，也可以比方塊小，所以瀏覽器需要一條規則，決定「這張圖要擺在方塊的哪個位置」。這條規則就是 <code>background-position</code>，它最常見的寫法是百分比。這一節先附上完整原始碼，每個屬性與值的用途都寫在註解裡，再講名詞與百分比位置的定義，最後套回原始碼。不需要先看過其他筆記。</p>
+
+  <h3 class="gh">1-1　原始碼：一個會流動的漸層</h3>
+  <p style="font-size:.9rem;margin:0 0 6px">下面是練習檔 <code>OM/addEventListener.html</code> 裡 <code>#g-anim</code> 的完整相關程式碼，原檔的長註解換成精簡版。註解裡的 <b>W</b> 是方塊寬，<b>H</b> 是方塊高，後面所有算式都用這兩個字母。</p>
+<pre>&lt;!-- HTML：這個 div 就是「方塊」；id 讓 #g-anim 的規則套用，class 讓 .g 的規則套用 --&gt;
+&lt;div id="g-anim" class="g"&gt;j. 會動的漸層：background-size + animation&lt;/div&gt;
+
+.g{
+  /* 沒有寫 width：div 是 block 元素，width 預設 auto，會撐滿父層（body）的寬度，
+     視覺上等於 100% 寬（差別：auto 會把 <span class="term" tabindex="0" data-def="padding 是內容（content）與邊框（border）之間的空白，背景預設會鋪到這裡。CSS box model 由外到內是 margin、border、padding、content。紅虛線框是 padding box，background-position 預設以它為準。" data-img="../../obsidian-attachment/css-box-model.svg" data-img-alt="CSS box model：margin、border、padding、content 四層，紅虛線框是 padding box" data-link="https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Box_model/Introduction" data-link-text="MDN：Introduction to the CSS box model（2026-09-22 修訂）">padding</span> 算進去，不會像 width:100% 那樣超出父層）。
+     這個寬度就是方塊寬 W；body 預設有 8px 外距，所以 W 約等於視窗寬 − 16px */
+  /* 方塊高：70px ＋ 上下 padding 各 6px，所以 H ＝ 82px */
+  height: 70px;
+  margin: 6px 0;
+  /* 背景圖以 padding 範圍為準；左右 padding 已包含在撐滿的 W 裡，不會讓 W 變大 */
+  padding: 6px 10px;
+  color: #fff;
+  font: 700 16px/1.4 sans-serif;
+}
+#g-anim{
+  /* 背景圖本身是一張漸層；三個色標沒寫位置，均分在圖的 0%、50%、100%；頭尾同色，接縫才看不出來 */
+  background: linear-gradient(90deg, #00c6ff, #0072ff, #00c6ff);
+  /* 背景圖大小：第 1 個值 300% → 圖寬 3W（方塊寬的 3 倍）；第 2 個值 100% → 圖高 ＝ H */
+  background-size: 300% 100%;
+  /* 動畫：套用名為 flow 的 @keyframes，一輪 4 秒、等速（linear）、無限重複 */
+  animation: flow 4s linear infinite;
+  /* 沒有寫 background-repeat → 預設 repeat：圖會左右重複鋪，圖移動時方塊不會露出空白 */
+}
+@keyframes flow{
+  /* 起點：x 值 0% → 圖的 0% 位置（最左邊）對齊方塊的 0% 位置（最左邊）
+           y 值 50% → 圖高 ＝ 方塊高，y 寫多少結果都一樣 */
+  from{ background-position: 0% 50%; }
+  /* 終點：x 值 150% → 圖的 150% 位置對齊方塊的 150% 位置（不是對齊方塊的 0%） */
+  to{ background-position: 150% 50%; }
+}</pre>
+  <p style="font-size:.9rem">動畫跑的時候，瀏覽器每一瞬間都算出一個介於 from 與 to 之間的 x 值，用它重新擺放背景圖，圖在方塊後面滑動，看起來就是顏色在流動。接下來要回答 4 個問題：<code>0%</code> 把圖放在哪裡？<code>150%</code> 把圖放在哪裡？為什麼 size 要 300%？圖高已經等於方塊高，為什麼 y 還要寫 50%？</p>
+
+  <h3 class="gh">1-2　先認識 4 個名詞</h3>
   <table>
-    <thead><tr><th>哪一組兩個東西</th><th>是哪兩個</th><th>剛才動畫裡的實際情況</th></tr></thead>
+    <thead><tr><th>名詞</th><th>意思</th><th>範例</th></tr></thead>
     <tbody>
-      <tr><th scope="row">a. background-position 的兩個值</th><td>第 1 個值是 x（水平），第 2 個值是 y（垂直）</td><td><code>from{ background-position: 0% 50% }</code> 的 <code>0%</code> 是 x、<code>50%</code> 是 y。動畫只改 x，y 固定 50%，所以剛才看到的全是水平方向，才會一直在講寬度</td></tr>
-      <tr><th scope="row">b. 偏移公式裡的兩個尺寸</th><td>x 方向用「方塊寬」與「背景圖寬」，y 方向用「方塊高」與「背景圖高」</td><td>公式是（方塊 − 背景圖）× p；水平算寬度、垂直算高度，兩個方向規則相同</td></tr>
-      <tr><th scope="row">c. 對齊的兩個點</th><td>背景圖上的 p% 點、方塊上的 p% 點</td><td>兩個點疊在同一個位置，背景圖就被「釘」在那裡了</td></tr>
-      <tr><th scope="row">d. background-size 的兩個值</th><td>第 1 個值是背景圖的寬，第 2 個值是背景圖的高</td><td><code>background-size: 300% 100%</code> 表示圖寬是方塊寬的 3 倍、圖高等於方塊高</td></tr>
+      <tr><th scope="row">方塊</th><td>設定了 <code>background</code> 的那個 HTML 元素。背景圖預設以方塊的 padding 範圍為準（CSS 規範稱為 background positioning area，背景定位區），本篇簡稱「方塊」</td><td>1-1 的 <code>&lt;div id="g-anim" class="g"&gt;</code>，寬 W、高 H</td></tr>
+      <tr><th scope="row">背景圖</th><td><code>background-image</code> 指定的那張圖。漸層（例如 <code>linear-gradient()</code>）在 CSS 裡也算一張圖，所以也能被移動</td><td><code>linear-gradient(90deg, #00c6ff, #0072ff, #00c6ff)</code></td></tr>
+      <tr><th scope="row">background-size</th><td>決定「背景圖有多大」。寫兩個值：第 1 個是圖寬，第 2 個是圖高。百分比是跟「方塊自己的寬、高」比，不是跟瀏覽器視窗比</td><td><code>background-size: 300% 100%</code>：圖寬是方塊寬的 3 倍，圖高等於方塊高</td></tr>
+      <tr><th scope="row">background-position</th><td>決定「背景圖擺在方塊的哪裡」。寫兩個值：第 1 個是 x（水平方向），第 2 個是 y（垂直方向）。百分比值（例如 0%、150%）決定圖與方塊怎麼對齊</td><td><code>background-position: 0% 50%</code>：x 是 0%，y 是 50%</td></tr>
+      <tr><th scope="row">background-origin</th><td>決定「方塊」指哪一圈，也就是 position 的 0% 從哪裡開始算。預設是 <code>padding-box</code>（邊框內側，含 padding 與 content），所以本篇的「方塊」就是這一圈。三個值的圖解與可操作 demo 見 <a href="CSS-background-屬性總整理-互動版.html#sec-oc">background 屬性總整理的第 4 節</a></td><td>本篇的「方塊」＝ padding-box 那一圈</td></tr>
     </tbody>
   </table>
-  <p class="bridge">所以 size 的兩個值決定「圖有多大」，position 的兩個值決定「圖放哪」。第 2 節把這兩組值放在同一張圖上調。</p>
+
+  <h3 class="gh">1-3　百分比位置的定義（先只看水平方向）</h3>
+  <div class="def">
+    <p><b>背景圖上的百分比位置</b>：從背景圖的左邊往右量，量到「<b>圖寬 × 百分比</b>」的地方。例如圖寬是 3W、百分比是 150%，就是量到 3W × 150% ＝ 4.5W 處。</p>
+    <p><b>方塊上的百分比位置</b>：從方塊的左邊往右量，量到「<b>方塊寬 × 百分比</b>」的地方。同樣是 150%，就是量到 W × 150% ＝ 1.5W 處。</p>
+    <p><b>background-position 做的事</b>：瀏覽器移動背景圖，讓「圖上的百分比位置」與「方塊上的百分比位置」（兩者用同一個百分比）疊在同一個地方。</p>
+    <p class="small">這裡的「圖寬」「方塊寬」要先查清楚：方塊寬 W 是撐滿父層的寬度，圖寬 3W 來自 <code>background-size: 300%</code>。垂直方向（第 2 個值 y）規則相同，只要把「寬」換成「高」、「左邊」換成「上邊」。百分比是 0% 時，對齊的是兩者的最左邊；是 50% 時，對齊的是兩者的正中心；是 100% 時，對齊的是兩者的最右邊。</p>
+  </div>
+  <p class="bridge">定義是文字，下面這張圖照 1-1 的原始碼畫出來：方塊寬 W，<code>background-size: 300%</code> 讓背景圖寬 3W（圖是方塊的 3 倍寬）。長度一律用 W 當單位，不換算成 px，因為 W 會隨視窗寬度改變。拖動滑桿改變 <code>background-position</code> 的第 1 個值，看紅點怎麼同時落在兩條橫條的同一個百分比位置上。<b>點一下下面有虛線的名稱</b>，會畫線連到圖中對應的位置。</p>
+  <div class="chips">
+    <span class="ll-src" tabindex="0" data-link-to="#is-box">方塊（寬 W）</span>
+    <span class="ll-src" tabindex="0" data-link-to="#is-img"><code>background-size: 300%</code>（圖寬 3W）</span>
+    <span class="ll-src" tabindex="0" data-link-to="#is-dots"><code>background-position</code> 百分比的兩個位置</span>
+  </div>
+  <div class="fig" style="margin-bottom:12px"><svg id="introSvg" viewBox="0 0 760 305" role="img" aria-label="背景圖與方塊的百分比位置對齊示意圖（只看水平方向，背景圖寬 3W）"></svg></div>
+  <div class="grid2">
+    <div>
+      <div class="row"><label for="ip">position 的第 1 個值（x）</label><input type="range" id="ip" min="0" max="150" step="10" value="50"><output id="oip"></output></div>
+      <div class="btns">
+        <button type="button" class="ipre" data-p="0">0%</button>
+        <button type="button" class="ipre" data-p="50">50%</button>
+        <button type="button" class="ipre" data-p="100">100%</button>
+        <button type="button" class="ipre" data-p="150">150%（to 的值）</button>
+      </div>
+    </div>
+    <div class="calc" id="introCalc"></div>
+  </div>
+
+  <h3 class="gh">1-4　容易誤會的地方</h3>
+  <table>
+    <thead><tr><th>常見的想法</th><th>實際上</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">「百分比就是把圖往右移那麼多的距離」</th><td>偏移量是（方塊寬 − 圖寬）× 百分比，括號的正負決定方向。圖比方塊大（本例圖 3W、方塊 W），括號是 −2W，百分比越大，圖越往<b>左</b>跑；圖比方塊小，括號是正數，百分比越大，圖越往右跑；兩者一樣寬，括號是 0，圖不會動</td></tr>
+      <tr><th scope="row">「圖一定要比方塊大，才能像跑步機一樣循環」</th><td>圖比方塊大或小都能動，只有兩者一樣寬時不會動。跑步機的接縫來自 <code>repeat</code>：偏移量剛好等於一個圖寬時，下一張圖正好接上。本例 150% 的偏移是 −3W，剛好是一個圖寬（3W），所以 to 與 from 的畫面相同。換成別的 <code>background-size</code>，就要改百分比才接得上</td></tr>
+      <tr><th scope="row">「50% 就是把圖的左邊放到方塊 50% 的地方」</th><td>那是長度值（例如 <code>120px</code>）的行為。百分比是「圖上的 50% 位置」對齊「方塊上的 50% 位置」，所以圖的中心會落在方塊的中心，圖的左邊在哪裡由圖寬決定</td></tr>
+      <tr><th scope="row">「百分比只跟圖寬有關」</th><td>同時用到兩個寬度：方塊寬與圖寬。兩者相等時，偏移永遠是 0，百分比怎麼改畫面都不會動（第 5 節會推導）</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="gh">1-5　套回 1-1 的原始碼：from 與 to 各對齊哪裡</h3>
+  <p class="bridge">1-3 的定義已經夠用了，現在套回 1-1 的 from、to 兩行。下圖畫出 from（<code>0%</code>）與 to（<code>150%</code>）兩個時間點：W 是方塊寬，背景圖寬是 3W（<code>background-size: 300%</code>），淡色的圖是 repeat 鋪出來的重複圖。虛線框住的那一段，就是方塊裡實際看到的畫面。<b>點一下下面有虛線的屬性</b>，會畫線連到圖中它控制的地方。</p>
+  <div class="chips">
+    <span class="ll-src" tabindex="0" data-link-to="#fg-box-from,#fg-box-to">方塊寬 W（<code>.g</code> 沒寫 width，撐滿父層）</span>
+    <span class="ll-src" tabindex="0" data-link-to="#fg-img-from,#fg-stops-from"><code>linear-gradient(90deg, #00c6ff, #0072ff, #00c6ff)</code></span>
+    <span class="ll-src" tabindex="0" data-link-to="#fg-img-from,#fg-over"><code>background-size: 300% 100%</code></span>
+    <span class="ll-src" tabindex="0" data-link-to="#fg-rep-from,#fg-rep-to">沒寫 <code>background-repeat</code>（預設 repeat）</span>
+    <span class="ll-src" tabindex="0" data-link-to="#fg-dot-from"><code>from{ background-position: 0% 50% }</code></span>
+    <span class="ll-src" tabindex="0" data-link-to="#fg-dot-to"><code>to{ background-position: 150% 50% }</code></span>
+  </div>
+  <div class="fig"><svg id="fgSvg" viewBox="-380 0 760 515" role="img" aria-label="from 0% 與 to 150% 兩個時間點，背景圖與方塊的對齊示意圖"></svg></div>
+  <p style="margin:12px 0 6px;font-size:.9rem">真實 CSS 的結果：兩個方塊的 <code>background-size</code> 都是 <code>300% 100%</code>，只有 <code>background-position</code> 不同，畫面完全一樣。</p>
+  <div class="strips">
+    <figure class="dc"><div class="strip" style="background-position:0% 50%"></div><figcaption><code>background-position: 0% 50%</code>（from）</figcaption></figure>
+    <figure class="dc"><div class="strip" style="background-position:150% 50%"></div><figcaption><code>background-position: 150% 50%</code>（to）</figcaption></figure>
+  </div>
+  <table>
+    <thead><tr><th>問題</th><th>答案</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>0%</code> 對齊的是兩者的中心點，還是最左側？</th><td><b>兩者的最左側</b>。百分比是 0% 時，「圖上的 0% 位置」就是圖的左邊緣，「方塊上的 0% 位置」就是方塊的左邊緣。要讓兩者的中心對齊，要寫 <code>50%</code></td></tr>
+      <tr><th scope="row">from 時，圖超出方塊的部分有多長？</th><td>圖寬 3W，方塊寬 W，超出的部分是 3W − W ＝ <b>2W（方塊寬的 200%）</b>，全部在方塊的右邊</td></tr>
+      <tr><th scope="row">from 時，方塊裡看到圖的哪一段？是什麼顏色？</th><td>看到圖的 <b>0%～33.3%</b>（W ÷ 3W）。三個色標均分在圖的 0%、50%、100%，所以 #00c6ff 只是圖的 0% 那一點，之後顏色連續變深，到圖的 33.3% 處是 #00c6ff 與 #0072ff 的 2/3 混合，約 <code>rgb(0, 142, 255)</code>，到圖的 50% 才是純 #0072ff。漸層是連續變化，沒有「前 1/3 都是淺藍、再接一段模糊邊界」這種分段</td></tr>
+      <tr><th scope="row">to 的 <code>150%</code> 是「圖的 150%」對齊「方塊的 0%」嗎？</th><td><b>不是</b>。同一個百分比同時用在兩邊：圖的 150% 位置對齊方塊的 150% 位置。圖的 150% 位置離圖左邊 1.5 × 3W ＝ 4.5W，方塊的 150% 位置離方塊左邊 1.5W，所以圖左邊要放在方塊左邊的<b>左側 3W</b> 處。算式是（W − 3W）× 150% ＝ −2W × 1.5 ＝ −3W：<b>2W 是圖比方塊多出來的長度</b>（括號裡的值），乘上 150% 才是偏移量 3W，負號代表往<b>左</b>。方塊的 150% 位置在方塊右邊外面，這是百分比超過 100% 時的正常現象</td></tr>
+      <tr><th scope="row">to 的結果長什麼樣？為什麼接得起來？</th><td>第 1 張圖的右邊緣（離圖左邊 3W）剛好落在方塊的左邊緣（−3W ＋ 3W ＝ 0）。方塊裡顯示的是 repeat 鋪出的<b>第 2 張圖的 0%～33.3%</b>，跟 from 的畫面完全相同；而且圖頭尾同色，所以動畫從 to 跳回 from 時看不出接縫。圖的 150% 位置剛好是第 2 張圖的正中間（#0072ff 最深的那一點）</td></tr>
+    </tbody>
+  </table>
 </div>
 
 <div class="card">
-  <h2>2. 主軸圖：拖動滑桿，看兩個 p% 點怎麼疊在一起</h2>
-  <p class="bridge">第 1 節的 a～d 四組值，在這張圖上都有對應的滑桿；紅點就是第 1 節 c 的「對齊點」，紅色虛線是它在水平與垂直方向的位置。</p>
+  <h2>2. 容易搞混的四組「兩個東西」</h2>
+  <p class="bridge">第 1 節只看了水平方向的一個百分比。實際寫 CSS 時，size 有兩個值、position 有兩個值、公式裡有兩組尺寸、對齊有兩個點，數字一多就容易混在一起，所以先拆成四組。</p>
+  <table>
+    <thead><tr><th>哪一組兩個東西</th><th>是哪兩個</th><th>以第 1 節的 flow 動畫為例</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">a. background-position 的兩個值</th><td>第 1 個值是 x（水平），第 2 個值是 y（垂直）</td><td><code>from{ background-position: 0% 50% }</code> 的 <code>0%</code> 是 x、<code>50%</code> 是 y。動畫只改 x，y 固定 50%，所以這個範例只需要看水平方向、只用到寬度</td></tr>
+      <tr><th scope="row">b. 偏移公式裡的兩個尺寸</th><td>x 方向用「方塊寬」與「背景圖寬」，y 方向用「方塊高」與「背景圖高」</td><td>公式是（方塊 − 背景圖）× 百分比；水平算寬度、垂直算高度，兩個方向規則相同</td></tr>
+      <tr><th scope="row">c. 對齊的兩個點</th><td>背景圖上的 百分比位置、方塊上的 百分比位置</td><td>兩個點疊在同一個位置，背景圖就被「釘」在那裡了</td></tr>
+      <tr><th scope="row">d. background-size 的兩個值</th><td>第 1 個值是背景圖的寬，第 2 個值是背景圖的高</td><td><code>background-size: 300% 100%</code> 表示圖寬是方塊寬的 3 倍、圖高等於方塊高</td></tr>
+    </tbody>
+  </table>
+  <p class="bridge">所以 size 的兩個值決定「圖有多大」，position 的兩個值決定「圖放哪」。第 3 節把這兩組值放在同一張圖上調。</p>
+</div>
+
+<div class="card">
+  <h2>3. 主軸圖：拖動滑桿，看兩個百分比位置怎麼疊在一起</h2>
+  <p class="bridge">第 1 節的圖只畫了水平的一條線；這張主軸圖把水平與垂直一起畫出來。第 2 節的 a～d 四組值，在這張圖上都有對應的滑桿；紅點就是第 2 節 c 的「對齊點」，紅色虛線是它在水平與垂直方向的位置。</p>
   <div class="fig" style="margin-bottom:14px"><svg id="main" viewBox="-100 0 1140 480" role="img" aria-label="背景圖與方塊的點對點對齊示意圖"></svg></div>
   <div class="grid2">
     <div>
@@ -111,12 +241,12 @@
 </div>
 
 <div class="card">
-  <h2>3. from 與 to 到底怎麼對到 position 的 p？</h2>
-  <p class="bridge">第 2 節的滑桿「動畫進度 t」就是時間；本節把 from、to 放到數線上，看動畫跑的時候 p 在數線上怎麼走，再看每個時間點對應到哪個偏移。</p>
-  <div class="fig"><svg id="line" viewBox="0 0 1000 150" role="img" aria-label="p 的數線：from、to 與目前位置"></svg></div>
-  <p style="margin:10px 0 4px;font-size:.92rem">對應規則只有一行：<code>p(t) ＝ from ＋ (to − from) × t</code>，t 是動畫進度（0～1）。<code>animation: flow 4s linear infinite</code> 的 <code>linear</code> 表示 t 隨時間等速增加，所以 p 也是等速在數線上走。</p>
+  <h2>4. from 與 to 到底怎麼對到 position 的 x 值？</h2>
+  <p class="bridge">第 3 節的滑桿「動畫進度 t」就是時間；本節把 from、to 放到數線上，看動畫跑的時候 x 值在數線上怎麼走，再看每個時間點對應到哪個偏移。</p>
+  <div class="fig"><svg id="line" viewBox="0 0 1000 150" role="img" aria-label="x 值的數線：from、to 與目前位置"></svg></div>
+  <p style="margin:10px 0 4px;font-size:.92rem">對應規則只有一行：<code>x(t) ＝ from ＋ (to − from) × t</code>，t 是動畫進度（0～1）。<code>animation: flow 4s linear infinite</code> 的 <code>linear</code> 表示 t 隨時間等速增加，所以 x 值也是等速在數線上走。</p>
   <table id="timeTable">
-    <thead><tr><th>時間</th><th>t（動畫進度）</th><th>p（position 的 x）</th><th>圖左邊相對方塊左邊的偏移</th></tr></thead>
+    <thead><tr><th>時間</th><th>t（動畫進度）</th><th>x 值（position 的第 1 個值）</th><th>圖左邊相對方塊左邊的偏移</th></tr></thead>
     <tbody></tbody>
   </table>
   <div class="verdict" id="verdict"></div>
@@ -126,29 +256,29 @@
     <tbody>
       <tr><th scope="row">from 是「從水平 1/3 的位置開始重複」</th><td><code>0%</code> 是背景圖的<b>最左邊</b>對齊方塊的最左邊</td><td>size 300% 讓方塊只露得出圖最左邊的 1/3；「看到 1/3」是結果，不是起點位置</td></tr>
       <tr><th scope="row">150% 是 300% 的中間點</th><td>150% 是 position 的值：圖寬 150% 處，對齊方塊寬 150% 處</td><td>300% 是 size（圖有多寬），150% 是 position（圖放哪），是兩個不同屬性。圖寬 150% 處落在第 2 張重複圖的正中間；圖的正中間在 position 裡要寫 <code>50%</code></td></tr>
-      <tr><th scope="row">圖高是滿版，為什麼 y 要寫 50%</th><td>y 寫 0%、50%、100% 結果完全一樣</td><td>圖高等於方塊高時，偏移 ＝（H − H）× y ＝ 0，沒有可移動的空間。寫 <code>50%</code> 只是 <code>center</code> 的慣例，只寫一個 x 值時 y 預設也是 center；y 要到 size 第 2 個值大於 100% 才有作用（第 2 節把滑桿「size 第 2 個值」拉到 200% 試試）</td></tr>
+      <tr><th scope="row">圖高是滿版，為什麼 y 要寫 50%</th><td>y 寫 0%、50%、100% 結果完全一樣</td><td>圖高等於方塊高時，偏移 ＝（H − H）× y ＝ 0，沒有可移動的空間。寫 <code>50%</code> 只是 <code>center</code> 的慣例，只寫一個 x 值時 y 預設也是 center；y 要到 size 第 2 個值大於 100% 才有作用（第 3 節把滑桿「size 第 2 個值」拉到 200% 試試）</td></tr>
     </tbody>
   </table>
 </div>
 
 <div class="card">
-  <h2>4. 為什麼是「點對點」：偏移公式是從這裡推出來的</h2>
-  <p class="bridge">第 3 節的偏移欄位是用公式算的，這一節把公式從「兩個點要重合」推導出來，順序有因果，所以用 1、2、3 編號。</p>
+  <h2>5. 為什麼是「點對點」：偏移公式是從這裡推出來的</h2>
+  <p class="bridge">第 4 節的偏移欄位是用公式算的，這一節把公式從「兩個點要重合」推導出來，順序有因果，所以用 1、2、3 編號。</p>
   <table>
     <thead><tr><th>步驟</th><th>做什麼</th><th>水平方向的結果</th></tr></thead>
     <tbody>
-      <tr><th scope="row">1</th><td>在背景圖上找 p% 的點，算它離圖左邊多遠</td><td>圖寬 × p</td></tr>
-      <tr><th scope="row">2</th><td>在方塊上找 p% 的點，算它離方塊左邊多遠</td><td>方塊寬 × p</td></tr>
-      <tr><th scope="row">3</th><td>要兩個點重合：圖左邊的位置 ＋ 圖寬 × p ＝ 方塊左邊的位置 ＋ 方塊寬 × p</td><td>圖左邊 − 方塊左邊 ＝ 方塊寬 × p − 圖寬 × p</td></tr>
-      <tr><th scope="row">4</th><td>整理成一個式子，這就是圖左邊相對方塊左邊的偏移</td><td><b>（方塊寬 − 圖寬）× p</b></td></tr>
+      <tr><th scope="row">1</th><td>在背景圖上找該百分比的位置，算它離圖左邊多遠</td><td>圖寬 × 百分比</td></tr>
+      <tr><th scope="row">2</th><td>在方塊上找該百分比的位置，算它離方塊左邊多遠</td><td>方塊寬 × 百分比</td></tr>
+      <tr><th scope="row">3</th><td>要兩個點重合：圖左邊的位置 ＋ 圖寬 × 百分比 ＝ 方塊左邊的位置 ＋ 方塊寬 × 百分比</td><td>圖左邊 − 方塊左邊 ＝ 方塊寬 × 百分比 − 圖寬 × 百分比</td></tr>
+      <tr><th scope="row">4</th><td>整理成一個式子，這就是圖左邊相對方塊左邊的偏移</td><td><b>（方塊寬 − 圖寬）× 百分比</b></td></tr>
     </tbody>
   </table>
-  <p style="font-size:.9rem">垂直方向把「寬」換成「高」，p 換成 y 的百分比，規則完全相同。特例：p＝0% 是左邊對左邊、p＝100% 是右邊對右邊、p＝50% 是正中心對正中心；圖寬等於方塊寬時，括號裡是 0，偏移永遠是 0。</p>
+  <p style="font-size:.9rem">垂直方向把「寬」換成「高」，百分比換成 y 值的百分比，規則完全相同。特例：百分比是 0% 時左邊對左邊、100% 時右邊對右邊、50% 時正中心對正中心；圖寬等於方塊寬時，括號裡是 0，偏移永遠是 0。</p>
 </div>
 
 <div class="card">
-  <h2>5. position 的兩個值是座標嗎？像經緯度嗎？</h2>
-  <p class="bridge">前 4 節都在講「百分比怎麼對點」，但還沒說清楚這兩個值是「從哪裡、往哪個方向量」。你問的經緯度剛好是切入點：兩者相似，但有 3 個差異。</p>
+  <h2>6. position 的兩個值是座標嗎？像經緯度嗎？</h2>
+  <p class="bridge">前 5 節都在講「百分比怎麼對點」，但還沒說清楚這兩個值是「從哪裡、往哪個方向量」。拿大家熟悉的經緯度來比較最容易理解：兩者相似，但有 3 個差異。</p>
   <table>
     <thead><tr><th>比較項目</th><th>經緯度</th><th>background-position</th></tr></thead>
     <tbody>
@@ -157,7 +287,7 @@
       <tr><th scope="row">第二個軸的方向</th><td>緯度往北（往上）是正</td><td>y 往<b>下</b>是正（螢幕座標系）→ <b>差異 2</b></td></tr>
       <tr><th scope="row">寫的順序</th><td>通常先寫緯度（南北），再寫經度（東西）</td><td>先寫 x（水平），再寫 y（垂直）→ <b>差異 3</b></td></tr>
       <tr><th scope="row">值的範圍</th><td>緯度 −90～90、經度 −180～180</td><td>0%～100% 是「圖還在方塊裡」的範圍，可以是負數或超過 100%</td></tr>
-      <tr><th scope="row">量的是什麼</th><td>地球表面的絕對位置</td><td>「背景圖的某個點」與「方塊的某個點」的相對對齊（第 2 節的點對點）</td></tr>
+      <tr><th scope="row">量的是什麼</th><td>地球表面的絕對位置</td><td>「背景圖的某個點」與「方塊的某個點」的相對對齊（第 3 節的點對點）</td></tr>
     </tbody>
   </table>
   <div class="fig" style="margin-top:12px"><svg id="coord" viewBox="170 10 740 400" role="img" aria-label="position 的座標系動畫：原點在左上角，x 向右、y 向下"></svg></div>
@@ -166,8 +296,8 @@
 </div>
 
 <div class="card">
-  <h2>6. 三種值的寫法：關鍵字、長度、百分比（真實 demo）</h2>
-  <p class="bridge">第 5 節確認了座標系（原點在左上、y 向下），這節用同一個座標系，把能放進這兩個值的寫法各做幾個真實 demo。每個方塊下面的「瀏覽器算出的值」是 getComputedStyle 讀到的，不是我寫上去的，所以關鍵字會被換算成百分比。</p>
+  <h2>7. 三種值的寫法：關鍵字、長度、百分比（真實 demo）</h2>
+  <p class="bridge">第 6 節確認了座標系（原點在左上、y 向下），這節用同一個座標系，把能放進這兩個值的寫法各做幾個真實 demo。每個方塊下面的「瀏覽器算出的值」是 getComputedStyle 讀到的，不是人工填上去的，所以關鍵字會被換算成百分比。</p>
   <div id="demoGroups"></div>
   <h3 style="font-size:1rem;margin:18px 0 8px">自己試試看</h3>
   <div class="btns" id="tryChips"></div>
@@ -182,29 +312,29 @@
 </div>
 
 <div class="card">
-  <h2>7. 填空自測（點一下黃色方塊顯示答案，再點一下藏回去）</h2>
+  <h2>8. 填空自測（點一下黃色方塊顯示答案，再點一下藏回去）</h2>
   <div class="toolbar"><button id="toggleAll" type="button">全部顯示 / 全部隱藏</button></div>
   <div class="q"><p>(1) <code>background-size: 300% 100%</code> 的第 1 個值管背景圖的 <span class="blank">寬</span>，第 2 個值管 <span class="blank">高</span>。</p></div>
   <div class="q"><p>(2) <code>background-position: 150% 50%</code> 的第 1 個值是 <span class="blank">x（水平）</span>，第 2 個值是 <span class="blank">y（垂直）</span>。</p></div>
-  <div class="q"><p>(3) 百分比的意思是：背景圖的 p% 點，對齊 <span class="blank">方塊的 p% 點</span>。</p></div>
-  <div class="q"><p>(4) 水平偏移 ＝（<span class="blank">方塊寬</span> − <span class="blank">背景圖寬</span>）× p。</p></div>
-  <div class="q"><p>(5) from 是 0%、to 是 150%，動畫進度 t＝50% 時，p ＝ <span class="blank">75%</span>。</p></div>
+  <div class="q"><p>(3) 百分比的意思是：背景圖的 百分比位置，對齊 <span class="blank">方塊的 百分比位置</span>。</p></div>
+  <div class="q"><p>(4) 水平偏移 ＝（<span class="blank">方塊寬</span> − <span class="blank">背景圖寬</span>）× 百分比。</p></div>
+  <div class="q"><p>(5) from 是 0%、to 是 150%，動畫進度 t＝50% 時，x 值 ＝ <span class="blank">75%</span>。</p></div>
   <div class="q"><p>(6) position 的座標原點在方塊的 <span class="blank">左上角</span>，y 軸往 <span class="blank">下</span> 為正，跟經緯度的緯度（往北為正）方向相反。</p></div>
   <div class="q"><p>(7) <code>left top</code> 等於 <span class="blank">0% 0%</span>；<code>right bottom</code> 等於 <span class="blank">100% 100%</span>；<code>top center</code> 等於 <span class="blank">50% 0%</span>。</p></div>
   <div class="q"><p>(8) <code>background-position: top</code> 只寫一個值，另一個值預設是 <span class="blank">center</span>，所以等於 <code>center top</code>。</p></div>
 </div>
 
 <div class="card">
-  <h2>8. 是非題</h2>
+  <h2>9. 是非題</h2>
   <div class="q tf" data-ans="T"><p>(1) 背景圖寬等於方塊寬時，background-position 的百分比怎麼改，畫面都不會動。</p>
     <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
-    <div class="fb">✓ 對。偏移 ＝（方塊寬 − 圖寬）× p ＝ 0。這就是為什麼流動動畫一定要先用 background-size 把圖放大。</div></div>
+    <div class="fb">✓ 對。偏移 ＝（方塊寬 − 圖寬）× 百分比 ＝ 0。這就是為什麼流動動畫一定要先用 background-size 把圖放大。</div></div>
   <div class="q tf" data-ans="F"><p>(2) <code>background-size: 300%</code> 的 300% 是跟瀏覽器視窗寬度比。</p>
     <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
     <div class="fb">✕ 錯。它是跟方塊（background positioning area，背景定位區）自己比，方塊再寬，300% 都是方塊的 3 倍。</div></div>
   <div class="q tf" data-ans="F"><p>(3) <code>background-position: 0% 50%</code> 的 0% 與 50% 都用「寬度」計算。</p>
     <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
-    <div class="fb">✕ 錯。第 1 個值（x）用寬度算，第 2 個值（y）用高度算。剛才的動畫只動 x，所以只看到寬度。</div></div>
+    <div class="fb">✕ 錯。第 1 個值（x）用寬度算，第 2 個值（y）用高度算。第 1 節的 flow 動畫只改 x，所以只用到寬度。</div></div>
   <div class="q tf" data-ans="T"><p>(4) size 是 300% 時，to 寫 150% 剛好讓圖位移一個背景圖寬，循環無縫。</p>
     <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
     <div class="fb">✓ 對。偏移 ＝（1W − 3W）× 1.5 ＝ −3W，剛好是一個圖寬（3W）。寫 300% 會位移兩個圖寬，同樣 4 秒要跑兩倍遠，速度變兩倍。</div></div>
@@ -217,11 +347,11 @@
 </div>
 
 <div class="card">
-  <h2>9. 申論題（先自己講一遍，再展開對照）</h2>
+  <h2>10. 申論題（先自己講一遍，再展開對照）</h2>
   <details><summary>Q1 用「點對點」的說法，向同事解釋 <code>background-position: 100% 100%</code> 為什麼會把背景圖貼到方塊的右下角？</summary>
     <p>參考方向：背景圖上 100%、100% 的點是圖的右下角；方塊上 100%、100% 的點是方塊的右下角。規則要求兩個點重合，所以圖的右下角就釘在方塊的右下角，不管圖多大都一樣，這也是它比 <code>right bottom</code> 以外的長度寫法更好用的地方：不用知道圖有多大。</p></details>
-  <details><summary>Q2 <code>from</code> 是 0%、<code>to</code> 是 150%，動畫跑 4 秒。請說出第 1 秒時 p 是多少、並說明它是怎麼算出來的。</summary>
-    <p>參考方向：<code>linear</code> 表示 t ＝ 1 ÷ 4 ＝ 25%；p ＝ 0% ＋（150% − 0%）× 0.25 ＝ 37.5%。再代入偏移公式，才知道圖實際移動了多少。from／to 只決定 p 的起點與終點，p 怎麼變是由 animation 的時間與 timing-function 決定。</p></details>
+  <details><summary>Q2 <code>from</code> 是 0%、<code>to</code> 是 150%，動畫跑 4 秒。請說出第 1 秒時 x 值是多少、並說明它是怎麼算出來的。</summary>
+    <p>參考方向：<code>linear</code> 表示 t ＝ 1 ÷ 4 ＝ 25%；x 值 ＝ 0% ＋（150% − 0%）× 0.25 ＝ 37.5%。再代入偏移公式，才知道圖實際移動了多少。from／to 只決定 x 值的起點與終點，x 值怎麼變是由 animation 的時間與 timing-function 決定。</p></details>
 </div>
 
 <div class="card">
@@ -230,6 +360,8 @@
     <thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
     <tbody>
       <tr><th scope="row">百分比位置的定義：相對於（定位區寬 − 背景圖寬）</th><td><a href="https://www.w3.org/TR/css-backgrounds-3/" target="_blank" rel="noopener">CSS Backgrounds and Borders Module Level 3</a></td><td>W3C Candidate Recommendation Draft，2024-03-11 版；2026-11-29 查證原文</td></tr>
+      <tr><th scope="row">background-size 的百分比是相對於背景定位區（不是視窗）；background-origin 的初始值是 padding-box，所以「方塊」指的是 padding 範圍</th><td><a href="https://www.w3.org/TR/css-backgrounds-3/#the-background-size" target="_blank" rel="noopener">CSS Backgrounds Level 3：background-size、background-origin</a></td><td>同上規範（2024-03-11 版），2026-11-30 查證原文：「A &lt;percentage&gt; is relative to the background positioning area」、background-origin「Initial: padding-box」</td></tr>
+      <tr><th scope="row">CSS box model：由外到內是 margin、border、padding、content 四個區域（1-1 的 padding 提示圖依此繪製）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Box_model/Introduction" target="_blank" rel="noopener">MDN：Introduction to the CSS box model</a></td><td>MDN 頁面顯示最後修改 2026-09-22；2026-11-30 查證（舊網址 /CSS_box_model/Introduction_to_the_CSS_box_model 會轉址到此）。圖是自行繪製的 SVG，非 MDN 原圖</td></tr>
       <tr><th scope="row">關鍵字等於百分比（例如 right top ＝ 100% 0%、top center ＝ 50% 0%）</th><td><a href="https://www.w3.org/TR/css-backgrounds-3/#background-position" target="_blank" rel="noopener">CSS Backgrounds Level 3：background-position 的範例</a></td><td>同上規範，2026-11-29 查證；範例註解直接寫出 right top ＝ 100% 0%</td></tr>
       <tr><th scope="row">只寫一個值時另一個值是 center；兩個關鍵字可以調換順序；3、4 個值的長度是相對前一個關鍵字的偏移</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-position" target="_blank" rel="noopener">MDN background-position</a></td><td>MDN 頁面顯示最後修改 2026-07-24；2026-11-29 查證</td></tr>
       <tr><th scope="row">position 兩個值的順序（第 1 個是 X、第 2 個是 Y）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-position" target="_blank" rel="noopener">MDN background-position</a></td><td>MDN 現行版，2026-11-29 查證</td></tr>
@@ -237,9 +369,282 @@
   </table>
 </div>
 
-<p style="font-size:.9rem">相關筆記：[[CSS練習位置索引]] · [[background-clip-text-文字鏤空]]</p>
-<footer>寫給正在學、要背、要複習的人 · 更新於 2026-11-29</footer>
+<p style="font-size:.9rem">相關筆記：[[CSS-background-屬性總整理-互動版]] · [[CSS練習位置索引]] · [[background-clip-text-文字鏤空]]</p>
+<footer>寫給正在學、要背、要複習的人 · 更新於 2026-11-30</footer>
 </div>
+
+<script>
+/* 第 1-4 節的腳本：照 1-1 的原始碼（background-size: 300%）畫「方塊」與「背景圖」兩條橫條，
+   示範「同一個百分比」在兩條橫條上各是哪個位置；長度一律用 W（方塊寬）當單位，
+   因為原始碼的方塊寬是撐滿父層，會隨視窗寬度改變，不是固定的 px。 */
+(function () {
+  'use strict'; // 嚴格模式：避免不小心建立全域變數
+
+  var BW = 120;                       // 方塊寬 W（示意圖座標單位，1 個單位只是畫圖用，不是 px）
+  var IW = BW * 3;                    // 背景圖寬 ＝ background-size 300% × W ＝ 3W
+  var BX = 380;                       // 方塊左邊在 SVG 裡的 x 座標（左右各留空間給「圖往左移」與重複的圖）
+  var INK = 'oklch(0.27 0.03 260)';   // 深色線條與文字（SVG 底色 --fig-bg 固定是亮色，所以可以寫死）
+  var RED = 'oklch(0.55 0.2 27)';     // 「百分比位置」專用色：同一種意思只用這一個顏色
+  var BLUE = 'oklch(0.50 0.13 245)';  // 背景圖外框與偏移量的色（單一主色）
+  var BOX_FILL = 'oklch(0.98 0.005 260)';  // 方塊橫條的底色（很淡）
+  var IMG_FILL = 'oklch(0.94 0.03 245)';   // 背景圖橫條的底色（淡藍）
+  var VIS_FILL = 'oklch(0.80 0.10 245)';   // 「方塊裡看得到的那一段」的底色（深一點的藍，半透明疊上去）
+
+  /**
+   * 用 id 取得頁面元素的簡寫
+   * @param {string} id 元素的 id
+   * @returns {HTMLElement} 對應的元素
+   */
+  function $(id) { return document.getElementById(id); }
+
+  /**
+   * 把「以 W 為單位的數字」轉成顯示文字，例如 1.5 → "1.5W"、0 → "0"、−3 → "−3W"
+   * @param {number} n 以 W 為單位的數字
+   * @returns {string} 顯示用的文字（負號用全形數學減號）
+   */
+  function fmtW(n) {
+    var r = Math.round(n * 100) / 100;                  // 四捨五入到小數 2 位，避免 0.30000000000000004
+    if (r === 0) return '0';                            // 0 不加單位
+    return String(r).replace('-', '−') + 'W';           // 其他數字：加上單位 W
+  }
+
+  /**
+   * 把百分比數字四捨五入到小數 1 位，整數不顯示小數點
+   * @param {number} n 百分比數字（例如 33.333）
+   * @returns {string} 例如 "33.3"、"100"
+   */
+  function fmtPct(n) { return String(Math.round(n * 10) / 10); }
+
+  /**
+   * 在一條橫條上畫 0%、50%、100% 三個刻度與文字（這是「這條橫條自己」的百分比刻度）
+   * @param {number} x 橫條左邊的 x 座標
+   * @param {number} w 橫條的寬度
+   * @param {number} y 橫條上邊的 y 座標
+   * @returns {string} 這三個刻度的 SVG 片段
+   */
+  function ticks(x, w, y) {
+    var out = '';                                              // 累積 SVG 字串
+    var marks = [[0, '0%', 'start', 4], [0.5, '50%', 'middle', 0], [1, '100%', 'end', -4]]; // [比例, 文字, 對齊, 文字水平微調]
+    for (var i = 0; i < marks.length; i++) {                   // 逐一畫三個刻度
+      var tx = x + w * marks[i][0];                            // 刻度的 x 座標
+      out += '<line x1="' + tx + '" y1="' + y + '" x2="' + tx + '" y2="' + (y + 14) + '" stroke="' + INK + '" stroke-width="1.5" opacity=".6"/>'; // 刻度線
+      out += '<text x="' + (tx + marks[i][3]) + '" y="' + (y + 40) + '" text-anchor="' + marks[i][2] + '" font-size="14" fill="' + INK + '" opacity=".75">' + marks[i][1] + '</text>'; // 刻度文字
+    }
+    return out;                                                // 回傳片段
+  }
+
+  /**
+   * 依目前的百分比重畫示意圖與算式
+   * @param {number} p 0～1.5 的比例（例如 1.5 ＝ 150%）；這是 JS 內部的變數名，畫面上只顯示百分比
+   * @returns {void}
+   */
+  function draw(p) {
+    var off = (BW - IW) * p;            // 偏移公式：（方塊寬 − 圖寬）× 百分比，圖左邊相對方塊左邊的位移
+    var left = BX + off;                // 背景圖左邊在 SVG 裡的 x 座標
+    var dotX = BX + BW * p;             // 方塊上的百分比位置 ＝ 圖上的百分比位置，兩者的 x 座標相同
+    var pct = Math.round(p * 100);      // 顯示用的百分比整數
+    var s = '';                         // 累積 SVG 字串
+
+    // 方塊左右邊界往下延伸的虛線：框出「方塊裡看得到圖的哪一段」
+    s += '<line x1="' + BX + '" y1="56" x2="' + BX + '" y2="222" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="4 4" opacity=".4"/>';
+    s += '<line x1="' + (BX + BW) + '" y1="56" x2="' + (BX + BW) + '" y2="222" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="4 4" opacity=".4"/>';
+
+    // 上面那條：方塊（寬 W ＝ 100%）
+    s += '<g id="is-box">';
+    s += '<text x="' + (BX + BW / 2) + '" y="48" text-anchor="middle" font-size="16" font-weight="700" fill="' + INK + '">方塊（寬 W）</text>';
+    s += '<rect x="' + BX + '" y="60" width="' + BW + '" height="50" fill="' + BOX_FILL + '" stroke="' + INK + '" stroke-width="2" stroke-dasharray="6 4"/>';
+    s += ticks(BX, BW, 60);
+    s += '</g>';
+
+    // 重複的圖（淡色）：background-repeat 預設是 repeat，圖左右都會重複鋪
+    var rep = '', repLabel = '';        // 重複圖的方塊、重複圖上的文字
+    for (var k = -2; k <= 2; k++) {     // k ＝ 0 是主圖，其餘是左右各 2 張重複圖
+      if (k === 0) continue;            // 主圖下面另外畫
+      var tx = left + k * IW;           // 這張重複圖的左邊 x
+      rep += '<rect x="' + tx + '" y="160" width="' + IW + '" height="50" fill="' + IMG_FILL + '" stroke="' + BLUE + '" stroke-width="1.5"/>';
+      var cx = tx + IW / 2;             // 這張重複圖的中心 x
+      if (cx > 90 && cx < 670) repLabel += '<text x="' + cx + '" y="190" text-anchor="middle" font-size="14" fill="' + INK + '" opacity=".6">重複的圖（淡色）</text>';
+    }
+    s += '<g opacity=".5">' + rep + '</g>' + repLabel;
+
+    // 下面那條：主圖（寬 3W），再加上以 W 為單位的尺標
+    s += '<g id="is-img">';
+    s += '<rect x="' + left + '" y="160" width="' + IW + '" height="50" fill="' + IMG_FILL + '" stroke="' + BLUE + '" stroke-width="2.5"/>';
+    s += ticks(left, IW, 160);
+    s += '<line x1="' + left + '" y1="218" x2="' + (left + IW) + '" y2="218" stroke="' + BLUE + '" stroke-width="1.5"/>'; // 尺標的主線
+    for (var i = 0; i <= 3; i++) {      // 每隔 1W 一個刻度：0、W、2W、3W
+      var rx = left + BW * i;           // 這個刻度的 x
+      s += '<line x1="' + rx + '" y1="213" x2="' + rx + '" y2="224" stroke="' + BLUE + '" stroke-width="1.5"/>';
+      s += '<text x="' + rx + '" y="239" text-anchor="middle" font-size="13" fill="' + BLUE + '">' + (i === 0 ? '0' : (i === 1 ? 'W' : i + 'W')) + '</text>';
+    }
+    s += '<text x="' + (left + IW / 2) + '" y="259" text-anchor="middle" font-size="16" font-weight="700" fill="' + BLUE + '">背景圖（background-size: 300% → 寬 3W）</text>';
+    s += '</g>';
+
+    // 方塊範圍內看得到的那一段：半透明疊在圖上，圖上的刻度仍看得見
+    s += '<rect x="' + BX + '" y="160" width="' + BW + '" height="50" fill="' + VIS_FILL + '" fill-opacity=".45" stroke="' + INK + '" stroke-width="2.5"/>';
+
+    // 兩個百分比位置與連線：同一種意思只用紅色
+    s += '<g id="is-dots">';
+    s += '<line x1="' + dotX + '" y1="85" x2="' + dotX + '" y2="185" stroke="' + RED + '" stroke-width="2.5" stroke-dasharray="5 4"/>';
+    s += '<circle cx="' + dotX + '" cy="85" r="8" fill="' + RED + '"/>';
+    s += '<circle cx="' + dotX + '" cy="185" r="8" fill="' + RED + '"/>';
+    var onRight = p > 0.6;              // 百分比大時，說明文字改放在連線左邊，避免超出畫面右側
+    s += '<text x="' + (onRight ? dotX - 14 : dotX + 14) + '" y="142" text-anchor="' + (onRight ? 'end' : 'start') + '" font-size="15" font-weight="700" fill="' + RED + '" stroke="oklch(0.99 0 0)" stroke-width="4" paint-order="stroke">兩個 ' + pct + '% 位置疊在同一條垂直線上</text>';
+    s += '</g>';
+
+    // 最下面：偏移量的線段（圖左邊 → 方塊左邊）與文字
+    var offW = -2 * p;                  // 偏移以 W 為單位：（W − 3W）× 百分比 ＝ −2W × 百分比
+    s += '<line x1="' + left + '" y1="274" x2="' + BX + '" y2="274" stroke="' + BLUE + '" stroke-width="4"/>';
+    s += '<text x="' + (BX + BW / 2) + '" y="297" text-anchor="middle" font-size="16" fill="' + INK + '">圖左邊相對方塊左邊的偏移：<tspan font-weight="700">' + fmtW(offW) + '</tspan></text>';
+
+    $('introSvg').innerHTML = s;        // 把組好的 SVG 片段放進圖裡
+
+    // 下方的算式面板：用同一組數字，一步一步推出偏移公式（長度一律以 W 為單位）
+    var onImg = 3 * p;                  // 圖上的百分比位置，離圖左邊多遠（單位 W）
+    var onBox = p;                      // 方塊上的百分比位置，離方塊左邊多遠（單位 W）
+    var seenFrom = (2 * p / 3) * 100;   // 方塊裡看到的圖，從「圖自己的」幾 % 開始（偏移取負號再除以圖寬）
+    var seenTo = seenFrom + 100 / 3;    // 方塊寬是圖寬的 1/3，所以多看 33.3%
+    $('introCalc').innerHTML =
+      '圖上的 ' + pct + '% 位置，離圖左邊：<b>3W × ' + pct + '% ＝ ' + fmtW(onImg) + '</b><br>' +
+      '方塊上的 ' + pct + '% 位置，離方塊左邊：<b>W × ' + pct + '% ＝ ' + fmtW(onBox) + '</b><br>' +
+      '兩個位置要重合，圖左邊必須放在方塊左邊的 <b>' + fmtW(onBox) + ' − ' + fmtW(onImg) + ' ＝ ' + fmtW(offW) + '</b> 處<br>' +
+      '合併成一個式子：<b>（W − 3W）× ' + pct + '% ＝ ' + fmtW(offW) + '</b>，這就是偏移公式<br>' +
+      '此時方塊裡看到的，是背景圖的 <b>' + fmtPct(seenFrom) + '%～' + fmtPct(seenTo) + '%</b> 那一段' +
+      (seenTo > 100.01 ? '（超過 100% 的部分，是 repeat 鋪出來的下一張圖）' : '');
+    $('oip').textContent = pct + '%';   // 滑桿旁邊的數字
+  }
+
+  /**
+   * 讀滑桿目前的值並重畫
+   * @returns {void}
+   */
+  function update() { draw(+$('ip').value / 100); } // 滑桿是 0～150，換成 0～1.5 的比例
+
+  $('ip').addEventListener('input', update);        // 拖動滑桿時重畫
+  var pres = document.querySelectorAll('.ipre');    // 四顆「0%／50%／100%／150%」按鈕
+  for (var i = 0; i < pres.length; i++) {           // 逐顆綁定點擊事件
+    pres[i].addEventListener('click', function () { // 點擊時：把滑桿設成按鈕的 data-p，再重畫
+      $('ip').value = this.getAttribute('data-p');  // this 是被點的那顆按鈕
+      update();                                     // 重畫
+    });
+  }
+  update();                                         // 頁面載入時先畫一次
+})();
+</script>
+
+<script>
+/* 第 1-6 節的腳本：畫 from（0%）與 to（150%）兩個時間點，背景圖（寬 3W）與方塊（寬 W）怎麼對齊。
+   圖裡有 id 的群組（fg-box-from、fg-img-from…）是給連連看元件（link-lines.js）當連線目標用的。 */
+(function () {
+  'use strict'; // 嚴格模式
+
+  var W = 110;                        // 方塊寬 W（示意圖座標單位）
+  var IW = W * 3;                     // 背景圖寬 ＝ 300% × W ＝ 3W
+  var INK = 'oklch(0.27 0.03 260)';   // 深色線條與文字
+  var RED = 'oklch(0.55 0.2 27)';     // 百分比位置專用色
+  var BLUE = 'oklch(0.50 0.13 245)';  // 背景圖外框與尺標
+  var BOX_FILL = 'oklch(0.98 0.005 260)'; // 方塊橫條底色
+  var HALO = 'stroke="oklch(0.99 0 0)" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'; // 文字白色描邊，壓在線上也看得清楚
+
+  /**
+   * 組一段帶白色描邊的 SVG 文字
+   * @param {number} x 文字的 x
+   * @param {number} y 文字的 y
+   * @param {string} str 文字內容
+   * @param {string} anchor 對齊方式：start、middle、end
+   * @param {number} size 字級
+   * @param {number} weight 字重
+   * @param {string} fill 文字顏色
+   * @returns {string} SVG 文字片段
+   */
+  function txt(x, y, str, anchor, size, weight, fill) {
+    return '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" font-size="' + size + '" font-weight="' + weight + '" fill="' + fill + '" ' + HALO + '>' + str + '</text>';
+  }
+
+  /**
+   * 畫一個時間點（from 或 to）的完整示意圖
+   * @param {string} id 時間點代號：'from' 或 'to'，會接在元素 id 後面
+   * @param {number} y0 這個時間點圖面的上邊 y 座標
+   * @param {number} pct position 第 1 個值（百分比數字，例如 150）
+   * @param {string} title 這張圖上方的標題
+   * @param {string} formula 最下面的算式文字
+   * @returns {string} 這個時間點的 SVG 片段
+   */
+  function panel(id, y0, pct, title, formula) {
+    var p = pct / 100;                  // 百分比換成比例（150 → 1.5）
+    var left = (W - IW) * p;            // 第 1 張背景圖左邊的 x（方塊左邊是 x ＝ 0）：偏移公式
+    var dotX = p * W;                   // 方塊上的百分比位置的 x，也等於圖上的百分比位置的 x
+    var s = txt(-370, y0 + 22, title, 'start', 17, 700, INK); // 標題
+
+    // 方塊左右邊界往下延伸的虛線：框住的那一段就是方塊裡看到的畫面
+    s += '<line x1="0" y1="' + (y0 + 36) + '" x2="0" y2="' + (y0 + 176) + '" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="4 4" opacity=".5"/>';
+    s += '<line x1="' + W + '" y1="' + (y0 + 36) + '" x2="' + W + '" y2="' + (y0 + 176) + '" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="4 4" opacity=".5"/>';
+
+    // 重複的圖（淡色）：repeat 鋪出的其他張，k ＝ 0 是第 1 張
+    var rep = '', repLabel = '';
+    for (var k = -2; k <= 2; k++) {
+      if (k === 0) continue;                                  // 第 1 張下面另外畫
+      var x = left + k * IW;                                  // 這張重複圖的左邊
+      rep += '<rect x="' + x + '" y="' + (y0 + 120) + '" width="' + IW + '" height="40" fill="url(#fg)" stroke="' + BLUE + '" stroke-width="1.5"/>';
+      var cx = x + IW / 2;                                    // 這張重複圖的中心
+      if (Math.abs(cx) < 300) repLabel += txt(cx, y0 + 145, '重複的圖（淡色）', 'middle', 14, 400, INK);
+    }
+    s += '<g id="fg-rep-' + id + '" opacity=".45">' + rep + '</g>' + repLabel;
+
+    // 第 1 張背景圖（寬 3W）
+    s += '<g id="fg-img-' + id + '"><rect x="' + left + '" y="' + (y0 + 120) + '" width="' + IW + '" height="40" fill="url(#fg)" stroke="' + BLUE + '" stroke-width="2.5"/></g>';
+    s += txt(left + IW / 2, y0 + 145, '背景圖（寬 3W）', 'middle', 15, 700, INK);
+
+    // 第 1 張圖自己的色標位置：0%、50%、100%
+    var stops = '';
+    var marks = [[0, '0%　#00c6ff', 'start'], [0.5, '50%　#0072ff', 'middle'], [1, '100%　#00c6ff', 'end']];
+    for (var i = 0; i < marks.length; i++) {
+      var sx = left + IW * marks[i][0];                       // 色標的 x
+      stops += '<line x1="' + sx + '" y1="' + (y0 + 160) + '" x2="' + sx + '" y2="' + (y0 + 168) + '" stroke="' + INK + '" stroke-width="1.5"/>';
+      stops += '<text x="' + sx + '" y="' + (y0 + 184) + '" text-anchor="' + marks[i][2] + '" font-size="13" fill="' + INK + '">' + marks[i][1] + '</text>';
+    }
+    s += '<g id="fg-stops-' + id + '">' + stops + '</g>';
+
+    // 方塊（寬 W）
+    s += '<g id="fg-box-' + id + '"><rect x="0" y="' + (y0 + 44) + '" width="' + W + '" height="40" fill="' + BOX_FILL + '" stroke="' + INK + '" stroke-width="2" stroke-dasharray="6 4"/>' +
+         '<text x="4" y="' + (y0 + 78) + '" font-size="12" fill="' + INK + '" opacity=".7">0%</text>' +
+         '<text x="' + (W / 2) + '" y="' + (y0 + 69) + '" text-anchor="middle" font-size="14" font-weight="700" fill="' + INK + '">方塊 W</text>' +
+         '<text x="' + (W - 4) + '" y="' + (y0 + 78) + '" text-anchor="end" font-size="12" fill="' + INK + '" opacity=".7">100%</text></g>';
+
+    // 兩個百分比位置與連線；百分比超過 100% 時，方塊上的位置在方塊右邊外面，另畫一小段延伸線
+    var dots = '';
+    if (p > 1) dots += '<line x1="' + W + '" y1="' + (y0 + 64) + '" x2="' + dotX + '" y2="' + (y0 + 64) + '" stroke="' + INK + '" stroke-width="1.5" stroke-dasharray="3 3" opacity=".6"/>';
+    dots += '<line x1="' + dotX + '" y1="' + (y0 + 64) + '" x2="' + dotX + '" y2="' + (y0 + 140) + '" stroke="' + RED + '" stroke-width="2.5" stroke-dasharray="5 4"/>';
+    dots += '<circle cx="' + dotX + '" cy="' + (y0 + 64) + '" r="8" fill="' + RED + '"/><circle cx="' + dotX + '" cy="' + (y0 + 140) + '" r="8" fill="' + RED + '"/>';
+    var onRight = p > 0.6;              // 百分比大時，說明文字放在連線左邊，避免超出畫面右側
+    dots += txt(onRight ? dotX - 14 : dotX + 14, y0 + 106, '圖的 ' + pct + '% 位置 ＝ 方塊的 ' + pct + '% 位置', onRight ? 'end' : 'start', 15, 700, RED);
+    s += '<g id="fg-dot-' + id + '">' + dots + '</g>';
+
+    // 尺標：from 顯示「超出方塊 2W」，to 顯示「圖左邊在方塊左邊的左側 3W」
+    if (id === 'from') {
+      s += '<g id="fg-over"><line x1="' + W + '" y1="' + (y0 + 202) + '" x2="' + IW + '" y2="' + (y0 + 202) + '" stroke="' + BLUE + '" stroke-width="3"/>' +
+           '<line x1="' + W + '" y1="' + (y0 + 196) + '" x2="' + W + '" y2="' + (y0 + 208) + '" stroke="' + BLUE + '" stroke-width="2"/>' +
+           '<line x1="' + IW + '" y1="' + (y0 + 196) + '" x2="' + IW + '" y2="' + (y0 + 208) + '" stroke="' + BLUE + '" stroke-width="2"/>' +
+           txt((W + IW) / 2, y0 + 224, '超出方塊的部分：3W − W ＝ 2W（方塊寬的 200%）', 'middle', 13, 700, BLUE) + '</g>';
+    } else {
+      s += '<g id="fg-off-' + id + '"><line x1="' + left + '" y1="' + (y0 + 202) + '" x2="0" y2="' + (y0 + 202) + '" stroke="' + BLUE + '" stroke-width="3"/>' +
+           txt(left / 2, y0 + 224, '圖左邊在方塊左邊的左側 3W（偏移 −3W）', 'middle', 13, 700, BLUE) + '</g>';
+    }
+
+    s += txt(0, y0 + 246, formula, 'middle', 14, 700, INK);   // 算式
+    return s;
+  }
+
+  // 漸層的定義：三個色標均分在 0%、50%、100%，半透明讓文字清楚；每個矩形用自己的外框範圍套用（預設 objectBoundingBox）
+  var defs = '<defs><linearGradient id="fg" x1="0" y1="0" x2="1" y2="0">' +
+             '<stop offset="0" stop-color="#00c6ff" stop-opacity=".6"/>' +
+             '<stop offset=".5" stop-color="#0072ff" stop-opacity=".6"/>' +
+             '<stop offset="1" stop-color="#00c6ff" stop-opacity=".6"/></linearGradient></defs>';
+  document.getElementById('fgSvg').innerHTML = defs +
+    panel('from', 0, 0, 'from：background-position: 0% 50%（x 值 ＝ 0%）', '偏移 ＝（W − 3W）× 0% ＝ 0：圖左邊對齊方塊左邊，方塊裡是圖的 0%～33.3%') +
+    panel('to', 260, 150, 'to：background-position: 150% 50%（x 值 ＝ 150%）', '偏移 ＝（W − 3W）× 150% ＝ −3W：圖右邊貼在方塊左邊，方塊裡是第 2 張圖的 0%～33.3%');
+})();
+</script>
 
 <script>
 (function () {
@@ -277,7 +682,7 @@
   }
 
   /**
-   * 依動畫進度算出目前的 p：p(t) ＝ from ＋ (to − from) × t
+   * 依動畫進度算出目前的 x 值（JS 內部變數名 p）：x(t) ＝ from ＋ (to − from) × t
    * @param {{from:number,to:number}} s 狀態
    * @param {number} t 動畫進度 0～1
    * @returns {number} 目前的 x 百分比
@@ -306,7 +711,7 @@
   }
 
   /**
-   * 畫主軸圖：方塊、背景圖（含重複的複本）、對齊點、水平與垂直的 p% 括號與紅色虛線
+   * 畫主軸圖：方塊、背景圖（含重複的複本）、對齊點、水平與垂直的百分比位置括號與紅色虛線
    * @param {object} s readState() 的結果
    * @returns {void}
    */
@@ -352,8 +757,8 @@
       return '<path d="M' + a + ' ' + (y + 6) + ' V' + y + ' H' + b + ' V' + (y + 6) + '" fill="none" stroke="' + INK + '" stroke-width="2"/>' +
              '<text x="' + ((a + b) / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-size="17" font-weight="700" fill="' + INK + '">' + label + '</text>';
     }
-    svg += hBracket(ix, dx, 30, '圖左邊到圖的 p% 點 ＝ 圖寬 × p ＝ ' + f(s.sx * p / 100) + 'W');
-    svg += hBracket(BX, dx, 70, '方塊左邊到方塊的 p% 點 ＝ 方塊寬 × p ＝ ' + f(p / 100) + 'W');
+    svg += hBracket(ix, dx, 30, '圖左邊到圖的百分比位置 ＝ 圖寬 × 百分比 ＝ ' + f(s.sx * p / 100) + 'W');
+    svg += hBracket(BX, dx, 70, '方塊左邊到方塊的百分比位置 ＝ 方塊寬 × 百分比 ＝ ' + f(p / 100) + 'W');
     // 垂直括號：x=-70 畫「圖的 y%」，x=-30 畫「方塊的 y%」
     function vBracket(y1, y2, x, label, side) {
       var a = Math.min(y1, y2), b = Math.max(y1, y2);
@@ -372,7 +777,7 @@
   }
 
   /**
-   * 畫 p 的數線：標出 from、to、目前的 p，以及 0%（左對左）、100%（右對右）兩個特殊位置
+   * 畫 x 值的數線：標出 from、to、目前的 x 值，以及 0%（左對左）、100%（右對右）兩個特殊位置
    * @param {object} s readState() 的結果
    * @returns {void}
    */
@@ -392,7 +797,7 @@
     svg += '<text x="' + X(s.to) + '" y="48" text-anchor="middle" font-size="17" font-weight="700" fill="' + BLUE + '">to ' + s.to + '%</text>';
     svg += '<circle cx="' + X(s.from) + '" cy="80" r="7" fill="' + BLUE + '"/><circle cx="' + X(s.to) + '" cy="80" r="7" fill="' + BLUE + '"/>';
     svg += '<circle cx="' + X(p) + '" cy="80" r="11" fill="' + RED + '" stroke="#fff" stroke-width="3"/>' +
-           '<text x="' + X(p) + '" y="26" text-anchor="middle" font-size="18" font-weight="700" fill="' + RED + '">現在 p ＝ ' + f(p) + '%（t ＝ ' + Math.round(s.t * 100) + '%）</text>';
+           '<text x="' + X(p) + '" y="26" text-anchor="middle" font-size="18" font-weight="700" fill="' + RED + '">現在 x 值 ＝ ' + f(p) + '%（t ＝ ' + Math.round(s.t * 100) + '%）</text>';
     $('line').innerHTML = svg;
   }
 
@@ -514,7 +919,7 @@
 })();
 </script>
 <script>
-/* 第 5、6 節的腳本：座標動畫、三種值的 demo、自己試試看 */
+/* 第 6、7 節的腳本：座標動畫、三種值的 demo、自己試試看 */
 (function () {
   'use strict';
 
@@ -543,7 +948,7 @@
     el.style.backgroundPosition = pos;         // 要示範的值
   }
 
-  // ================= 第 6 節：demo 資料（關鍵字、長度、百分比） =================
+  // ================= 第 7 節：demo 資料（關鍵字、長度、百分比） =================
   var GROUPS = [
     { title: 'a. 關鍵字：水平 left／center／right，垂直 top／center／bottom，共 9 個位置',
       note: '關鍵字其實是百分比的別名：left＝0%、center＝50%、right＝100%；top＝0%、bottom＝100%。看每個方塊下面「瀏覽器算出的值」就知道。',
@@ -555,7 +960,7 @@
       note: '長度的意思是「圖的左上角，離方塊的左上角有多遠」，不是點對點，所以跟百分比完全不同。',
       items: [['0 0', '0 不用寫單位；等於 left top'], ['20px 10px', 'x 往右 20px、y 往下 10px'], ['-12px -12px', '負值：圖被推出方塊外，左上角被裁掉'],
               ['10px center', '長度與關鍵字可以混用，但 x 必須寫在前面'], ['calc(100% - 52px) calc(100% - 52px)', '用 calc 手算：圖塊 44px ＋ 邊 8px ＝ 52px，貼右下角留 8px']] },
-    { title: 'd. 百分比：圖的 p% 點，對齊方塊的 p% 點',
+    { title: 'd. 百分比：圖上的百分比位置，對齊方塊上的同一個百分比位置',
       note: '對照 c 組：同樣是「50」，50px 是離左上角 50px，50% 是置中。超過 100% 時圖會被推到方塊外面。',
       items: [['25% 75%'], ['100% 0%', '等於 right top'], ['50% 50%', '置中'], ['50px 50px', '對照：不是置中，是離左上角 50px'], ['150% 50%', '超過 100%：圖被推到方塊右邊外面，方塊看起來是空的']] },
     { title: 'e. 3～4 個值：關鍵字後面的長度，是「從那一條邊算起」的距離',
@@ -564,7 +969,7 @@
   ];
 
   /**
-   * 建立第 6 節所有 demo：每組一個標題、說明與一排方塊；每個方塊下面顯示 CSS 與瀏覽器實際算出的值
+   * 建立第 7 節所有 demo：每組一個標題、說明與一排方塊；每個方塊下面顯示 CSS 與瀏覽器實際算出的值
    * @returns {void}
    */
   function buildDemos() {
@@ -588,7 +993,7 @@
     });
   }
 
-  // ================= 第 6 節：自己試試看 =================
+  // ================= 第 7 節：自己試試看 =================
   var CHIPS = ['left top', 'center', 'right bottom', '25% 75%', '20px 10px', 'right 10px bottom 10px', 'calc(100% - 52px) 10px', 'top left', '150% 50%', '10px left'];
 
   /**
@@ -609,7 +1014,7 @@
     }
   }
 
-  // ================= 第 5 節：座標動畫 =================
+  // ================= 第 6 節：座標動畫 =================
   var CW = 360, CH = 240, CX = 300, CY = 100;       // 示意方塊的寬高與左上角在 SVG 的位置
   var TW = 90, TH = 60;                              // 示意圖塊的寬高
   var INK = 'oklch(0.27 0.03 260)', RED = 'oklch(0.55 0.2 27)', BLUE = 'oklch(0.50 0.13 245)', GRAY = 'oklch(0.50 0.02 255)';
@@ -644,7 +1049,7 @@
     var px = CX + CW * x / 100, py = CY + CH * y / 100;          // 對齊點在 SVG 裡的位置（方塊的 x%、y% 點）
     var tx = CX + (CW - TW) * x / 100, ty = CY + (CH - TH) * y / 100; // 圖塊左上角：（方塊寬 − 圖寬）× p
     var svg = '<defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#00c6ff"/><stop offset="1" stop-color="#0072ff"/></linearGradient></defs>';
-    // 方塊與 3×3 的淡淡定位點（對應第 6 節 a 組的 9 個關鍵字位置）
+    // 方塊與 3×3 的淡淡定位點（對應第 7 節 a 組的 9 個關鍵字位置）
     svg += '<rect x="' + CX + '" y="' + CY + '" width="' + CW + '" height="' + CH + '" fill="none" stroke="' + INK + '" stroke-width="3" stroke-dasharray="8 5"/>';
     [0, 50, 100].forEach(function (a) { [0, 50, 100].forEach(function (b) {
       svg += '<circle cx="' + (CX + CW * a / 100) + '" cy="' + (CY + CH * b / 100) + '" r="4" fill="' + GRAY + '" opacity=".45"/>'; }); });
