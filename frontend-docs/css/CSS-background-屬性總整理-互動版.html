@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSS background 屬性總整理：image、size、origin、clip 與簡寫</title>
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<style>
+  /* 本頁只放「本頁專用」的版面；顏色一律用 note-theme.css 的變數，新增顏色才用 oklch() */
+  body{padding:32px 20px}
+  h1{font-family:"Noto Serif TC",Georgia,serif;font-size:1.6rem;margin:0 0 4px}
+  .sub{color:var(--sub);font-size:.9rem;margin-bottom:18px}
+  /* 承接句：每個章節開頭先講「上一節留下什麼問題，所以這一節要講什麼」 */
+  .bridge{margin:0 0 14px;padding:8px 14px;border-left:4px solid var(--accent);background:var(--soft);border-radius:0 8px 8px 0;font-size:.92rem;color:var(--ink)}
+  .card h2{font-size:1.05rem;margin:0 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  .gh{font-size:.98rem;margin:16px 0 4px;padding-left:8px;border-left:3px solid var(--accent)}
+  .fig{background:var(--fig-bg);border:1px solid var(--line);border-radius:10px;padding:6px;margin:0}
+  .fig svg{width:100%;height:auto;display:block;max-width:100%}
+  .grid2{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1fr);gap:20px;align-items:start}
+  @media (max-width:900px){.grid2{grid-template-columns:1fr}}
+  .card pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+  /* 範例畫廊：左邊是「真的畫出來的」方塊，右邊（下面）是產生它的 CSS，兩者來自同一份字串，不會對不上 */
+  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:8px 0 14px}
+  .ex{margin:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}
+  .sw{width:180px;height:110px;max-width:100%;outline:1px solid var(--line);border-radius:2px}   /* 不用 border，避免 border 吃掉定位區尺寸 */
+  .ex figcaption{margin-top:8px;font-size:.84rem}
+  .ex pre{margin:6px 0 0;font-size:.78rem}
+  .gal-base{margin:4px 0 6px;font-size:.82rem}
+
+  /* 第 4 節的控制列與算式面板 */
+  .ctl{margin:0 0 12px}
+  .ctl .lab{font-size:.85rem;color:var(--sub);margin:0 0 4px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  .btns button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.85rem}
+  .btns button:hover{background:var(--soft)}
+  .btns button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .calc{font-family:"JetBrains Mono","Cascadia Code",Consolas,monospace;font-size:.84rem;line-height:1.75;margin:8px 0}
+  .calc b{color:var(--accent)}
+  .says{margin-top:10px;padding:8px 12px;border-radius:8px;background:var(--soft);font-size:.9rem}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.82rem;color:var(--sub);margin:8px 0 0}
+  .legend i{display:inline-block;vertical-align:middle;margin-right:5px}
+  .sw-origin{width:22px;height:12px;border:2px dashed oklch(0.6 0.2 5)}
+  .sw-clip{width:22px;height:0;border-top:4px solid oklch(0.6 0.12 250 / .6)}
+  .sw-dot{width:11px;height:11px;border-radius:50%;background:oklch(0.6 0.2 5)}
+  .sw-ring{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink)}
+  /* 真實 CSS 的三個框：設定相同，只換 background-origin；圖 60×60 */
+  .origin-demo{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:10px 0 6px}
+  .origin-demo figure{margin:0;text-align:center;font-size:.85rem}
+  .ob{box-sizing:content-box;               /* 全站預設是 border-box，這裡改回 content-box，width/height 才是 content 的 120×80 */
+      width:120px;height:80px;margin:0 auto 8px;padding:20px;border:14px solid oklch(0.45 0.05 250 / .45);
+      background-color:oklch(0.95 0.01 255);background-image:linear-gradient(135deg,oklch(0.78 0.14 150),oklch(0.5 0.14 150));
+      background-size:60px 60px;background-repeat:no-repeat;background-position:0% 0%;
+      display:flex;align-items:flex-end;justify-content:flex-end;font-size:.72rem;color:oklch(0.35 0.03 255)}
+  .ob-border{background-origin:border-box}
+  .ob-padding{background-origin:padding-box}
+  .ob-content{background-origin:content-box}
+
+  /* 自我測驗 */
+  .q{border-left:4px solid var(--hl-core);background:var(--card);border-radius:0 10px 10px 0;padding:12px 16px;margin-bottom:12px}
+  .q p{margin:0 0 8px;font-weight:600;font-size:.95rem}
+  .blank{background:var(--hl-core);color:transparent;border-radius:4px;padding:1px 12px;cursor:pointer;user-select:none;font-weight:600;transition:.15s}
+  .blank.show{color:var(--ink)}
+  .blank:not(.show)::after{content:"？";color:var(--mid)}
+  .tf button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 16px;margin-right:8px;cursor:pointer;font-size:.85rem}
+  .tf button.ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+  .tf button.no{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}
+  details{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;background:var(--card)}
+  summary{cursor:pointer;font-weight:600;font-size:.93rem}
+  details p{color:var(--sub);font-size:.88rem;margin:8px 0 0}
+  .toolbar{margin-bottom:14px}
+  .toolbar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 16px;cursor:pointer;font-size:.85rem}
+  footer{padding:12px 0 0;color:var(--sub);font-size:.85rem}
+</style>
+
+<!-- 第 6 節的綜合範例：這一段 CSS 同時是「真的套用到頁面的樣式」，也是下面 <pre> 顯示的內容（腳本把這裡的文字複製過去），所以示範與程式碼不會不一致 -->
+<style id="comboCss">
+/* 綜合範例：多層背景 ＋ 會流動 ＋ 文字鏤空 */
+.combo-flow{
+  padding: 18px 22px;
+  border-radius: 10px;
+  color: #fff;
+  font: 700 1.1rem/1.4 sans-serif;
+  /* 兩層背景用逗號分隔，第一層在最上面：
+     上層是半透明斜線紋理，下層是漸層（頭尾同色，動畫接縫才看不出來） */
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / .14) 0 8px, transparent 8px 16px),
+    linear-gradient(90deg, oklch(0.62 0.17 235), oklch(0.45 0.18 265), oklch(0.62 0.17 235));
+  /* size 也是逗號一層對一層：紋理層 auto（漸層沒有固有大小，鋪滿定位區）、
+     流動層 300% 100%（圖寬是方塊的 3 倍，才有東西可以移動，原理見 background-position 那篇） */
+  background-size: auto, 300% 100%;
+  /* 動畫：4 秒一輪、等速、無限重複 */
+  animation: combo-flow 4s linear infinite;
+}
+@keyframes combo-flow{
+  /* position 也是逗號一層對一層：紋理層固定 0 0，流動層從 0% 走到 150%（剛好一個圖寬，首尾相接） */
+  from{ background-position: 0 0, 0% 50%; }
+  to{ background-position: 0 0, 150% 50%; }
+}
+/* 使用者設定「減少動態效果」時，關掉動畫 */
+@media (prefers-reduced-motion: reduce){ .combo-flow{ animation: none; } }
+
+.combo-title{
+  margin: 14px 0 0;
+  font: 800 2rem/1.2 sans-serif;
+  /* 標題自己的背景：一個漸層，再把它裁成文字的形狀 */
+  background-image: linear-gradient(90deg, oklch(0.62 0.2 25), oklch(0.6 0.2 300));
+  background-clip: text;
+  /* 文字本身要透明，底下裁出來的漸層才透得出來；文字不透明就看不到效果 */
+  color: transparent;
+}
+</style>
+<link rel="stylesheet" href="../../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+
+<h1>CSS background 屬性總整理：image、size、origin、clip 與簡寫</h1>
+<div class="sub">background 是一個簡寫，底下有 8 個子屬性。本篇把 <code>background-image</code>、<code>background-size</code>、<code>background-origin</code>、<code>background-clip</code> 與 <code>background</code> 簡寫放在一起，每個屬性都有可以直接看結果的範例 · <code>background-position</code> 另有專篇：<a href="background-position-點對點對齊-互動版.html">百分比位置怎麼對齊</a></div>
+
+<div class="card">
+  <h2 id="sec-all">1. 先看全貌：background 簡寫底下的 8 個子屬性</h2>
+  <p class="bridge">先把地圖畫出來，才知道後面每一節在補哪一塊。標 ★ 的是本篇詳細講的；<code>background-position</code> 有專篇，這裡只寫它跟其他屬性的關係，不重複內容。</p>
+  <table>
+    <thead><tr><th>子屬性</th><th>管什麼</th><th>初始值</th><th>常見的值</th><th>在哪一節</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>background-color</code></th><td>底色，畫在所有圖層的最下面</td><td><code>transparent</code></td><td><code>oklch(0.95 0.02 250)</code>、<code>rgb(0 0 0 / .4)</code></td><td><a href="#sec-short">第 5 節</a>（簡寫裡的位置）</td></tr>
+      <tr><th scope="row"><code>background-image</code> ★</th><td>畫哪些圖（圖片或漸層），可以疊很多層</td><td><code>none</code></td><td><code>url()</code>、<code>linear-gradient()</code></td><td><a href="#sec-image">第 2 節</a></td></tr>
+      <tr><th scope="row"><code>background-position</code></th><td>圖放在方塊的哪裡</td><td><code>0% 0%</code></td><td><code>center</code>、<code>20px 10px</code>、<code>150% 50%</code></td><td><a href="background-position-點對點對齊-互動版.html">專篇</a></td></tr>
+      <tr><th scope="row"><code>background-size</code> ★</th><td>圖有多大</td><td><code>auto auto</code></td><td><code>cover</code>、<code>contain</code>、<code>60px</code>、<code>300% 100%</code></td><td><a href="#sec-size">第 3 節</a></td></tr>
+      <tr><th scope="row"><code>background-repeat</code></th><td>圖比方塊小的時候，要不要重複鋪</td><td><code>repeat</code></td><td><code>no-repeat</code>、<code>repeat-x</code>、<code>space</code>、<code>round</code></td><td>第 2～4 節的範例都有用到</td></tr>
+      <tr><th scope="row"><code>background-origin</code> ★</th><td>圖的起點從哪一圈（border、padding、content）算起</td><td><code>padding-box</code></td><td><code>border-box</code>、<code>content-box</code></td><td><a href="#sec-oc">第 4 節</a></td></tr>
+      <tr><th scope="row"><code>background-clip</code> ★</th><td>背景畫到哪一圈就剪掉</td><td><code>border-box</code></td><td><code>padding-box</code>、<code>content-box</code>、<code>text</code></td><td><a href="#sec-oc">第 4 節</a>、<a href="#sec-combo">第 6 節</a></td></tr>
+      <tr><th scope="row"><code>background-attachment</code></th><td>頁面捲動時，圖跟不跟著動</td><td><code>scroll</code></td><td><code>fixed</code>、<code>local</code></td><td>只在第 4 節提到：<code>fixed</code> 時 origin 無效</td></tr>
+      <tr><th scope="row"><code>background</code>（簡寫）★</th><td>一行設定上面 8 個</td><td>沒寫的子屬性一律回到各自的初始值</td><td><code>url(a.jpg) center / cover no-repeat</code></td><td><a href="#sec-short">第 5 節</a></td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:.9rem">這些屬性都在處理同一件事：「方塊的背景要怎麼畫」。可以按這個順序想：<b>畫什麼</b>（image、color）→ <b>多大</b>（size）→ <b>放哪裡</b>（position，起點由 origin 決定）→ <b>不夠大怎麼辦</b>（repeat）→ <b>畫到哪裡為止</b>（clip）。</p>
+</div>
+
+<div class="card">
+  <h2 id="sec-image">2. background-image：背景可以畫什麼</h2>
+  <p class="bridge">第 1 節說 background-image 管「畫哪些圖」。它的值不只是圖片檔：漸層（gradient）在 CSS 裡也算一種圖片，所以後面的 size、position 對漸層同樣有效。下面每個方塊都是瀏覽器真的畫出來的，下方的程式碼就是產生它的 CSS。</p>
+  <p style="font-size:.9rem;margin:0 0 6px">範例的「照片」是頁面內嵌的 SVG（200×100，紅框是圖的邊緣，方便看出裁切），程式碼裡寫成 <code>photo.jpg</code>，代表任何一張寬高比 2:1 的圖。</p>
+  <div id="galImage"></div>
+  <p style="font-size:.9rem">最後兩個範例看圖層順序：<b>逗號分隔的第一層在最上面</b>。borders 畫在所有圖層上面，background-color 畫在所有圖層下面。把照片放第一層，它會把後面的漸層完全蓋住。</p>
+</div>
+
+<div class="card">
+  <h2 id="sec-size">3. background-size：圖有多大</h2>
+  <p class="bridge">第 2 節的圖都用原本的大小，比方塊大就被切掉、比方塊小就重複。background-size 讓你決定圖要多大。下面用同一張 2:1 的照片放進 180×110 的方塊（不重複），只換 size。</p>
+  <div id="galSize"></div>
+  <table>
+    <thead><tr><th>寫法</th><th>意思</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>cover</code></th><td>把圖等比例放大，直到蓋滿整個方塊（用「最小的」那個倍率），多出來的會被裁掉</td></tr>
+      <tr><th scope="row"><code>contain</code></th><td>把圖等比例放大到「剛好完整放進去」（用「最大的」不被裁掉的倍率），方塊會留空。沒有設 <code>no-repeat</code> 時，空的地方會被重複的圖補上</td></tr>
+      <tr><th scope="row">寫 1 個值（<code>60px</code>、<code>50%</code>）</th><td>只設寬度，高度是 <code>auto</code>（跟著比例走）。寫 2 個值才是「寬 高」</td></tr>
+      <tr><th scope="row">百分比</th><td>是跟「背景定位區」比，不是跟視窗比。定位區預設是 padding 那一圈，由 <code>background-origin</code> 決定（第 4 節）</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:.9rem">百分比還能超過 100%：<code>background-size: 300% 100%</code> 讓圖寬是方塊的 3 倍，再搭配 <code>background-position</code> 的動畫，就是「會流動的漸層」，原理與算式見 <a href="background-position-點對點對齊-互動版.html">background-position 專篇</a>，本篇第 6 節有可以直接看的版本。</p>
+</div>
+
+<div class="card">
+  <h2 id="sec-oc">4. background-origin 與 background-clip：起點與剪裁，各管一圈</h2>
+  <p class="bridge">第 3 節的百分比 size 是跟「定位區」比，但沒說定位區是哪一塊。一個方塊從外到內有 margin、border、padding、content 四圈，origin 決定「圖的起點從哪一圈算」，clip 決定「背景畫到哪一圈就剪掉」。兩者各有三個值，名稱相同，管的事不同。<b>下面切換看看：</b>圖設成不重複（<code>no-repeat</code>），才看得到起點。</p>
+  <div class="grid2">
+    <div>
+      <div class="ctl"><p class="lab">background-origin（起點）</p>
+        <div class="btns" id="ogOrigin">
+          <button type="button" data-v="border-box">border-box</button>
+          <button type="button" data-v="padding-box" class="on">padding-box（預設）</button>
+          <button type="button" data-v="content-box">content-box</button>
+        </div></div>
+      <div class="ctl"><p class="lab">background-clip（剪裁）</p>
+        <div class="btns" id="ogClip">
+          <button type="button" data-v="border-box" class="on">border-box（預設）</button>
+          <button type="button" data-v="padding-box">padding-box</button>
+          <button type="button" data-v="content-box">content-box</button>
+        </div></div>
+      <div class="ctl"><p class="lab">background-position（x 與 y 同一個百分比）</p>
+        <div class="btns" id="ogPos">
+          <button type="button" data-v="0" class="on">0%</button>
+          <button type="button" data-v="50">50%</button>
+          <button type="button" data-v="100">100%</button>
+        </div></div>
+      <div class="ctl"><p class="lab">background-repeat</p>
+        <div class="btns" id="ogRep">
+          <button type="button" data-v="no-repeat" class="on">no-repeat</button>
+          <button type="button" data-v="repeat">repeat（預設）</button>
+        </div></div>
+      <div class="calc" id="ogCalc"></div>
+      <div class="says" id="ogSays"></div>
+    </div>
+    <div>
+      <div class="fig"><svg id="ogSvg" viewBox="0 0 452 392" role="img" aria-label="方塊的四圈與背景圖：margin、border、padding、content，紅虛線是 background-origin 選到的那一圈，藍線是 background-clip 剪裁的邊界，紅點是起點"></svg></div>
+      <div class="legend">
+        <span><i class="sw-origin"></i>origin 選到的那一圈</span>
+        <span><i class="sw-clip"></i>clip 的剪裁邊界（背景只畫在這條線以內）</span>
+        <span><i class="sw-dot"></i>起點（那一圈的左上角）</span>
+        <span><i class="sw-ring"></i>圖的左上角（百分比不是 0% 時，會離開起點）</span>
+      </div>
+    </div>
+  </div>
+
+  <h3 class="gh">4-1　同一組設定的真實 CSS</h3>
+  <p style="font-size:.9rem;margin:0 0 6px">上面是示意圖（盒子的 padding 與 border 圖上寫的數字是 CSS px，圖放大 2 倍畫），下面三個框是瀏覽器真的畫出來的：CSS 完全相同，只有 <code>background-origin</code> 不同。上面的 clip、position、repeat 按鈕也會同步改這三個框。</p>
+<pre>.ob{
+  /* 全站預設是 box-sizing: border-box，width 會把 padding 與邊框也算進去；
+     這裡改回 content-box，width/height 才只是 content 的 120×80 */
+  box-sizing: content-box;
+  width: 120px; height: 80px;
+  /* content 外面一圈 20px 的 padding */
+  padding: 20px;
+  /* 14px 的半透明邊框：背景預設鋪到邊框底下，半透明才看得到 */
+  border: 14px solid oklch(0.45 0.05 250 / .45);
+  /* 背景圖：一張 60×60 的漸層；不重複，起點才看得清楚 */
+  background-image: linear-gradient(135deg, oklch(0.78 0.14 150), oklch(0.5 0.14 150));
+  background-size: 60px 60px;
+  background-repeat: no-repeat;
+  /* 先固定在 0% 0%，這樣圖的左上角就等於起點 */
+  background-position: 0% 0%;
+}
+.ob-border  { background-origin: border-box;  }  /* 起點：邊框外緣 */
+.ob-padding { background-origin: padding-box; }  /* 起點：邊框內緣（預設值） */
+.ob-content { background-origin: content-box; }  /* 起點：content 的左上角 */</pre>
+  <div class="origin-demo" id="ogReal">
+    <figure><div class="ob ob-border">content</div><figcaption><code>border-box</code><br>起點在邊框外緣，離外緣 0px。圖有一部分在半透明邊框底下</figcaption></figure>
+    <figure><div class="ob ob-padding">content</div><figcaption><code>padding-box</code>（預設）<br>起點在邊框內緣，離外緣 14px（＝border）。padding 區的左上角<b>直接貼著邊框</b>，圖從那裡開始排</figcaption></figure>
+    <figure><div class="ob ob-content">content</div><figcaption><code>content-box</code><br>起點在 content 的左上角，離外緣 34px（＝border 14 ＋ padding 20）。圖和邊框之間<b>留了一圈 padding 的空隙</b>，縮進去的是 padding，不是 margin</figcaption></figure>
+  </div>
+
+  <h3 class="gh">4-2　兩個屬性的分工，以及容易搞混的地方</h3>
+  <table>
+    <thead><tr><th>屬性</th><th>管什麼</th><th>三個值</th><th>初始值</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>background-origin</code></th><td>圖的起點（<code>background-position</code> 的 0% 從哪裡算，百分比 size 也是跟這一圈比）</td><td>border-box、padding-box、content-box</td><td>padding-box</td></tr>
+      <tr><th scope="row"><code>background-clip</code></th><td>背景（顏色與圖）畫到哪裡就剪掉</td><td>border-box、padding-box、content-box，另有 <code>text</code>（第 6 節）與 <code>border-area</code></td><td>border-box</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>情況</th><th>實際上</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">no-repeat 時 padding-box 與 content-box 的圖沒有鋪滿，是 origin 在「決定畫多大」嗎？</th><td>不是。origin 只決定起點。把 repeat 打開，圖從起點往四面補鋪，空隙就被補滿；「畫到哪裡為止」是 clip 的工作</td></tr>
+      <tr><th scope="row"><code>box-sizing: border-box</code> 與 <code>background-origin: border-box</code> 是同一個東西嗎？</th><td>不是，只是值的名稱相同。<code>box-sizing</code> 決定 <code>width</code> 有沒有把 padding 與邊框算進去（4-1 的 <code>.ob</code> 為了得到 content 120×80，特地改回 <code>content-box</code>）；<code>background-origin</code> 決定圖的起點在哪一圈</td></tr>
+      <tr><th scope="row"><code>background-attachment: fixed</code> 時 origin 還有用嗎？</th><td>沒有。MDN 寫明 fixed 時 <code>background-origin</code> 會被忽略</td></tr>
+      <tr><th scope="row">margin 算在哪裡？</th><td>不屬於 origin 或 clip 的任何一個值。背景永遠不畫進 margin</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2 id="sec-short">5. background 簡寫：一行設定全部，以及會「重設」的陷阱</h2>
+  <p class="bridge">前面四節都在講單一個子屬性。實務上大家寫的是簡寫 <code>background</code>。簡寫有三條規則要記：position 與 size 用斜線連接；兩個 box 值依序是 origin、clip；沒寫的子屬性不是「保持原樣」，而是「回到初始值」。</p>
+<pre>.hero{
+  background:
+    /* 第 1 層（最上面）：照片 */
+    url("photo.jpg")
+      center / cover          /* position / size：size 只能緊接在 position 後面，用 / 隔開 */
+      no-repeat               /* repeat */
+      padding-box border-box  /* 兩個 box 值：第 1 個是 origin、第 2 個是 clip；只寫 1 個，兩者都用它 */
+      scroll,                 /* attachment；逗號代表下一層 */
+    /* 最後一層（最下面）：只有這一層可以放 background-color */
+    oklch(0.95 0.02 250);
+}</pre>
+  <div id="galShort"></div>
+  <p style="font-size:.9rem">第 3 個範例是最常踩的陷阱：<code>background</code> 簡寫放在後面，會把前面寫的 <code>background-image</code> 重設成 <code>none</code>。所以「想用簡寫又想單獨改某個子屬性」時，順序要是<b>先簡寫、後子屬性</b>。</p>
+</div>
+
+<div class="card">
+  <h2 id="sec-combo">6. 綜合範例：多層背景、會流動、文字鏤空</h2>
+  <p class="bridge">把前面學的合在一起：第 2 節的多層圖片（逗號、第一層在最上面）、第 3 節的 <code>300%</code> size、position 動畫，再加上 <code>background-clip: text</code>。下面的程式碼就是這一頁真的在用的 CSS（寫在頁首的 <code>&lt;style id="comboCss"&gt;</code>，腳本複製過來顯示）。</p>
+  <div class="gal">
+    <div class="combo-flow">會流動的漸層：兩層背景，下層用 300% size 加 position 動畫</div>
+    <div><p class="combo-title">文字鏤空</p><p style="font-size:.85rem;color:var(--sub);margin:4px 0 0"><code>background-clip: text</code> 把標題的漸層背景裁成文字形狀。文字的 <code>color</code> 必須是透明，不然看不到。MDN 說文字不透明時這個值「幾乎沒有視覺效果」。更完整的鏤空練習見 [[background-clip-text-文字鏤空]]。</p></div>
+  </div>
+  <pre id="comboCode"></pre>
+</div>
+
+<div class="card">
+  <h2>7. 填空自測（點一下黃色方塊顯示答案，再點一下藏回去）</h2>
+  <div class="toolbar"><button id="toggleAll" type="button">全部顯示／全部隱藏</button></div>
+  <div class="q"><p>(1) 簡寫 <code>background</code> 裡，只有 <span class="blank">最後一層</span> 可以放 background-color。</p></div>
+  <div class="q"><p>(2) 用逗號疊多層背景時，<span class="blank">第一層</span> 在最上面，background-color 在最 <span class="blank">下面</span>。</p></div>
+  <div class="q"><p>(3) <code>background-size: cover</code> 放大到 <span class="blank">剛好蓋滿</span> 方塊，可能裁掉；<code>contain</code> 則是 <span class="blank">完整放進去</span>，不裁切。</p></div>
+  <div class="q"><p>(4) 簡寫裡 position 與 size 用 <span class="blank">/（斜線）</span> 隔開，size 要緊接在 <span class="blank">position</span> 後面。</p></div>
+  <div class="q"><p>(5) 簡寫裡寫兩個 box 值，第 1 個是 <span class="blank">origin</span>，第 2 個是 <span class="blank">clip</span>。</p></div>
+  <div class="q"><p>(6) <code>background-clip: text</code> 要搭配 <code>color: </code><span class="blank">transparent</span>，漸層才看得到。</p></div>
+  <div class="q"><p>(7) <code>background-origin</code> 的初始值是 <span class="blank">padding-box</span>；<code>background-clip</code> 的初始值是 <span class="blank">border-box</span>。</p></div>
+</div>
+
+<div class="card">
+  <h2>8. 是非題</h2>
+  <div class="q tf" data-ans="T"><p>(1) 漸層是圖片值，所以 background-size 對漸層同樣有效。</p>
+    <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
+    <div class="fb">✓ 對。MDN 的 background-image 說明裡，gradient 是 &lt;image&gt; 的一種。</div></div>
+  <div class="q tf" data-ans="F"><p>(2) <code>background: red;</code> 只會改背景色，原本的 background-image 會保留。</p>
+    <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
+    <div class="fb">✕ 錯。簡寫沒寫的子屬性會回到初始值，background-image 會被重設成 none。</div></div>
+  <div class="q tf" data-ans="F"><p>(3) <code>background-size: 60px</code> 只寫一個值時，高度也是 60px。</p>
+    <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
+    <div class="fb">✕ 錯。一個值只設寬度，高度是 auto，跟著圖的比例走。</div></div>
+  <div class="q tf" data-ans="F"><p>(4) <code>background-origin</code> 決定背景畫到哪裡為止。</p>
+    <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
+    <div class="fb">✕ 錯。origin 決定起點；畫到哪裡為止是 background-clip。</div></div>
+  <div class="q tf" data-ans="T"><p>(5) 簡寫只寫一個 box 值時，origin 與 clip 都用它。</p>
+    <button data-p="T" type="button">是</button><button data-p="F" type="button">非</button>
+    <div class="fb">✓ 對。寫兩個才是第 1 個 origin、第 2 個 clip。</div></div>
+</div>
+
+<div class="card">
+  <h2>9. 申論題（先自己講一遍，再展開對照）</h2>
+  <details><summary>Q1 寫了 <code>.hero{ background-size: cover; background: url(a.jpg) center no-repeat; }</code>，為什麼 cover 沒有生效？</summary>
+    <p>參考方向：簡寫放在 <code>background-size</code> 後面，會把沒寫的子屬性（包含 size）重設成初始值 <code>auto auto</code>，cover 被蓋掉。解法：把簡寫放前面，<code>background-size: cover</code> 放後面；或直接在簡寫裡寫 <code>center / cover</code>。</p></details>
+  <details><summary>Q2 <code>background-size: auto, 300% 100%</code> 的逗號是什麼意思？如果只寫一組值，兩層背景會怎麼樣？</summary>
+    <p>參考方向：background-image 有幾層，size、position 等屬性就以逗號依序對應每一層。只寫一組值時，規範的做法是把這個列表重複使用到所有層，所以兩層都用同一個 size。</p></details>
+  <details><summary>Q3 <code>padding: 20px</code>、<code>background-origin: content-box</code>、<code>no-repeat</code>，為什麼圖和邊框之間會有一圈空隙？把 repeat 打開後呢？</summary>
+    <p>參考方向：content-box 把起點放在 content 的左上角，離邊框內緣一個 padding 的寬度，圖不重複，起點之外的 padding 區沒有圖。背景色與邊框底下仍然有畫，因為 clip 的初始值是 border-box。打開 repeat，圖往左上補鋪，空隙消失。</p></details>
+</div>
+
+<div class="card">
+  <h2>資料來源（含查證時間）</h2>
+  <table data-no-compare>
+    <thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">簡寫的 8 個子屬性與初始值；position / size 用 / 連接；一個或兩個 box 值；background-color 只能在最後一層；第一層在最上面；沒寫的子屬性回到初始值</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background" target="_blank" rel="noopener">MDN：background</a></td><td>2026-11-30 查證。頁面顯示最後修改 2026-11-16（此日期來自抓取工具的摘要，把握度較低）；其餘內容為頁面原文</td></tr>
+      <tr><th scope="row">background-image：none 或逗號分隔的 &lt;image&gt;（含 url()、gradient）；第一層最靠近使用者；邊框畫在圖上面、背景色畫在圖下面；初始值 none</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-image" target="_blank" rel="noopener">MDN：background-image</a></td><td>MDN 頁面顯示最後修改 2026-07-21；2026-11-30 查證</td></tr>
+      <tr><th scope="row">background-size：cover、contain、auto；一個值只設寬度；百分比相對背景定位區（origin 決定）；初始值 auto auto</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-size" target="_blank" rel="noopener">MDN：background-size</a></td><td>MDN 頁面顯示最後修改 2026-04-20；2026-11-30 查證</td></tr>
+      <tr><th scope="row">background-clip：border-box（初始）、padding-box、content-box、text、border-area；text 搭配透明文字；標示 Baseline Widely available</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-clip" target="_blank" rel="noopener">MDN：background-clip</a></td><td>MDN 頁面顯示最後修改 2026-04-20；2026-11-30 查證。本篇不寫 -webkit- 前綴：MDN 這一頁沒有提到它，各瀏覽器的支援表沒有查到</td></tr>
+      <tr><th scope="row">background-origin：三個值、初始值 padding-box；background-attachment: fixed 時 origin 被忽略</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-origin" target="_blank" rel="noopener">MDN：background-origin</a></td><td>MDN 頁面顯示最後修改 2026-07-21；2026-11-30 查證</td></tr>
+      <tr><th scope="row">background-repeat 的值（repeat、repeat-x、repeat-y、space、round、no-repeat）；background-attachment 的值（scroll、fixed、local）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-repeat" target="_blank" rel="noopener">MDN：background-repeat</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-attachment" target="_blank" rel="noopener">MDN：background-attachment</a></td><td>最後修改分別是 2026-11-10、2026-10-07；2026-11-30 查證</td></tr>
+      <tr><th scope="row">origin 與 clip 的規範定義（W3C）</th><td><a href="https://www.w3.org/TR/css-backgrounds-3/#the-background-origin" target="_blank" rel="noopener">CSS Backgrounds and Borders Module Level 3</a></td><td>W3C Candidate Recommendation Draft，2024-03-11 版（標頭逐字確認）；規範內文用抓取工具的摘要核對，與上面的 MDN 一致，未逐字核對</td></tr>
+      <tr><th scope="row">CSS box model：由外到內是 margin、border、padding、content</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Box_model/Introduction" target="_blank" rel="noopener">MDN：Introduction to the CSS box model</a></td><td>MDN 頁面顯示最後修改 2026-09-22；2026-11-30 查證</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p style="font-size:.9rem">相關筆記：[[background-position-點對點對齊-互動版]] · [[CSS練習位置索引]] · [[background-clip-text-文字鏤空]]</p>
+<footer>寫給正在學、要背、要複習的人 · 更新於 2026-11-30</footer>
+</div>
+
+<script>
+/* 第 2、3、5 節：範例畫廊。每一個範例用「一段 CSS 字串」同時做兩件事：套到方塊上、顯示成程式碼，所以不會對不上。 */
+(function () {
+  'use strict'; // 嚴格模式：避免不小心建立全域變數
+
+  // 示範用的「照片」：200×100 的內嵌 SVG（有天空、太陽、山丘，邊緣有一圈紅框，方便看出裁切）
+  var PHOTO_SVG =
+    "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'>" +
+    "<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#6fb3ff'/><stop offset='1' stop-color='#d8ecff'/></linearGradient></defs>" +
+    "<rect width='200' height='100' fill='url(#s)'/><circle cx='150' cy='28' r='14' fill='#ffd24d'/>" +
+    "<path d='M0 100 L0 70 Q40 40 80 70 T160 66 L200 62 L200 100Z' fill='#3d9a5b'/>" +
+    "<rect x='1' y='1' width='198' height='98' fill='none' stroke='#c2185b' stroke-width='2'/></svg>";
+  // encodeURIComponent 會把 # 與 ; 等字元編碼，所以 data URI 裡不會出現分號，不會干擾下面用分號切宣告
+  var PHOTO_URL = 'data:image/svg+xml,' + encodeURIComponent(PHOTO_SVG);
+
+  /**
+   * 把範例字串裡的 {{photo}} 換成真正的 data URI（用來套到方塊上）
+   * @param {string} css 範例的 CSS 字串
+   * @returns {string} 可以直接指定給 style.cssText 的字串
+   */
+  function realCss(css) { return css.split('{{photo}}').join(PHOTO_URL); }
+
+  /**
+   * 把範例字串整理成「一行一個宣告」的顯示文字，{{photo}} 顯示成 photo.jpg
+   * @param {string} css 範例的 CSS 字串（宣告之間用分號隔開）
+   * @returns {string} 多行文字
+   */
+  function shownCss(css) {
+    return css.split('{{photo}}').join('photo.jpg')
+      .split(';')                                   // 依分號切成一個個宣告
+      .map(function (d) { return d.trim(); })       // 去掉前後空白
+      .filter(Boolean)                              // 丟掉空字串
+      .map(function (d) { return d + ';'; })        // 補回分號
+      .join('\n');
+  }
+
+  /**
+   * 在指定容器裡畫出一排範例
+   * @param {string} id 容器元素的 id
+   * @param {string} base 所有範例共用的 CSS（只顯示一次）；沒有就傳空字串
+   * @param {Array<{t:string,css:string,note?:string}>} items 範例列表：t 標題、css 這個範例自己的 CSS、note 一句白話
+   * @returns {void}
+   */
+  function gallery(id, base, items) {
+    var box = document.getElementById(id);          // 容器
+    if (base) {                                     // 共用的 CSS 先顯示一次
+      var bp = document.createElement('pre');
+      bp.className = 'gal-base';
+      bp.textContent = '/* 以下範例共用 */\n' + shownCss(base);
+      box.appendChild(bp);
+    }
+    var grid = document.createElement('div');       // 範例的網格
+    grid.className = 'gal';
+    items.forEach(function (it) {
+      var fig = document.createElement('figure');   // 一個範例
+      fig.className = 'ex';
+      var sw = document.createElement('div');       // 真的畫出來的方塊
+      sw.className = 'sw';
+      sw.style.cssText = realCss(base + ';' + it.css); // 共用 CSS ＋ 自己的 CSS，套到方塊上
+      var cap = document.createElement('figcaption'); // 說明與程式碼
+      var b = document.createElement('b');
+      b.textContent = it.t;
+      cap.appendChild(b);
+      if (it.note) {
+        var p = document.createElement('div');
+        p.textContent = it.note;
+        cap.appendChild(p);
+      }
+      var pre = document.createElement('pre');
+      pre.textContent = shownCss(it.css);           // 用 textContent，特殊字元不會被當成 HTML
+      cap.appendChild(pre);
+      fig.appendChild(sw);
+      fig.appendChild(cap);
+      grid.appendChild(fig);
+    });
+    box.appendChild(grid);
+  }
+
+  // 顏色（oklch）
+  var A = 'oklch(0.7 0.16 220)', B = 'oklch(0.5 0.18 265)'; // 兩個藍色：淺、深
+  var C = 'oklch(0.8 0.15 80)';                              // 黃色
+
+  // 第 2 節：background-image
+  gallery('galImage', 'background-repeat: no-repeat; background-color: oklch(0.95 0.01 255)', [
+    { t: 'linear-gradient', note: '線性漸層：90deg 是由左往右', css: 'background-image: linear-gradient(90deg, ' + A + ', ' + B + ')' },
+    { t: 'radial-gradient', note: '放射狀：圓心放在 30% 30%', css: 'background-image: radial-gradient(circle at 30% 30%, ' + C + ', ' + B + ')' },
+    { t: 'conic-gradient', note: '錐形：繞著中心轉一圈', css: 'background-image: conic-gradient(' + A + ', ' + C + ', ' + A + ')' },
+    { t: 'repeating-linear-gradient', note: '重複漸層：每 20px 換一次顏色，做出斜條紋', css: 'background-image: repeating-linear-gradient(45deg, ' + A + ' 0 10px, ' + C + ' 10px 20px)' },
+    { t: 'url()：圖片檔', note: '照片 200×100，比方塊寬 20px，右邊被切掉（紅框看得到邊緣）', css: 'background-image: url("{{photo}}")' },
+    { t: '兩層：漸層在上、照片在下', note: '第一層是半透明黑到透明的漸層，蓋在照片上讓上方變暗', css: 'background-image: linear-gradient(rgb(0 0 0 / .6), transparent), url("{{photo}}"); background-size: cover' },
+    { t: '兩層：照片在上、漸層在下', note: '順序反過來，照片是第一層，把後面的漸層完全蓋住', css: 'background-image: url("{{photo}}"), linear-gradient(rgb(0 0 0 / .6), transparent); background-size: cover' }
+  ]);
+
+  // 第 3 節：background-size（同一張照片，只換 size）
+  gallery('galSize', 'background-image: url("{{photo}}"); background-repeat: no-repeat; background-color: oklch(0.95 0.01 255)', [
+    { t: 'auto（預設）', note: '用圖片原本的大小 200×100，比方塊寬，右邊被切', css: 'background-size: auto' },
+    { t: 'contain', note: '完整放進去，上下留空', css: 'background-size: contain' },
+    { t: 'cover', note: '蓋滿方塊；圖放大到 220×110，比方塊寬，position 預設在左上角，所以右邊被裁掉', css: 'background-size: cover' },
+    { t: '60px（一個值）', note: '只設寬度，高度 auto ＝ 30px', css: 'background-size: 60px' },
+    { t: '50% auto', note: '寬是定位區的一半，高度跟著比例', css: 'background-size: 50% auto' },
+    { t: '100% 100%', note: '寬高都撐滿，圖被拉扁變形', css: 'background-size: 100% 100%' }
+  ]);
+
+  // 第 5 節：簡寫與重設陷阱
+  gallery('galShort', '', [
+    { t: '子屬性一個一個寫', note: '5 行', css: 'background-image: url("{{photo}}"); background-position: center; background-size: cover; background-repeat: no-repeat; background-color: oklch(0.95 0.02 250)' },
+    { t: '簡寫一行', note: '結果和左邊完全一樣：position / size 用斜線', css: 'background: url("{{photo}}") center / cover no-repeat oklch(0.95 0.02 250)' },
+    { t: '陷阱：簡寫放在後面', note: '漸層不見了：background 把 background-image 重設成 none', css: 'background-image: linear-gradient(90deg, ' + A + ', ' + B + '); background: oklch(0.85 0.05 150)' },
+    { t: '正確：簡寫在前、子屬性在後', note: '漸層保留，因為後寫的子屬性不會被重設', css: 'background: oklch(0.85 0.05 150); background-image: linear-gradient(90deg, ' + A + ', ' + B + ')' }
+  ]);
+
+  // 第 6 節：把頁首 <style id="comboCss"> 的文字原樣顯示在 <pre> 裡
+  document.getElementById('comboCode').textContent = document.getElementById('comboCss').textContent.trim();
+})();
+</script>
+
+<script>
+/* 第 4 節的腳本：畫「方塊四圈 + 背景圖」示意圖，並讓按鈕同步改下面三個真實 CSS 的框。
+ * 所有長度先用 CSS px 計算（和真實框一致），畫進 SVG 時再乘以 K 倍。 */
+(function () {
+  'use strict'; // 嚴格模式
+
+  // ---- 尺寸（CSS px）：和 .ob 的 CSS 一模一樣 ----
+  var B = 14;                          // border 寬
+  var P = 20;                          // padding 寬
+  var CW = 120, CH = 80;               // content 寬、高
+  var IMG = 60;                        // 背景圖邊長（background-size: 60px 60px）
+  var M = 14;                          // margin 寬（只用來畫示意，背景不會畫進去）
+  var OUT_W = CW + 2 * (P + B);        // 盒子外框寬 ＝ 120 ＋ 2 ×（20 ＋ 14）＝ 188
+  var OUT_H = CH + 2 * (P + B);        // 盒子外框高 ＝ 148
+  var K = 2;                           // 畫進 SVG 的放大倍率：1 CSS px ＝ 2 個 SVG 單位
+  var MX = M * K + 10, MY = M * K + 20; // 盒子外框左上角在 SVG 裡的位置（x ＝ 38、y ＝ 48）
+
+  // 三個值（origin 與 clip 共用）：「那一圈的左上角離盒子外緣多少 CSS px」
+  var OFFSET = { 'border-box': 0, 'padding-box': B, 'content-box': B + P };
+
+  // 目前的選擇（預設：origin padding-box、clip border-box、0%、no-repeat）
+  var state = { origin: 'padding-box', clip: 'border-box', pos: 0, repeat: false };
+
+  // 顏色（SVG 在亮色底上，所以用固定的深色線條；新增顏色用 oklch）
+  var RED = 'oklch(0.6 0.2 5)';        // 紅：origin 選到的那一圈、起點
+  var BLUE = 'oklch(0.6 0.12 250)';    // 藍：clip 的剪裁邊界
+  var INK = 'oklch(0.3 0.03 255)';     // 深色：文字、圖的左上角圈圈
+  var SLATE = 'oklch(0.55 0.04 255)';  // 灰藍：margin、content 的框線
+
+  /**
+   * 取得某個值（border-box / padding-box / content-box）所代表的那一圈
+   * @param {string} box 'border-box' | 'padding-box' | 'content-box'
+   * @returns {{o:number,w:number,h:number}} o 是左上角離外緣（CSS px）；w、h 是那一圈的寬與高（CSS px）
+   */
+  function areaOf(box) {
+    var o = OFFSET[box];               // 左上角離外緣
+    return { o: o, w: OUT_W - 2 * o, h: OUT_H - 2 * o }; // 每往內縮一圈，四邊各少 o
+  }
+
+  /**
+   * 組出一個矩形的 SVG 字串
+   * @param {number} x 左上角 x（SVG 單位）
+   * @param {number} y 左上角 y（SVG 單位）
+   * @param {number} w 寬（SVG 單位）
+   * @param {number} h 高（SVG 單位）
+   * @param {string} attrs 其餘屬性字串（fill、stroke 等）
+   * @returns {string} <rect> 字串
+   */
+  function rect(x, y, w, h, attrs) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" ' + attrs + '/>';
+  }
+
+  /**
+   * 組出一段帶白色描邊的文字（壓在圖上也看得清楚）
+   * @param {number} x 文字 x
+   * @param {number} y 文字基線 y
+   * @param {string} anchor 'start' | 'middle' | 'end'
+   * @param {string} s 文字內容
+   * @returns {string} <text> 字串
+   */
+  function label(x, y, anchor, s) {
+    return '<text x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" font-size="12" font-family="sans-serif" fill="' + INK +
+           '" style="paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round">' + s + '</text>';
+  }
+
+  /**
+   * 重畫整張 SVG，並更新算式面板與下面三個真實框
+   * @returns {void}
+   */
+  function draw() {
+    var a = areaOf(state.origin);                       // origin 選到的那一圈（定位區）
+    var c = areaOf(state.clip);                         // clip 選到的那一圈（背景畫得到的範圍）
+    var t = IMG * K;                                    // 圖在 SVG 裡的邊長
+    var ox = MX + a.o * K, oy = MY + a.o * K;           // 起點的 SVG 座標
+    var offX = (a.w - IMG) * state.pos / 100;           // 百分比偏移（CSS px）＝（定位區寬 − 圖寬）× 百分比
+    var offY = (a.h - IMG) * state.pos / 100;           // y 方向同理，用定位區的高
+    var ix = ox + offX * K, iy = oy + offY * K;         // 圖左上角的 SVG 座標
+    var W = OUT_W * K, H = OUT_H * K;                   // 盒子外框在 SVG 裡的寬、高
+    var cx = MX + c.o * K, cy = MY + c.o * K;           // clip 範圍的左上角（SVG 座標）
+    var cw = c.w * K, ch = c.h * K;                     // clip 範圍的寬、高（SVG 單位）
+    var s = '';                                         // 要組的 SVG 內容
+
+    // 定義：圖的漸層（和真實框同一種配色）、剪裁區（背景只畫在 clip 選到的那一圈裡）
+    s += '<defs><linearGradient id="ogImg" x1="0" y1="0" x2="1" y2="1">' +
+         '<stop offset="0" stop-color="oklch(0.78 0.14 150)"/><stop offset="1" stop-color="oklch(0.5 0.14 150)"/></linearGradient>' +
+         '<clipPath id="ogClip">' + rect(cx, cy, cw, ch, '') + '</clipPath></defs>';
+
+    // 1. margin：最外圈，虛線框，背景不會畫進來
+    s += rect(MX - M * K, MY - M * K, W + 2 * M * K, H + 2 * M * K, 'fill="none" stroke="' + SLATE + '" stroke-width="1.5" stroke-dasharray="5 4"');
+
+    // 2. 背景色與背景圖：都只畫在 clip 範圍內
+    s += rect(cx, cy, cw, ch, 'fill="oklch(0.95 0.01 255)"');
+    s += '<g clip-path="url(#ogClip)">';
+    if (state.repeat) {
+      var sx = ix - Math.ceil((ix - MX) / t) * t;       // 往左找到「剛好跨過盒子左邊」的那一格的左邊
+      var sy = iy - Math.ceil((iy - MY) / t) * t;       // 往上同理
+      for (var y = sy; y < MY + H; y += t) {            // 由上到下
+        for (var x = sx; x < MX + W; x += t) {          // 由左到右
+          s += rect(x, y, t, t, 'fill="url(#ogImg)" stroke="#fff" stroke-opacity=".75"');
+        }
+      }
+    } else {
+      s += rect(ix, iy, t, t, 'fill="url(#ogImg)" stroke="#fff" stroke-opacity=".75"');
+    }
+    s += '</g>';
+
+    // 3. 邊框：畫在背景上面，半透明，所以能看到底下的圖（用 evenodd 挖掉中間）
+    var bi = B * K;                                     // 邊框寬（SVG 單位）
+    s += '<path d="M' + MX + ' ' + MY + 'h' + W + 'v' + H + 'h' + (-W) + 'z' +
+         'M' + (MX + bi) + ' ' + (MY + bi) + 'h' + (W - 2 * bi) + 'v' + (H - 2 * bi) + 'h' + (-(W - 2 * bi)) + 'z"' +
+         ' fill="oklch(0.45 0.05 250)" fill-opacity=".45" fill-rule="evenodd"/>';
+
+    // 4. content 的框線（讓 padding 與 content 的分界看得見）
+    var cs = (B + P) * K;                               // content 左上角離外緣（SVG 單位）
+    s += rect(MX + cs, MY + cs, CW * K, CH * K, 'fill="none" stroke="' + SLATE + '" stroke-width="1.2" stroke-dasharray="3 3"');
+
+    // 5. 四圈的名稱
+    s += label(MX + W / 2, MY - 8, 'middle', 'margin（背景不會畫到這裡）');
+    s += label(MX + W / 2, MY + bi - 8, 'middle', 'border ' + B + 'px');
+    s += label(MX + W / 2, MY + bi + P * K - 10, 'middle', 'padding ' + P + 'px');
+    s += label(MX + cs + CW * K - 6, MY + cs + CH * K - 8, 'end', 'content ' + CW + '×' + CH);
+
+    // 6. clip 的剪裁邊界：藍色粗線（先畫，才不會蓋住紅虛線）
+    s += rect(cx, cy, cw, ch, 'fill="none" stroke="' + BLUE + '" stroke-opacity=".55" stroke-width="7"');
+    // 7. origin 選到的那一圈：紅色虛線框
+    s += rect(ox, oy, a.w * K, a.h * K, 'fill="none" stroke="' + RED + '" stroke-width="3" stroke-dasharray="9 5"');
+    // 8. 起點（紅點）；百分比不是 0% 時，再畫「圖的左上角」圈圈
+    s += '<circle cx="' + ox + '" cy="' + oy + '" r="6" fill="' + RED + '" stroke="#fff" stroke-width="2"/>';
+    if (offX > 0 || offY > 0) {
+      s += '<circle cx="' + ix + '" cy="' + iy + '" r="6" fill="none" stroke="' + INK + '" stroke-width="2.5"/>';
+    }
+
+    document.getElementById('ogSvg').innerHTML = s;     // 一次寫進 SVG
+
+    // ---- 算式面板 ----
+    var pct = state.pos + '%';                          // 顯示用的百分比
+    var fx = a.o + offX;                                // 圖左邊離盒子外緣（CSS px）
+    document.getElementById('ogCalc').innerHTML =
+      '定位區（origin：<b>' + state.origin + '</b>）：寬 ' + a.w + 'px × 高 ' + a.h + 'px<br>' +
+      '起點：離盒子外緣 <b>' + a.o + 'px</b>' + (a.o === 0 ? '' : '（' + (a.o === B ? 'border ' + B : 'border ' + B + ' ＋ padding ' + P) + '）') + '<br>' +
+      '圖寬 ' + IMG + 'px、position ' + pct + '：水平偏移 ＝（' + a.w + ' − ' + IMG + '）× ' + pct + ' ＝ <b>' + offX + 'px</b>；垂直偏移 ＝（' + a.h + ' − ' + IMG + '）× ' + pct + ' ＝ <b>' + offY + 'px</b><br>' +
+      '圖的左邊離外緣 ＝ ' + a.o + ' ＋ ' + offX + ' ＝ <b>' + fx + 'px</b>；圖的上邊離外緣 ＝ ' + a.o + ' ＋ ' + offY + ' ＝ <b>' + (a.o + offY) + 'px</b><br>' +
+      '背景畫到（clip：<b>' + state.clip + '</b>）：離外緣 ' + c.o + 'px 以內，寬 ' + c.w + 'px × 高 ' + c.h + 'px';
+
+    // ---- 一句話解讀：先講起點（origin），再講剪裁（clip）----
+    var originSays = {
+      'border-box': '起點在<b>邊框外緣</b>，圖從最外面開始排。',
+      'padding-box': '起點在<b>邊框內緣</b>，padding 區的左上角直接貼著邊框；padding 沒有被扣掉，它包含在定位區裡。',
+      'content-box': '起點在 <b>content 的左上角</b>，padding 留在圖的外面，圖與邊框之間空出一圈 padding 的寬度（no-repeat 時看得到空隙）。'
+    };
+    var clipSays = {
+      'border-box': '背景畫到<b>邊框外緣</b>（預設），邊框半透明，所以看得到底下有背景。',
+      'padding-box': '背景只畫到<b>邊框內緣</b>，邊框底下是空的。',
+      'content-box': '背景只畫在 <b>content 裡</b>，padding 與邊框底下都沒有背景（連底色也沒有）。'
+    };
+    var extra = state.repeat ? ' repeat 時空隙會被補鋪，但圖案的切口位置仍然跟著起點平移。' : '';
+    document.getElementById('ogSays').innerHTML = originSays[state.origin] + ' ' + clipSays[state.clip] + extra;
+
+    // ---- 同步下面三個真實框 ----
+    document.querySelectorAll('.ob').forEach(function (el) {
+      el.style.backgroundPosition = state.pos + '% ' + state.pos + '%'; // 同一個百分比給 x 與 y
+      el.style.backgroundRepeat = state.repeat ? 'repeat' : 'no-repeat';
+      el.style.backgroundClip = state.clip;                              // clip 三個框一起換
+    });
+  }
+
+  /**
+   * 把一排按鈕綁成「單選」：點哪顆就亮哪顆，並把值交給回呼
+   * @param {string} id 按鈕列容器的 id
+   * @param {function(string):void} onPick 點選後呼叫，參數是該按鈕的 data-v
+   * @returns {void}
+   */
+  function bindGroup(id, onPick) {
+    var box = document.getElementById(id);              // 這一排按鈕的容器
+    box.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        box.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); }); // 先全部熄掉
+        b.classList.add('on');                          // 再亮起被點的
+        onPick(b.dataset.v);                            // 交給外面更新 state
+        draw();                                         // 重畫
+      });
+    });
+  }
+
+  bindGroup('ogOrigin', function (v) { state.origin = v; });                 // 改 background-origin
+  bindGroup('ogClip', function (v) { state.clip = v; });                     // 改 background-clip
+  bindGroup('ogPos', function (v) { state.pos = Number(v); });               // 改百分比位置
+  bindGroup('ogRep', function (v) { state.repeat = (v === 'repeat'); });     // 改 repeat
+  draw();                                                                    // 第一次畫
+
+  // ---- 填空：點一下切換顯示答案 ----
+  document.querySelectorAll('.blank').forEach(function (b) {
+    b.addEventListener('click', function () { b.classList.toggle('show'); });
+  });
+  document.getElementById('toggleAll').addEventListener('click', function () {
+    var all = document.querySelectorAll('.blank');
+    var anyHidden = [].some.call(all, function (x) { return !x.classList.contains('show'); }); // 只要有一個沒顯示，就全部顯示
+    all.forEach(function (x) { x.classList.toggle('show', anyHidden); });
+  });
+  // ---- 是非題：按鈕對錯上色並顯示解釋 ----
+  document.querySelectorAll('.tf').forEach(function (q) {
+    q.querySelectorAll('button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ok = btn.dataset.p === q.dataset.ans;       // 點的答案和正解相同嗎
+        q.querySelectorAll('button').forEach(function (b) { b.className = ''; });
+        btn.className = ok ? 'ok' : 'no';
+        q.querySelector('.fb').classList.add('show');   // 顯示解釋
+      });
+    });
+  });
+})();
+</script>
+<script src="../../assets/wikilink.js" data-root="../../"></script>
+<script src="../../assets/notes.js" defer></script>
+<script src="../../assets/note-mask.js"></script>
+</body>
+</html>

@@ -16,6 +16,8 @@ title: "CSS練習位置索引"
 
 > 漸層練習 j 項（會動的漸層）背後的 `background-size` 與 `background-position`、`@keyframes` from／to 怎麼對應，詳見互動筆記 [[background-position-點對點對齊-互動版]]。
 
+> `background-image`、`-size`、`-origin`、`-clip` 與 `background` 簡寫（含每個屬性可以直接看結果的範例），詳見互動筆記 [[CSS-background-屬性總整理-互動版]]；其中 origin 決定 `background-position` 百分比算的「方塊」是哪一圈。
+
 ## 待整理
 - `JavaScript-practicing/` 裡其實混了 CSS 練習(while-loop.html 的 100DaysCSS 數字),
   建議搬到專門的 CSS 練習資料夾,或在這份索引持續登記。
