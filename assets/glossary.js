@@ -81,6 +81,18 @@
       '<div class="gl-note"><b>為什麼偷 cookie 的場景是「同一間咖啡廳」</b><br>ARP 只在同一個區域網路裡運作，攻擊者必須先接進同一個熱點，才能喊「路由器是我」。</div>';
   })();
 
+  /**
+   * site 與 hostname、origin 的比較（site、hostname 兩個詞條共用同一段）
+   * 內容寫死在本檔，不是使用者輸入；資料依據是 MDN Glossary〈Site〉，2026-11-30 讀取
+   */
+  var SITE_HOST_HTML =
+    '<div class="gl-note"><b>三個詞比的東西不同</b><br>hostname＝完整主機名稱，含子網域（developer.mozilla.org）。site＝可註冊網域（mozilla.org），底下的子網域都算同一個 site。origin＝scheme ＋ hostname ＋ port，三個都要相同。</div>' +
+    '<div class="gl-note"><b>developer.mozilla.org 對 support.mozilla.org</b><br>hostname 不同，site 相同，origin 不同。SameSite 把它們當同站，cookie 照帶。</div>' +
+    '<div class="gl-note"><b>example.com:8080 對 example.com</b><br>hostname 相同，site 相同（判斷 site 時忽略 port），origin 不同（port 不同）。</div>' +
+    '<div class="gl-note"><b>http://example.com 對 https://example.com</b><br>hostname 相同，origin 不同。只看網域時是同 site；處理 SameSite cookie 時 scheme 也算進去，所以算跨 site（schemeful same-site）。</div>' +
+    '<div class="gl-note"><b>developer.mozilla.org 對 example.com</b><br>三者都不同，是跨 site。</div>' +
+    '<div class="gl-note"><b>誰用哪一個</b><br>SameSite 用 site 判斷同站或跨站。同源政策（SOP）用 origin，比 site 嚴格。</div>';
+
   /** 全站字典：key 是畫面上要比對的寫法（區分大小寫） */
   var DICT = {
     // SGML / DTD / DOCTYPE：三者一層包一層，容易混淆，特別標清楚誰定義誰
@@ -266,7 +278,10 @@
       '<div class="gl-note"><b>None（最鬆）</b><br>跨站、同站都帶。MDN 規定必須同時設 Secure。</div>' +
       '<div class="gl-note"><b>沒寫的時候</b><br>MDN 只說「部分瀏覽器預設 Lax」，沒有指名哪些，不要依賴預設，明確寫出來。</div>' +
       '<div class="gl-note"><b>Lax 擋得住與擋不住</b><br>擋得住：別人網站用表單 POST 偽造你的請求（常見 CSRF）。擋不住：XSS，因為惡意腳本跑在你自己的網站上，本來就是同站。</div>' +
-      '<div class="gl-note"><b>本專案的狀況</b><br>jwt-session.js 用 Lax，註解寫成「最鬆散」不準確，最鬆的是 None。7-11 選店從外站 POST 回 /ship/api，屬於跨站 POST，但那支 route 沒有讀 ACCESS_TOKEN，所以不受影響（2026-11-23 讀程式碼）。登入後重新整理就掉狀態的原因是 HttpOnly 與 document.cookie（#20），不是 SameSite。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value', linkText: 'MDN — SameSite（2026-11-23 讀取）' },
+      '<div class="gl-note"><b>「同站」怎麼判斷</b><br>看 site（可註冊網域），不是 hostname，也不是 origin：app.example.com 與 api.example.com 是同站。詳見 site 詞條。</div>' +
+      '<div class="gl-note"><b>本專案的狀況</b><br>jwt-session.js 用 Lax（原註解寫成「最鬆散」不準確，最鬆的是 None，已在 2026-11-30 更正）。7-11 選店從外站 POST 回 /ship/api，屬於跨站 POST，但那支 route 沒有讀 ACCESS_TOKEN，所以不受影響（2026-11-23 讀程式碼）。登入後重新整理就掉狀態的原因是 HttpOnly 與 document.cookie（#20），不是 SameSite。</div>', link: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value', linkText: 'MDN — SameSite（2026-11-23 讀取）' },
+    'site': { alias: ['可註冊網域', 'registrable domain', 'same-site'], full: 'site，網站（SameSite 判斷同站或跨站的單位）', def: 'site 由「可註冊網域」決定：Public Suffix List 的一筆，加上它前面那一段（例如 mozilla.org）。同一個可註冊網域底下的子網域，都算同一個 site。', hint: 'site＝一整棟樓：mozilla.org 是整棟樓，developer. 和 support. 只是裡面的房間。hostname 是房間號碼，site 是整棟樓。', html: SITE_HOST_HTML, link: 'https://developer.mozilla.org/en-US/docs/Glossary/Site', linkText: 'MDN — Site（2026-11-30 讀取）' },
+    'hostname': { alias: ['host name', '主機名稱'], full: 'hostname，主機名稱', def: 'hostname 是網址裡的完整主機名稱，含子網域（例如 developer.mozilla.org），不含 scheme、port 與路徑。兩個 hostname 不同，不代表跨 site。', hint: 'host＝主機，name＝名字：這台機器的完整名字。對照 site：只看最後的可註冊網域。', html: SITE_HOST_HTML, link: 'https://developer.mozilla.org/en-US/docs/Glossary/Site', linkText: 'MDN — Site（2026-11-30 讀取，hostname 與 site 的差別）' },
     'XSS': { alias: ['Cross-Site Scripting'], full: 'Cross-Site Scripting，跨站腳本攻擊', def: 'XSS 是攻擊者讓惡意 JS 在你的網頁裡執行；腳本跑在你的網站上，就能讀 localStorage、沒設 HttpOnly 的 cookie，也能代替使用者發請求。', hint: '縮寫用 X 代表 Cross（交叉），因為 CSS 已經被樣式表佔走。HttpOnly 讓它讀不到 cookie，但它仍可借瀏覽器代發請求。', link: 'https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/XSS', linkText: 'MDN — XSS' },
     'CSRF': { alias: ['Cross-Site Request Forgery'], full: 'Cross-Site Request Forgery，跨站請求偽造', def: 'CSRF 是攻擊者的網站讓使用者的瀏覽器對你的網站發請求，瀏覽器會自動帶上 cookie，所以請求看起來像使用者本人發的。', hint: 'Forgery＝偽造。cookie「自動帶上」是它能成功的原因，SameSite 就是針對這一點。HttpOnly 防不了它。', link: 'https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF', linkText: 'MDN — CSRF' },
     'Access Token': { alias: ['access token', 'Access token'], full: '存取令牌，短效', def: 'Access Token 每次請求 API 都會帶，用來證明「現在是誰」，效期短，被偷後能用的時間有限。', hint: '像當天的入場手環：隨時要出示，但今天過期。#5 的設計是 15 分鐘；本專案目前是 3 天，存在 httpOnly cookie ACCESS_TOKEN。' },
