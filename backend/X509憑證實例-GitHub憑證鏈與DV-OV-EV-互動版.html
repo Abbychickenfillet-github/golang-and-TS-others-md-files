@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X.509 憑證實例：從 github.com 的憑證檢視讀懂 CA、憑證鏈與 DV／OV／EV</title>
+<link rel="stylesheet" href="../assets/note-theme.css">
+<style>
+:root{
+  --muted:var(--sub); --accent-soft:var(--soft);
+  --user:#4a7c59; --ai:#5b6bb5;
+}
+header.hero h1{line-height:1.4;letter-spacing:.01em}
+.meta{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.meta a{color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+.toolbar button{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:8px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);transition:.15s;
+  font-family:inherit}
+.toolbar button:hover{background:var(--accent-soft);border-color:var(--line)}
+.toolbar button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+h4{font-size:.98rem;margin:20px 0 8px;color:var(--sub)}
+pre code{font-size:inherit}
+hr{border:none;border-top:1px solid var(--line);margin:30px 0}
+.wikilink{cursor:help}
+/* ---- 螢光筆：點一下遮起來，再點一下顯示 ---- */
+mark.hl{outline:none}
+mark.hl-core{background:var(--hl-core)}
+mark.hl-warn{background:var(--hl-warn);color:var(--hl-warn-ink)}
+mark.hl-ok{background:var(--hl-ok)}
+mark.hl-term{background:var(--hl-term)}
+mark.hl-data{background:var(--hl-data)}
+mark.hl-note{background:var(--hl-note)}
+mark.hl.masked{border-radius:4px;text-shadow:none}
+mark.hl.masked::after{pointer-events:none}
+mark.hl:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+/* ---- 對話原文 ---- */
+.turn{border-left:4px solid var(--line);padding:2px 0 2px 14px;margin:14px 0;border-radius:0 8px 8px 0}
+/* ---- 測驗 ---- */
+.qlist{counter-reset:none}
+.qq{font-weight:500;margin:0 0 10px}
+.btns button{background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:.85rem;font-family:inherit;transition:.15s}
+.btns button:hover{background:var(--accent-soft)}
+textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;
+  font-family:inherit;font-size:.95rem;line-height:1.6;resize:vertical;background:var(--card);color:var(--ink)}
+.fb.ref{background:var(--soft);border-left-color:#8a6db5}
+@media(max-width:640px){
+  .wrap{padding:18px 14px 60px}
+  .card{padding:18px 16px}
+  header.hero{padding:20px 18px}
+  header.hero h1{font-size:1.4rem}
+}
+.bridge{margin:0 0 14px;padding:8px 14px;border-left:4px solid var(--accent);background:var(--soft);border-radius:0 8px 8px 0;font-size:.92rem;color:var(--ink)}
+figure{margin:14px 0}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:6px}
+pre{overflow:auto}
+</style>
+<link rel="stylesheet" href="../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <h1>X.509 憑證實例：從 github.com 的憑證檢視讀懂 CA、憑證鏈與 DV／OV／EV</h1>
+  <div class="pills"><span class="pill">#tls</span><span class="pill">#x509</span><span class="pill">#ca</span><span class="pill">#憑證鏈</span><span class="pill">#dv-ov-ev</span><span class="pill">#cloudflare</span><span class="pill">#github</span></div>
+  <div class="meta">
+    <a href="../index.html">← 筆記首頁</a>
+    <span>更新於 2026-11-30</span>
+    <span>來源：github.com 憑證檢視截圖、本機 TLS 連線實測、官方文件（見文末）</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button id="maskAll">🙈 全部遮起來（自己考自己）</button>
+  <button id="showAll">👀 全部顯示</button>
+</div>
+
+<div class="legend">
+  <span style="background:#FFF3A3;color:oklch(0.22 0.03 260)">核心重點</span>
+  <span style="background:#FF5582;color:#4a0a1c">警告陷阱</span>
+  <span style="background:#BBFABB;color:oklch(0.22 0.03 260)">正解建議</span>
+  <span style="background:#ADCCFF;color:oklch(0.22 0.03 260)">術語定義</span>
+  <span style="background:#FFB8EB;color:oklch(0.22 0.03 260)">數據補充</span>
+  <span style="background:#D2B3FF;color:oklch(0.22 0.03 260)">次要備註</span>
+  <span>　←　點任一個螢光筆可以把它遮起來</span>
+</div>
+
+<section class="card quiz"><h2>🧠 自我測驗</h2><h3>是非題</h3><ol class="qlist">
+<li><p class="qq">CA 是 Certificate Authentication（憑證驗證）的縮寫。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">CA 是 Certificate Authority（憑證授權單位）。憑證鏈上的根憑證名字寫成 Certification Authority，意思相同。</div></li>
+<li><p class="qq">DV 憑證的核發對象沒有組織（O）欄位，是因為 CA 只確認申請人控制那個網域。</p><div class="btns"><button class="tf" data-ok="true" data-v="true">○ 對</button><button class="tf" data-ok="true" data-v="false">✕ 錯</button></div><div class="fb" data-ans="○ 對">DV 是 Domain Validation，不查組織身分。OV、EV 才會再確認組織，憑證裡才有組織欄位。</div></li>
+<li><p class="qq">憑證本身會把網頁內容加密。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">憑證是 CA 簽章過的「這個網域對應這把公鑰」的證明，提供身分。加密是 TLS 協商出來的金鑰做的。</div></li>
+<li><p class="qq">網站有經過 Cloudflare，Cloudflare 到源站的那一段一定也是 HTTPS。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Off 與 Flexible 模式下，Cloudflare 到源站是明文 HTTP，源站不需要憑證。Full 與 Full (strict) 才用 HTTPS。</div></li>
+<li><p class="qq">自簽憑證不是 X.509 憑證，所以瀏覽器才會警告。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">自簽憑證也是 X.509 格式。瀏覽器警告是因為它沒有受信任的 CA 簽章（Node 的錯誤碼是 DEPTH_ZERO_SELF_SIGNED_CERT）。</div></li>
+</ol><h3>填空題</h3><ol class="qlist">
+<li><p class="qq">DV 的全名是 Domain <input class="blank" data-a="Validation" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">DV 只驗證申請人控制網域；OV 是 Organization Validation，EV 是 Extended Validation。</div></li>
+<li><p class="qq">Sectigo Public Server Authentication CA DV E36 裡的 E，代表這張中繼 CA 用的是 <input class="blank" data-a="ECC" placeholder="填答案" autocomplete="off">（橢圓曲線）金鑰。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">本機實測這張中繼 CA 的公鑰是 EC prime256v1。36 的命名由來沒有查到。</div></li>
+<li><p class="qq">憑證鏈最上面、在系統或瀏覽器信任清單裡的那一層，叫做 <input class="blank" data-a="根憑證" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">也叫 Root CA。github.com 的鏈最上面是自簽的 USERTrust ECC Certification Authority。</div></li>
+</ol><h3>申論題</h3><ol class="qlist">
+<li><p class="qq">用自己的話說明：為什麼網址列有 https 的鎖頭，還不能確定這個網站可以信任？請用 DV 與「有憑證不等於被信任」兩個角度回答。</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：鎖頭代表憑證鏈驗證通過、網域相符、沒有過期，傳輸有被加密。但 DV 憑證只證明申請人控制那個網域，不證明背後是哪個組織，所以憑證本身不能保證網站內容可信（這是一般說法）。另外「有憑證」和「被信任」是兩件事：自簽憑證也是 X.509 格式，只是沒有受信任的 CA 簽章，瀏覽器才會警告。</div></li>
+</ol></section>
+
+<article class="card">
+<h1 id="x509-github">X.509 憑證實例：從 github.com 的憑證檢視讀懂 CA、憑證鏈與 DV／OV／EV</h1>
+<blockquote>
+<p>本篇重點 a–p，共 16 個。</p>
+<p>這篇從一張真實的憑證出發，回答七個問題：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">CA 是什麼的縮寫</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">DV 是什麼</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">E36 是什麼</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Sectigo 這類機構做什麼</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">經過 Cloudflare 的網站有沒有 X.509 憑證</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">CA 賺不賺錢</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">有 https 是不是就有 X.509 憑證</mark>。</p>
+</blockquote>
+<h2 id="s1">重點整理</h2>
+
+<h3 id="s1a">一、先讀懂這張憑證的每一欄</h3>
+<p class="bridge">瀏覽器的憑證檢視者把一張憑證拆成幾個欄位。本節先把標註的四個紅框，對到它們各自的意思。</p>
+<figure style="margin:12px 0">
+<img src="../obsidian-attachment/學習資安_憑證檢視者_github.com標註_2026-11-30.png" alt="github.com 的憑證檢視者畫面，標註四處：核發對象的組織欄位是空的（DV 的特徵）、發行者是 Sectigo Public Server Authentication CA DV E36、有效期間共 90 天且顯示的是台灣時間、SHA-256 指紋與本機連線讀到的相同" style="width:100%;max-width:560px;height:auto;border:1px solid var(--line);border-radius:8px">
+<figcaption>圖 1：github.com 的憑證檢視者（繁體中文介面）。紅框與紅底標籤是標註。</figcaption>
+</figure>
+<p>(a) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">核發對象（Subject）</mark>是這張憑證證明的對象，<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">發行者（Issuer）</mark>是簽發它的 CA。圖 1 的欄位對照如下：</p>
+<table>
+<thead>
+<tr><th>欄位</th><th>github.com 這張憑證</th><th>意思</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">核發對象 一般名稱（CN，Common Name）</th><td><code>github.com</code></td><td>這張憑證證明的網域</td></tr>
+<tr><th scope="row">核發對象 組織（O）</th><td>&lt;不是憑證的一部分&gt;</td><td>憑證裡沒有組織欄位，是 DV 憑證的特徵（見 (g)(h)）</td></tr>
+<tr><th scope="row">發行者 一般名稱</th><td><code>Sectigo Public Server Authentication CA DV E36</code></td><td>簽發這張憑證的 CA，是一張中繼憑證（見 (d)(e)）</td></tr>
+<tr><th scope="row">發行者 組織</th><td><code>Sectigo Limited</code></td><td>營運這個 CA 的公司</td></tr>
+<tr><th scope="row">有效期間</th><td>2026-10-30 00:00:00 GMT 到 2027-01-27 23:59:59 GMT</td><td>共 90 天。圖上的 08:00:00 與 07:59:59 是台灣時間（UTC+8）</td></tr>
+<tr><th scope="row">SHA-256 指紋「憑證」</th><td><code>7DC4D85C…2776</code></td><td>對整張憑證做 SHA-256 雜湊得到的值，用來辨認「是哪一張」</td></tr>
+</tbody>
+</table>
+<p>(b) <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">截圖就是現在線上 github.com 的那一張。</mark>我用 Node 內建的 <code>tls</code> 模組連到 <code>github.com:443</code>，讀到的葉憑證 SHA-256 指紋開頭是 <code>7DC4D85C</code>、結尾是 <code>2776</code>，與圖 1「憑證」那一列完全相同（2026-11-30 本機實測）。</p>
+<pre><code>// 讀出網站的 TLS 憑證鏈：葉憑證 → 中繼 CA → 根 CA（Node 內建 tls 模組，簡化版）
+const tls = require('tls')
+
+/**
+ * 連上網站，印出憑證鏈每一層的主體、發行者、到期日與 SHA-256 指紋
+ * @param {string} host 網域，例如 'github.com'
+ */
+function showChain(host) {
+  // servername 是 SNI：告訴伺服器「我要連的是哪個網域」，伺服器才知道要出示哪一張憑證
+  const socket = tls.connect({ host, port: 443, servername: host }, () => {
+    let cert = socket.getPeerCertificate(true) // true＝連發行者憑證一起拿
+    const seen = new Set() // 根憑證自己簽自己，用指紋避免無窮迴圈
+    while (cert &amp;&amp; !seen.has(cert.fingerprint256)) {
+      seen.add(cert.fingerprint256)
+      console.log(cert.subject.CN, '← 發行者:', cert.issuer.CN, '| 到期:', cert.valid_to, '| SHA-256:', cert.fingerprint256)
+      cert = cert.issuerCertificate // 往上走一層
+    }
+    socket.end()
+  })
+}
+showChain('github.com')</code></pre>
+<p>(c) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">CA 是 Certificate Authority（憑證授權單位），不是 Authentication。</mark>憑證鏈上的根憑證名字寫成 <code>Certification Authority</code>，RFC 5280 也用這個拼法，兩種寫法意思相同：簽發憑證，並被瀏覽器或作業系統信任的機構。</p>
+
+<h3 id="s1b">二、憑證鏈：葉憑證 → 中繼 CA → 根 CA</h3>
+<p class="bridge">上一節的發行者是 Sectigo 的一張中繼 CA。那它自己又是誰簽的？答案是一條往上走的憑證鏈，下圖是本機實測讀到的四層。</p>
+<svg viewBox="0 0 760 392" role="img" style="width:100%;height:auto;display:block;max-width:760px;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>github.com 的憑證鏈：根、根、中繼、葉</title>
+<desc>由上到下四層。最上面是自簽的 USERTrust ECC Certification Authority，它簽發 Sectigo Public Server Authentication Root E46，E46 簽發中繼憑證 Sectigo Public Server Authentication CA DV E36，E36 簽發葉憑證 github.com。右側標示每一層的公鑰類型與有效期間。</desc>
+<defs><marker id="arX" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="760" height="392" rx="14" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="30" y="18" width="430" height="64" rx="10" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5"/>
+<text x="245" y="44" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">USERTrust ECC Certification Authority</text>
+<text x="245" y="66" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">第 3 層：自簽的根（在系統或瀏覽器的信任清單裡）</text>
+<path d="M245 82 V112" fill="none" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" marker-end="url(#arX)"/>
+<text x="258" y="102" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">簽發</text>
+<rect x="30" y="112" width="430" height="64" rx="10" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="245" y="138" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">Sectigo Public Server Authentication Root E46</text>
+<text x="245" y="160" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">第 2 層：Sectigo 的根，被上一層交叉簽章</text>
+<path d="M245 176 V206" fill="none" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" marker-end="url(#arX)"/>
+<text x="258" y="196" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">簽發</text>
+<rect x="30" y="206" width="430" height="64" rx="10" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5"/>
+<text x="245" y="232" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">Sectigo Public Server Authentication CA DV E36</text>
+<text x="245" y="254" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">第 1 層：中繼 CA，圖 1 的「發行者」</text>
+<path d="M245 270 V300" fill="none" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" marker-end="url(#arX)"/>
+<text x="258" y="290" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">簽發</text>
+<rect x="30" y="300" width="430" height="64" rx="10" fill="var(--hl-ok,oklch(0.93 0.13 150))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="245" y="326" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">github.com</text>
+<text x="245" y="348" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">第 0 層：葉憑證，網站自己出示的那一張</text>
+<g font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">
+<text x="480" y="44">EC secp384r1（384 位元）</text>
+<text x="480" y="64">2010-02-01 到 2038-01-18</text>
+<text x="480" y="138">EC secp384r1（384 位元）</text>
+<text x="480" y="158">到 2038-01-18</text>
+<text x="480" y="232">EC prime256v1（256 位元）</text>
+<text x="480" y="252">2021-03-22 到 2036-03-21</text>
+<text x="480" y="326">EC prime256v1（256 位元）</text>
+<text x="480" y="346">2026-10-30 到 2027-01-27（90 天）</text>
+</g>
+</svg>
+<p>(d) 瀏覽器從下往上驗：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">葉憑證的簽章要能用 E36 的公鑰驗過，E36 的簽章要能用 E46 的公鑰驗過，E46 的簽章要能用 USERTrust ECC 的公鑰驗過，而 USERTrust ECC 在系統或瀏覽器內建的信任清單裡</mark>，這條鏈才成立。另外還會檢查有效期間，以及憑證上的網域是否等於正在連的網域（見 (p) 的實測）。本機這次連線 Node 回報 <code>authorized: true</code>，代表整條鏈驗證通過。</p>
+<p style="margin-left:1.5em">第 2 層 E46 同時有 USERTrust ECC 簽發的版本。Sectigo 的說明把它稱為交叉簽章（cross-sign）。一般說法是交叉簽章讓只信任舊根的裝置也能驗證新根，這個目的我沒有對照官方文件。</p>
+<p>(e) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">E36</mark> 是中繼 CA 名字的一部分，名字拆開來讀：</p>
+<table>
+<thead>
+<tr><th>片段</th><th>意思</th><th>依據</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">Sectigo Public Server Authentication</th><td>這個 CA 簽發的是網站（伺服器端 TLS）憑證</td><td>依名稱字面推讀</td></tr>
+<tr><th scope="row"><code>DV</code></th><td>Domain Validation，簽發 DV 等級的憑證</td><td>Sectigo 的中繼憑證清單把 DV E36 列在 DV TLS 之下</td></tr>
+<tr><th scope="row"><code>E</code></th><td>ECC（橢圓曲線）金鑰，對照 RSA 金鑰的版本會寫成 R</td><td>本機實測這張中繼 CA 的公鑰是 EC prime256v1；R 的對應命名沒有逐字核對</td></tr>
+<tr><th scope="row"><code>36</code></th><td>Sectigo 給這張中繼 CA 的編號，與根憑證 E46 成對</td><td>命名由來沒有查到，標為未查證</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">Sectigo 的遷移說明寫著：DV E36 用於 2025-06-02 之後簽發的 DV TLS 憑證，搭配 E46 這個根。github.com 這張是 2026-10-30 簽發，符合這個時間。</p>
+<p>(f) 為什麼根與葉中間還要一層中繼：根憑證的私鑰要嚴格保管，日常簽發交給中繼 CA；中繼 CA 出問題時，只需處理中繼，不必動根。這是一般做法，我沒有逐條對照 CA/Browser Forum 的規範。</p>
+
+<h3 id="s1c">三、DV、OV、EV：CA 查多少</h3>
+<p class="bridge">上一節的 E36 名字裡有 DV，圖 1 的組織欄位又是空的，兩個線索指向同一件事：CA 簽發前查了多少。</p>
+<p>(g) 憑證分三種驗證等級，差別在 CA 簽發前確認什麼：</p>
+<table>
+<thead>
+<tr><th>等級</th><th>全名</th><th>CA 確認什麼</th><th>核發對象有組織（O）嗎</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>DV</code></th><td>Domain Validation</td><td>只確認申請人控制這個網域，不查組織身分</td><td>沒有</td></tr>
+<tr><th scope="row"><code>OV</code></th><td>Organization Validation</td><td>確認網域控制，再確認組織身分（公司、非營利或政府機關）與所在地</td><td>有</td></tr>
+<tr><th scope="row"><code>EV</code></th><td>Extended Validation</td><td>確認網域與組織，再做更嚴格的查核（例如註冊資料）</td><td>有</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">這張表只採三家廠商文件的共通結論：DV 只驗網域控制。各家列出的檢查項目數不一致，也都是賣憑證的廠商，不是中立來源。SSL.com 的文件提到，OV 在大多數瀏覽器的鎖頭看起來和 DV 一樣，差別要點進憑證才看得到。</p>
+<p>(h) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">github.com 這張是 DV 的兩條線索</mark>：發行者的名字有 DV，核發對象沒有組織欄位。DV 只能證明「申請人控制 github.com 這個網域」，不能證明背後是哪一個組織；這是從定義推出來的一般說法。</p>
+
+<h3 id="s1d">四、憑證做什麼：身分，不是加密</h3>
+<p class="bridge">知道誰簽發之後，還要分清楚憑證本身做什麼，才不會把「身分」和「加密」混成一件事。</p>
+<p>(i) 一次 HTTPS 連線裡，各件事由誰負責：</p>
+<table>
+<thead>
+<tr><th>工作</th><th>誰負責</th><th>github.com 這個例子</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">證明「這個網域對應這把公鑰」</th><td>憑證（X.509 文件），由 CA 簽章</td><td>Sectigo DV E36 的簽章</td></tr>
+<tr><th scope="row">讓瀏覽器相信這份證明</th><td>內建信任清單加上憑證鏈</td><td>USERTrust ECC 在信任清單裡</td></tr>
+<tr><th scope="row">證明伺服器真的持有對應的私鑰</th><td>TLS 握手：伺服器用私鑰簽握手內容</td><td>握手細節見下方關聯筆記</td></tr>
+<tr><th scope="row">加密傳輸的資料</th><td>TLS 協商出來的金鑰，不是憑證</td><td>這次連線是 TLS 1.3（本機實測）</td></tr>
+</tbody>
+</table>
+<p>(j) 對 Sectigo 的說法，要修正的是「加密防護基礎」：<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">憑證本身不加密，它提供身分證明，加密是 TLS 做的。</mark>「專門核發網站憑證」只查到一半：Sectigo 官網販售 SSL/TLS 憑證（DV、OV、EV，單一網域、多網域、萬用字元）；它是否也賣程式碼簽章或 S/MIME 憑證，我的搜尋沒有確認，標為未查證。</p>
+<p style="margin-left:1.5em">握手裡憑證與私鑰簽章的關係，見 <span class="wikilink" title="Obsidian 連結：DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-互動版">DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-互動版</span> 的「七之一」；憑證本身的欄位結構（<code>tbsCertificate</code>、issuer、subject、SPKI），見 <span class="wikilink" title="Obsidian 連結：3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版">3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版</span>。</p>
+
+<h3 id="s1e">五、經過 Cloudflare 的網站，有 X.509 憑證嗎</h3>
+<p class="bridge">憑證是網站（或擋在它前面的服務）出示的。那網站前面放了 Cloudflare 會怎樣？答案取決於加密模式。</p>
+<p>(k) Cloudflare 預設會為加入並啟用的網域，簽發並續期免費、公開信任的憑證（Universal SSL）。<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Universal 憑證實際用哪家 CA，由 Cloudflare 決定</mark>，文件列的是 Let's Encrypt、Google Trust Services、SSL.com，Sectigo 在 Universal 那一欄是 N/A。所以 github.com 這張 Sectigo 憑證不屬於 Cloudflare Universal SSL 會用的 CA；這只能說明憑證來源，不能反推 github.com 有沒有用 Cloudflare。</p>
+<p>(l) Cloudflare 有四種加密模式，管的是兩段連線：訪客到 Cloudflare、Cloudflare 到源站（你的伺服器）：</p>
+<table>
+<thead>
+<tr><th>模式</th><th>訪客 ↔ Cloudflare</th><th>Cloudflare ↔ 源站</th><th>源站要有憑證嗎</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>Off</code></th><td>明文 HTTP</td><td>明文 HTTP</td><td>不用</td></tr>
+<tr><th scope="row"><code>Flexible</code></th><td>可以是 HTTPS</td><td>HTTP，沒有加密</td><td>不用</td></tr>
+<tr><th scope="row"><code>Full</code></th><td>可以是 HTTPS</td><td>跟訪客的協定相同；用 HTTPS 時不驗證源站憑證</td><td>要有，自簽也行</td></tr>
+<tr><th scope="row"><code>Full (strict)</code></th><td>可以是 HTTPS</td><td>一律 HTTPS，並驗證源站憑證</td><td>要有，公開 CA 或 Cloudflare <span class="gl-skip">Origin</span> CA 簽發</td></tr>
+</tbody>
+</table>
+<p>(m) 結論：<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">「經過 Cloudflare」不等於全程都有 X.509 憑證。</mark>最多是訪客那一段可能是 HTTPS（由 Cloudflare 邊緣出示憑證）；Flexible 模式下 Cloudflare 到源站沒有加密，Off 模式連訪客那一段都沒有 TLS。</p>
+
+<h3 id="s1f">六、CA 會賺錢嗎</h3>
+<p class="bridge">前面講的 Sectigo、Cloudflare 簽發的憑證都有人在經營，最後一個問題是它們怎麼維持運作。</p>
+<p>(n) 會，要看是哪一種 CA：</p>
+<table>
+<thead>
+<tr><th>比較</th><th>Sectigo</th><th>Let's Encrypt</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">性質</th><td>商業 CA（Sectigo Limited）</td><td>非營利組織 ISRG（501(c)(3)）營運的 CA</td></tr>
+<tr><th scope="row">收費</th><td>官網販售憑證。單一網域 DV 一年期起價約 US$110，多網域與萬用字元更貴（頁面日期不一，以官網為準，查證 2026-11-30）</td><td>憑證免費，靠贊助、捐款與補助維持</td></tr>
+<tr><th scope="row">憑證有效期間</th><td>Sectigo 頁面稱現在最長約 199 天</td><td>90 天（Cloudflare 文件寫 Let's Encrypt 支援 90 天）</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">github.com 這張是 90 天（本機實測）。誰付錢給 Sectigo、付多少，我沒有查到，標為未查證。</p>
+
+<h3 id="s1g">七、只要 https 就有 X.509 嗎</h3>
+<p class="bridge">把前面串起來，回到最直接的問題：https 一定有 X.509 憑證嗎？有憑證，瀏覽器就信任嗎？</p>
+<p>(o) <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">瀏覽器的 HTTPS，伺服器一定要出示 X.509 憑證。</mark>HTTPS 是在 HTTP 外面包一層 TLS，TLS 握手裡伺服器要出示憑證證明身分，瀏覽器驗過才繼續；沒有可用的憑證，連線不會成功，或是出現警告頁。</p>
+<p>(p) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">有憑證不等於被信任。</mark>自簽憑證也是 X.509 格式，只是沒有受信任的 CA 簽章。下面用 Node 連幾個專門給人測試的公開網站（badssl.com），讀本機驗證失敗的原因：</p>
+<pre><code>// 用 rejectUnauthorized:false 讓連線不中斷，再讀 authorizationError，看憑證為什麼不被信任
+// 注意：關掉驗證只能用在這種診斷，正式程式不要這樣寫
+const tls = require('tls')
+for (const host of ['self-signed.badssl.com', 'untrusted-root.badssl.com', 'wrong.host.badssl.com', 'github.com']) {
+  const s = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false }, () => {
+    console.log(host, s.authorized, s.authorizationError || '（無）') // authorized＝本機是否信任這條鏈
+    s.end()
+  })
+}</code></pre>
+<table>
+<thead>
+<tr><th>網站</th><th>Node 的錯誤碼</th><th>意思</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>github.com</code></th><td>（無，通過）</td><td>鏈一路驗到本機信任的根</td></tr>
+<tr><th scope="row"><code>self-signed.badssl.com</code></th><td><code>DEPTH_ZERO_SELF_SIGNED_CERT</code></td><td>自簽憑證：憑證自己簽自己，沒有 CA</td></tr>
+<tr><th scope="row"><code>untrusted-root.badssl.com</code></th><td><code>SELF_SIGNED_CERT_IN_CHAIN</code></td><td>鏈的頂端是一個不受信任的根</td></tr>
+<tr><th scope="row"><code>wrong.host.badssl.com</code></th><td><code>ERR_TLS_CERT_ALTNAME_INVALID</code></td><td>憑證上的網域與正在連的網域不符</td></tr>
+<tr><th scope="row"><code>expired.badssl.com</code></th><td><code>CERT_HAS_EXPIRED</code></td><td>憑證已過期（同一天第二次連線逾時，只有第一次的結果）</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">這些是 Node 的錯誤碼，不是瀏覽器警告頁上的文字。</p>
+
+<h2 id="s2">⚠️ 存疑／更正</h2>
+<ul>
+<li>「36」的命名由來沒有查到官方說明，只確定它與根憑證 E46 成對。</li>
+<li>Sectigo 是否也賣程式碼簽章、S/MIME 憑證，我的搜尋沒有確認；本篇只寫已查到的 SSL/TLS 憑證。</li>
+<li>交叉簽章的目的（相容舊裝置）、中繼 CA 存在的理由，都是一般說法，沒有對照官方文件或 CA/Browser Forum 規範。</li>
+<li>搜尋結果提到一頁較舊的 Sectigo 文件，把 ECC DV 的位置標成「OV E36」，疑似標錯，本篇不引用；實際名稱以憑證本身的核發對象為準，這張是 <code>DV E36</code>。</li>
+<li>DV、OV、EV 的檢查項目數，各家廠商文件不一致，本篇只採「DV 只驗網域控制」這個共通結論。</li>
+<li>價格與有效期間上限取自 Sectigo 官網頁面，頁面日期不一；Cloudflare 的 CA 清單也可能變動。以上查證於 2026-11-30，使用前請看官網現況。</li>
+<li>誰付錢給 Sectigo 簽發 github.com 的憑證、付多少，沒有查到，不要猜。</li>
+</ul>
+
+<h2 id="s3">關聯筆記</h2>
+<ul>
+<li><span class="wikilink" title="Obsidian 連結：DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-互動版">DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-互動版</span> — 「七之一」講 X.509 與 CA 在 TLS 握手裡的位置，本篇 (i) 的後半段接在那裡。</li>
+<li><span class="wikilink" title="Obsidian 連結：3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版">3-Session與JWT-有狀態與無狀態驗證-過期機制與Base64url-互動版</span> — 講憑證裡的欄位結構（<code>tbsCertificate</code>、issuer、subject、SPKI），本篇 (a) 的欄位就是從那個結構顯示出來的。</li>
+<li><span class="wikilink" title="Obsidian 連結：SonarLint憑證警告-CaptivePortal攔截與MITM誤判">SonarLint憑證警告-CaptivePortal攔截與MITM誤判</span> — 講自簽憑證與企業內部 CA，對應本篇 (p) 的自簽與不受信任根。</li>
+<li><span class="wikilink" title="Obsidian 連結：cloudflared日誌-ICMP-Proxy與IPv6-Link-Local位址與根憑證">cloudflared日誌-ICMP-Proxy與IPv6-Link-Local位址與根憑證</span> — 講程式讀不到系統根憑證時的警告，對應本篇 (d) 的「系統信任清單」。</li>
+<li><span class="wikilink" title="Obsidian 連結：2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer-互動版">2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer-互動版</span> — <code>Secure</code> cookie 只在 https 送出，前提就是本篇的憑證驗證。</li>
+</ul>
+
+<h2 id="s4">資料來源（含查證時間）</h2>
+<table>
+<thead>
+<tr><th>主題</th><th>連結</th><th>版本／時間</th></tr>
+</thead>
+<tbody>
+<tr><td>github.com 憑證鏈（本機實測：葉憑證、中繼、根的名稱、公鑰、有效期間、SHA-256 指紋）</td><td>（本機 Node <code>tls</code> 連線，無網址）</td><td>實測於 2026-11-30，Node 24.14.0</td></tr>
+<tr><td>自簽、不受信任根、網域不符、過期的錯誤碼（badssl.com 測試站）</td><td>https://badssl.com/</td><td>實測於 2026-11-30；過期那筆只有第一次連線有結果</td></tr>
+<tr><td>Sectigo 新憑證鏈說明（DV E36 搭配 E46、2025-06-02 之後簽發）</td><td>https://www.sectigo.com/knowledge-base/detail/Access-New-Sectigo-Certificate-Chain</td><td>頁面未標日期，查證於 2026-11-30</td></tr>
+<tr><td>Sectigo 公開中繼與根憑證清單</td><td>https://www.sectigo.com/faqs/detail/Sectigo-Public-Intermediates-and-Roots</td><td>頁面未標日期，查證於 2026-11-30</td></tr>
+<tr><td>Sectigo：DV、OV、EV 憑證驗證等級</td><td>https://www.sectigo.com/blog/dv-ov-ev-ssl-certificates</td><td>廠商文件，查證於 2026-11-30</td></tr>
+<tr><td>DigiCert：DV、OV、EV 差別</td><td>https://www.digicert.com/difference-between-dv-ov-and-ev-ssl-certificates</td><td>廠商文件，查證於 2026-11-30</td></tr>
+<tr><td>SSL.com：驗證等級文章（DV、OV、EV 等）</td><td>https://ssl.com/article/dv-ov-and-ev-certificates/</td><td>廠商文件，查證於 2026-11-30</td></tr>
+<tr><td>Sectigo 單一網域 DV 憑證頁面（價格）</td><td>https://www.sectigo.com/ssl-certificates-tls/dv-domain-validation/single-domain-dv-ssl</td><td>頁面日期不一，價格以官網為準，查證於 2026-11-30</td></tr>
+<tr><td>Cloudflare：開始使用 SSL/TLS（Universal SSL）</td><td>https://developers.cloudflare.com/ssl/get-started/</td><td>頁面未標日期，查證於 2026-11-30</td></tr>
+<tr><td>Cloudflare：加密模式 Off、Flexible、Full、Full (strict)</td><td>https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/</td><td>頁面未標日期，查證於 2026-11-30</td></tr>
+<tr><td>Cloudflare：各種憑證使用的 CA（Universal 欄）</td><td>https://developers.cloudflare.com/ssl/reference/certificate-authorities/</td><td>頁面未標日期，查證於 2026-11-30</td></tr>
+<tr><td>Let's Encrypt：FAQ 與捐款頁（免費、ISRG 營運、靠贊助捐款）</td><td>https://letsencrypt.org/docs/faq/ 、https://letsencrypt.org/donate/</td><td>查證於 2026-11-30</td></tr>
+<tr><td>RFC 5280：Internet X.509 PKI 憑證與 CRL 規格（Certification Authority 的用法）</td><td>https://www.rfc-editor.org/rfc/rfc5280</td><td>2008 年 5 月，Proposed Standard，之後有多份更新，查證於 2026-11-30</td></tr>
+<tr><td>本篇圖 1 底圖</td><td>（使用者提供的 github.com 憑證檢視截圖，標註後存於 <code>obsidian-attachment/</code>）</td><td>截於 2026-11-30，憑證有效期間 2026-10-30 到 2027-01-27</td></tr>
+</tbody>
+</table>
+<hr />
+<p><em>更新於 2026-11-30</em></p>
+</article>
+
+<footer>更新於 2026-11-30</footer>
+</div>
+<script>
+(function(){
+  // 螢光筆：點擊遮蔽／顯示
+  document.querySelectorAll('mark.hl').forEach(function(m){
+    var toggle=function(){ m.classList.toggle('masked'); };
+    m.addEventListener('click',toggle);
+    m.addEventListener('keydown',function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}
+    });
+  });
+  var maskAll=document.getElementById('maskAll');
+  var showAll=document.getElementById('showAll');
+  if(maskAll)maskAll.addEventListener('click',function(){
+    document.querySelectorAll('mark.hl').forEach(function(m){m.classList.add('masked');});
+  });
+  if(showAll)showAll.addEventListener('click',function(){
+    document.querySelectorAll('mark.hl').forEach(function(m){m.classList.remove('masked');});
+  });
+
+  // 是非題
+  document.querySelectorAll('button.tf').forEach(function(b){
+    b.addEventListener('click',function(){
+      var ok=b.dataset.ok==='true', picked=b.dataset.v==='true';
+      var li=b.closest('li');
+      li.querySelectorAll('button.tf').forEach(function(x){x.classList.remove('good','bad');});
+      b.classList.add(ok===picked?'good':'bad');
+      var fb=li.querySelector('.fb');
+      fb.classList.add('show');
+      if(!fb.dataset.done){ fb.textContent='正解 '+fb.dataset.ans+'　'+fb.textContent; fb.dataset.done='1'; }
+    });
+  });
+
+  // 填空題
+  var norm=function(s){return (s||'').trim().toLowerCase().replace(/\s+/g,'');};
+  document.querySelectorAll('button.chk').forEach(function(b){
+    b.addEventListener('click',function(){
+      var li=b.closest('li'), inp=li.querySelector('input.blank');
+      var ok=norm(inp.value)===norm(inp.dataset.a);
+      inp.classList.remove('good','bad');
+      inp.classList.add(ok?'good':'bad');
+      if(ok){ li.querySelector('.fb').classList.add('show'); }
+    });
+  });
+  document.querySelectorAll('button.rev').forEach(function(b){
+    b.addEventListener('click',function(){
+      var li=b.closest('li'), inp=li.querySelector('input.blank');
+      inp.value=inp.dataset.a; inp.classList.remove('bad'); inp.classList.add('good');
+      li.querySelector('.fb').classList.add('show');
+    });
+  });
+  document.querySelectorAll('input.blank').forEach(function(inp){
+    inp.addEventListener('keydown',function(e){
+      if(e.key==='Enter'){ e.preventDefault(); inp.closest('li').querySelector('button.chk').click(); }
+    });
+  });
+
+  // 申論題
+  document.querySelectorAll('button.rev2').forEach(function(b){
+    b.addEventListener('click',function(){
+      var fb=b.closest('li').querySelector('.fb');
+      fb.classList.toggle('show');
+      b.textContent=fb.classList.contains('show')?'收起參考答案':'顯示參考答案';
+    });
+  });
+})();
+</script>
+<script src="../assets/notes.js" defer></script>
+<script src="../assets/note-mask.js"></script>
+</body>
+</html>
