@@ -10,8 +10,11 @@ build-index.py — 掃描 Abby-notes，自動重新產生 index.html
 用法：
   python build-index.py            # 重新產生 index.html
   python build-index.py --check    # 只看報告，不寫檔（索引過期時 exit code = 1）
+  python build-index.py --all      # 連「還沒 git add 的新檔」也收錄（預設只收 git 已追蹤的）
 
 規則（沿用原本索引的樣式，不改 CSS）：
+  - 預設只收錄 git 已追蹤（含已 git add）的檔案：還沒 commit 的新筆記不會被推上線，
+    列進索引只會變成 404；commit 前的 hook 也因此不會把「還在寫的筆記」寫進索引
   - 收錄 .md 與 .html；.md 會被 Jekyll 轉成同名 .html，所以連結一律指向 .html
   - 同資料夾若有「X.md」與「X-互動版.html」，互動版會變成 X 後面的 [互動版] 連結
   - 同名 md+html 只列一次
@@ -33,6 +36,7 @@ import fnmatch  # 用「萬用字元」比對檔名，例如 "*.sh" 代表所有
 import html     # html.escape：把 & < > " 轉成 HTML 安全寫法，避免破壞標籤
 import os       # 走訪資料夾、組路徑、判斷檔案是否存在
 import re       # 正規表示式，用來解析 _config.yml 與做自然排序
+import subprocess  # 從 Python 執行外部指令（這裡用來呼叫 git ls-files）
 import sys      # 讀命令列參數（sys.argv）、結束程式碼（sys.exit）
 
 # ==================== 設定區（想改規則先看這裡）====================
@@ -156,10 +160,31 @@ class Node:
 
 # ==================== 第 2 步：走訪 repo，建出資料夾樹 ====================
 
-def collect(excludes):
-    """走訪整個 repo，回傳 (資料夾樹的根, 被排除的檔案數, 同名 md+html 成對數)。"""
+def git_tracked_paths():
+    """回傳 git 已追蹤（含已 git add、尚未 commit）的檔案路徑集合；不是 git repo 或沒有 git 就回傳 None。
+
+    git ls-files 列的是「索引區」的檔案：已 commit 的加上已 git add 的新檔。
+    -z 讓每個路徑以 NUL 字元分隔，且不會把中文路徑轉成 "\\346\\226…" 這種跳脫寫法。
+    """
+    try:
+        res = subprocess.run(
+            ["git", "-C", ROOT, "ls-files", "-z"],  # -C ROOT：在 Abby-notes 資料夾裡執行
+            capture_output=True, check=True,        # 抓輸出；指令失敗（退出碼非 0）就丟出例外
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None  # 找不到 git 或不是 repo → 退回「不過濾」，行為跟以前一樣
+    # 輸出是 bytes：用 UTF-8 解碼後以 NUL 切開，去掉最後的空字串，轉成 set 方便快速查詢
+    return {p for p in res.stdout.decode("utf-8").split("\0") if p}
+
+
+def collect(excludes, tracked=None):
+    """走訪整個 repo，回傳 (資料夾樹的根, 被排除的檔案數, 同名 md+html 成對數, 未追蹤而略過的檔案數)。
+
+    tracked：git 已追蹤的路徑集合；None 表示不過濾（--all 或沒有 git）。
+    """
     root_node = Node()
     skipped_excluded = 0  # 因為 _config.yml 排除而略過的檔案數（只用來印報告）
+    skipped_untracked = 0  # 因為還沒被 git 追蹤而略過的檔案數（只用來印報告）
     pair_count = 0        # 同名 md 與 html 成對的組數（只用來印報告）
 
     # os.walk 會一層一層往下走：cur=目前資料夾、dirs=其中的子資料夾名、files=其中的檔名
@@ -200,6 +225,10 @@ def collect(excludes):
             if is_excluded(rel, excludes):
                 skipped_excluded += 1
                 continue
+            # 還沒被 git 追蹤的新檔不收錄：它不會被 push，列出來線上只會是 404
+            if tracked is not None and rel not in tracked:
+                skipped_untracked += 1
+                continue
             stem, ext = os.path.splitext(f)  # "abc.md" → ("abc", ".md")
             # setdefault：這個 stem 還沒出現過就先建一個空 set，再把副檔名加進去
             stems.setdefault(stem, set()).add(ext)
@@ -233,7 +262,7 @@ def collect(excludes):
                 # 連結一律用 .html：.md 會被 Jekyll 轉成同名 .html
                 (stem, f"{prefix}{stem}.html", f"{prefix}{alt}.html" if alt else None)
             )
-    return root_node, skipped_excluded, pair_count
+    return root_node, skipped_excluded, pair_count, skipped_untracked
 
 
 # ==================== 第 4 步：把資料夾樹轉成 HTML ====================
@@ -308,8 +337,12 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
+    # 命令列有帶 --all 就連未追蹤的新檔也收；預設只收 git 已追蹤的（避免索引指向還沒 push 的檔案）
+    include_untracked = "--all" in sys.argv
+    tracked = None if include_untracked else git_tracked_paths()
+
     excludes = read_jekyll_excludes()          # 1. 讀排除清單
-    tree, skipped, pairs = collect(excludes)   # 2. 走訪 repo、建樹
+    tree, skipped, pairs, untracked = collect(excludes, tracked)  # 2. 走訪 repo、建樹
     head, tail = split_template()              # 3. 取現有的 head / tail
     new = head + build_body(tree) + tail       # 4. 組出新的完整 index.html 內容
 
@@ -322,6 +355,8 @@ def main():
     # 印出報告（f-string：大括號裡的變數會被代入）
     print(f"收錄 {tree.total()} 篇；因 _config.yml exclude 略過 {skipped} 個檔案；"
           f"同名 md+html 成對 {pairs} 組（只列一次）")
+    if untracked:
+        print(f"另有 {untracked} 個未被 git 追蹤的新檔暫不收錄（git add 之後再重建，或加 --all）")
 
     if check:
         # --check 模式：只回報，並用結束碼告訴呼叫者（0=最新、1=過期），不寫檔
