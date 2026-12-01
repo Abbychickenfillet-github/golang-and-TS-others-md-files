@@ -554,15 +554,19 @@ describe('migrateHtml：真實樣板頁', () => {
     expect(result.html).toContain(inline);
   });
 
-  // 資料與工具不能默默分家：已提交的樣板頁必須等於「用目前的工具遷移原檔」的結果（換行統一成 LF 再比，避免檢出時的 autocrlf 影響）；
-  // 這個測試失敗代表工具改了但樣板頁沒有重新遷移（或反過來），要用工具重新產生樣板頁並另外 commit；
-  it('已提交的樣板頁等於目前工具遷移原檔的結果', () => {
-    // 已提交的樣板頁（遷移後的檔案）；
-    const committed = readFileSync(path.join(repoRoot, samplePath), 'utf8');
-    // 目前工具對原檔的輸出：先遷移，再把寫死的顏色統一成主題變數（兩步都跑過才是已提交的樣子）；
-    const expected = unifyHtmlColors(migrateHtml(original, rel, realShared).html).text;
-    // 逐字相同（換行正規化）；
-    expect(committed.replace(/\r\n/g, '\n')).toBe(expected.replace(/\r\n/g, '\n'));
+  // 資料與工具不能默默分家：已提交的樣板頁必須已經是「遷移＋顏色統一」之後的狀態，目前的工具再跑一次不能再改動它；
+  // 舊版這裡要求樣板頁「逐字等於遷移固定原檔的結果」，但這份樣板頁同時是日常在寫的第 1 篇筆記，
+  // 只要新增內容（新章節、題目）就會與固定原檔分歧而失敗，部署因此卡了好幾次；
+  // 現在改成只檢查「已經遷移過」，內容怎麼增減都不影響；工具改了而樣板頁沒跟上時，這裡仍會失敗；
+  it('已提交的樣板頁已是遷移後的狀態，目前的工具再跑一次不會改動它', () => {
+    // 已提交的樣板頁（換行統一成 LF，避免檢出時的 autocrlf 影響）；
+    const committed = readFileSync(path.join(repoRoot, samplePath), 'utf8').replace(/\r\n/g, '\n');
+    // 再遷移一次（不能有變更）；
+    const migrated = migrateHtml(committed, rel, realShared);
+    // 遷移沒有改動任何東西；
+    expect(migrated.changed).toBe(false);
+    // 顏色統一也沒有要改的地方；
+    expect(unifyHtmlColors(committed).changes).toBe(0);
   });
 
   // R37：print 規則中共用樣式沒有對應版本的（.toc）要留下；有對應的（.toolbar、.quiz）才抽掉；
