@@ -114,6 +114,8 @@ next-one 走 OAuth 路線，只需要後三列。
    b. `https://next-one-time-tracker.vercel.app/api/auth/google/callback`
 5. 「已授權的 JavaScript 來源」不用填，因為走的是伺服器端流程。
 
+> 🔁 複習：Google 把瀏覽器導回 `/api/auth/google/callback` 時，發起的頁面在 accounts.google.com，目標是 next-one，這是跨站請求，也是頂層導航的 GET。如果 `state` 存在 cookie，這顆 cookie 要用 `SameSite=Lax`，設成 Strict 時這一下不帶，callback 驗 `state` 會失敗。見 [[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]] 第三節。
+
 ### 8-5. 操作過程與截圖
 
 專案：console 上選的是名稱 `timelog` 的專案，和 `firebase-config.js` 裡的 Firebase 專案不同；走 OAuth 路線用哪個專案都行，只要 client ID 與 secret 取自同一個專案。

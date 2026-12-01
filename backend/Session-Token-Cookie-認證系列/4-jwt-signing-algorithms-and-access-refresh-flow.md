@@ -131,6 +131,10 @@ SHA-256 裡面（以步驟 2 的 147B 為例）：輸入再長，輸出都是「
 
 RFC 7519 第 1 節：「The claims in a JWT are encoded as a JSON object that is used as the payload of a JWS structure or as the plaintext of a JWE structure.」
 
+所以這邊的編碼其實並非位元組到字元，只是換一個格式他就叫他encode
+為何他算是JWE 的plaintext
+然後在JWS它就叫做payload
+
 - **JWT 的 claims 先寫成一個 JSON 物件，這個物件再拿去當 JWS 的 payload。**
 - payload 是 JWS 的用語，指「信封裡那一段」，不管裝什麼。
 	- 記憶提示：pay＋load＝卡車上真正收錢的貨。

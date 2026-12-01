@@ -186,6 +186,32 @@
     grid.appendChild(main);
   }
 
+  /* ---------- 2b. 粗體開頭的重點段落自動加 ➡️ ----------
+     規則：段落（p）的第一個內容是 <b> 粗體，就加上 class "lead-arrow"；
+           箭頭本身由 notes.css 的 p.lead-arrow::before 畫出來，不用在文字裡手打。
+     只在 <body data-lead-arrow> 的頁面啟用，避免一次改到全站其他筆記的版面。
+     想讓全站都套用：把下面「沒有 data-lead-arrow 就離開」那一行刪掉。 */
+
+  /**
+   * 把「粗體開頭」的段落標上 lead-arrow class
+   * @returns {void} 沒有回傳值，直接修改頁面上符合條件的 <p>
+   */
+  function initLeadArrow() {
+    // 頁面的 <body> 沒有 data-lead-arrow 屬性就不處理；
+    if (!document.body.hasAttribute('data-lead-arrow')) return;
+    // 掃描文章區塊（article）裡所有的段落；forEach 對每個 <p> 執行一次下面的函式，p 就是當下那個段落；
+    document.querySelectorAll('article p').forEach(function (p) {
+      // 表格儲存格、清單項目、引用區塊、測驗詳解（.fb）裡的段落不加，避免排版被擠歪；
+      if (p.closest('li, td, th, blockquote, .fb')) return;
+      // 找出第一個「有內容」的子節點：略過只有空白或換行的文字節點（nodeType 3 是文字節點）；
+      var first = Array.prototype.find.call(p.childNodes, function (n) {
+        return !(n.nodeType === 3 && !n.textContent.trim());
+      });
+      // 第一個節點是 <b>（nodeType 1 是元素節點，tagName 是標籤名）才算「粗體開頭」；
+      if (first && first.nodeType === 1 && first.tagName === 'B') p.classList.add('lead-arrow');
+    });
+  }
+
   /* ---------- 3. 名詞說明卡 ---------- */
   function initTerms() {
     var terms = document.querySelectorAll('.term');
@@ -509,5 +535,5 @@
     if (t0) t0.scrollIntoView();
   }
 
-  ready(function () { layout(); initFold(); initGlossary(); initTerms(); initTermLinks(); initScrollSpy(); });
+  ready(function () { layout(); initLeadArrow(); initFold(); initGlossary(); initTerms(); initTermLinks(); initScrollSpy(); });
 })();

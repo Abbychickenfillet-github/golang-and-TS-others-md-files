@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>授權伺服器 Authorization Server：驗證使用者、取得授權、發出 access token</title>
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<style>
+/* 本頁專用樣式：顏色全用 oklch，底色用 note-theme.css 的變數，深色主題不會出現白底卡片 */
+:root{
+  --own:oklch(0.55 0.14 150);          /* next-one 自己發 token 的箭頭色（與標準 OAuth 箭頭區分） */
+  --own-bg:oklch(0.55 0.14 150 / .12); /* 對應的淡底 */
+}
+/* 承接句：每個 h2 開頭說明「上一節留下什麼問題，所以這一節講什麼」 */
+p.bridge{border-left:4px solid var(--accent);background:var(--soft);padding:8px 14px;margin:0 0 14px;border-radius:0 8px 8px 0;color:var(--sub)}
+/* 流程圖外框與控制列 */
+.flowbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.flowbar button{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 14px;font-family:inherit;font-size:.9rem;cursor:pointer}
+.flowbar button:hover{background:var(--soft)}
+.flowbar button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+/* SVG 內的元素樣式：未選中的步驟淡化，選中的加粗 */
+#flow .lane{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+#flow .life{stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 5}
+#flow text{fill:var(--ink);font-size:14px;font-family:inherit}
+#flow .sub{fill:var(--sub);font-size:12px}
+#flow .st{opacity:1;transition:opacity .25s}
+#flow.focus .st{opacity:.25}
+#flow.focus .st.on{opacity:1}
+#flow .arr{stroke:var(--accent);stroke-width:2.2;fill:none}
+#flow .arr.ret{stroke-dasharray:6 4}
+#flow .st.own .arr{stroke:var(--own)}
+#flow .st.own text{fill:var(--own);font-weight:700}
+#flow .st.on .arr{stroke-width:4}
+#flow .st text.lbl{font-weight:700}
+.cap{display:none;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:12px 16px;margin:10px 0}
+.cap.show{display:block}
+.cap.own{border-color:var(--own);background:var(--own-bg)}
+.cap code{font-size:.85em}
+/* 跳到流程圖某一步的小按鈕 */
+button.jump{background:var(--soft);color:var(--ink);border:1px dashed var(--accent);border-radius:7px;padding:1px 8px;font-family:inherit;font-size:.88em;cursor:pointer}
+button.jump:hover{background:var(--head)}
+/* 測驗：填空格點一下顯示答案 */
+.fillq .blank2{display:inline-block;min-width:5em;text-align:center;color:transparent;background:var(--soft);border-bottom:2px dashed var(--accent);cursor:pointer;user-select:none}
+.fillq .blank2.on{color:var(--ink);background:var(--okbg);border-bottom-style:solid}
+pre{font-size:.86rem}
+@media(max-width:640px){
+  .wrap{padding:18px 14px 60px}
+  .card{padding:18px 16px}
+}
+</style>
+<link rel="stylesheet" href="../../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>授權伺服器 Authorization Server：驗證使用者、取得授權、發出 access token</h1>
+  <div class="pills"><span class="pill">#backend</span><span class="pill">#auth</span><span class="pill">#oauth</span><span class="pill">#authorization-server</span><span class="pill">#next-one</span></div>
+  <div class="meta">
+    <a href="../../index.html">← 筆記首頁</a>
+    <span>建立於 2026-12-01</span>
+    <span>查證日期 2026-12-01</span>
+  </div>
+</header>
+
+<article class="card" id="s1">
+<h2>一句話定義：授權伺服器做哪三件事</h2>
+<p class="bridge">前一篇 <a href="7-OAuth2-四角色-權杖-授權流程.html">OAuth 2.0 四角色</a>只用一列表格帶過 Authorization Server；本篇把它單獨拆開，並回答「next-one 自己有沒有一台」。</p>
+<p>RFC 6749 §1.1 對 Authorization Server（授權伺服器）的定義：<b>它是在成功驗證 Resource Owner（資源擁有者），並取得對方授權之後，才向 Client 發出 access token 的伺服器</b>。這句話裡有三個動作，順序不能顛倒：</p>
+<table>
+<thead><tr><th>順序</th><th>動作</th><th>授權伺服器問的問題</th><th>LINE 登入時使用者看到的畫面</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>驗證使用者（authentication）</td><td>你是誰？</td><td>LINE 的帳號密碼或 QR Code 登入頁</td></tr>
+<tr><th scope="row">2</th><td>取得授權（authorization）</td><td>你同意讓 next-one 取得哪些資料嗎？</td><td>「next-one 想取得你的名稱與大頭貼」的同意畫面</td></tr>
+<tr><th scope="row">3</th><td>發出 access token</td><td>（驗證與同意都通過了）</td><td>使用者看不到；發生在 next-one 後端與 LINE 之間</td></tr>
+</tbody>
+</table>
+<p>授權伺服器只負責「發 token」。受保護的資料本身由 Resource Server（資源伺服器）保管；規格說兩者<b>可以是同一台伺服器，也可以是各自獨立的實體</b>（RFC 6749 §1.1）。</p>
+<h3>這裡的 server 不是一台雲端主機</h3>
+<p>Server 在 OAuth 裡是<b>角色</b>：指「負責某件事的那一段程式」，不是實體機器，也不是 AWS、Zeabur、Vercel 那種雲端主機。角色（role）是在這一次授權流程裡，被指定負責某一件事的一方，像舞台劇的角色：同一個演員（同一段程式）可以演兩個角色，同一個角色也可以換人演。OAuth 2.0 定義四個角色（RFC 6749 §1.1），在 LINE 登入裡由下面這些人或程式擔任：</p>
+<table>
+<thead><tr><th>角色</th><th>負責哪一件事</th><th>LINE 登入裡由誰擔任</th></tr></thead>
+<tbody>
+<tr><th scope="row">Resource Owner（資源擁有者）</th><td>擁有資料，決定要不要授權</td><td>使用者本人</td></tr>
+<tr><th scope="row">Client（用戶端）</th><td>帶著使用者的授權，去存取資料</td><td>next-one 的後端</td></tr>
+<tr><th scope="row">Authorization Server（授權伺服器）</th><td>驗證使用者，並發出 access token</td><td>LINE 登入服務</td></tr>
+<tr><th scope="row">Resource Server（資源伺服器）</th><td>保管資料，收到有效的 access token 才回資料</td><td>LINE API</td></tr>
+</tbody>
+</table>
+<p>角色與機器是兩個層次，所以「同一台或不同台都可以」的意思是：</p>
+<table>
+<thead><tr><th>情況</th><th>機器的樣子</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">授權伺服器與資源伺服器是同一台</th><td>同一個專案（同一台雲端主機或同一個 serverless 部署）裡，有的路由負責發 token，有的路由負責回資料</td><td>next-one：<code>/api/auth/*</code> 發 token、<code>/api/timelog</code> 回資料，都在同一個 Next.js 專案</td></tr>
+<tr><th scope="row">兩者是各自獨立的實體</th><td>發 token 的服務與提供資料的服務部署在不同地方，甚至屬於不同公司</td><td>LINE 登入服務（access.line.me、api.line.me/oauth2）與 LINE API（api.line.me/v2/profile）：LINE 內部是否同一台，Client 看不到也不需要知道</td></tr>
+</tbody>
+</table>
+<h3>授權伺服器是 OAuth 2.0 規範的東西嗎</h3>
+<p>是。「Authorization Server」這個角色名稱與職責，是 OAuth 2.0（RFC 6749）§1.1 定義的四個角色之一；規格也定義了它要提供的端點（授權端點、權杖端點）與各種 grant 的請求、回應格式。但規格<b>只定義對外的合約，不規定內部怎麼做</b>：</p>
+<table>
+<thead><tr><th>規格有定義</th><th>規格沒有規定（實作者自己決定）</th></tr></thead>
+<tbody>
+<tr><td>角色名稱與職責；授權端點與權杖端點的角色；授權碼等流程的請求與回應</td><td>怎麼驗證使用者（密碼、QR Code、指紋都可以）；授權伺服器與資源伺服器之間怎麼溝通（§1.1 明說超出本規格範圍）；Client 怎麼註冊（§2 明說方式不在規格內）</td></tr>
+</tbody>
+</table>
+<p>相對地，「自家 token 發行者」是我為了說明 next-one 而用的說法，不是規格用語。</p>
+<p>記憶方式：authorize＝批准。授權伺服器像展覽的<b>售票處</b>：確認你有資格、你也同意條件，才蓋章發票；展覽內容在另一棟（Resource Server），那邊的驗票口只看票。</p>
+</article>
+
+<article class="card" id="s2">
+<h2>主軸流程圖：授權碼流程（以 next-one 的 LINE 登入為例）</h2>
+<p class="bridge">上一節說授權伺服器按順序做三件事；本節用 next-one 實際的 LINE 登入，把這三件事放到「誰呼叫誰」的時間線上。第 ⑦ 步是 next-one 自己的 token，第 5 節會回頭用它回答「專案有沒有授權伺服器」。</p>
+<div class="flowbar" id="flowbar">
+  <button type="button" id="prev">◀ 上一步</button>
+  <button type="button" id="next">下一步 ▶</button>
+  <button type="button" id="all" class="on">全部顯示</button>
+</div>
+
+<div class="fig" style="overflow-x:auto"><!-- 窄螢幕時圖不再縮小到看不清楚，改成左右捲動 -->
+<svg id="flow" viewBox="0 0 900 600" role="img" aria-label="授權碼流程時序圖：使用者、next-one 後端、LINE 授權伺服器、LINE API 之間的七個步驟" style="width:100%;min-width:700px;height:auto;display:block">
+  <defs>
+    <!-- 箭頭記號：用 context-stroke 讓箭頭自動跟著線條顏色 -->
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+  </defs>
+  <!-- 四條角色欄：標頭方塊＋虛線生命線 -->
+  <rect class="lane" x="35" y="8" width="170" height="52" rx="9"/><text x="120" y="29" text-anchor="middle">使用者與瀏覽器</text><text class="sub" x="120" y="47" text-anchor="middle" data-gl="Resource Owner">Resource Owner</text>
+  <rect class="lane" x="255" y="8" width="170" height="52" rx="9"/><text x="340" y="29" text-anchor="middle">next-one 後端</text><text class="sub" x="340" y="47" text-anchor="middle">Client</text>
+  <rect class="lane" x="475" y="8" width="170" height="52" rx="9"/><text x="560" y="29" text-anchor="middle">LINE 登入服務</text><text class="sub" x="560" y="47" text-anchor="middle" data-gl="Authorization Server">Authorization Server</text>
+  <rect class="lane" x="695" y="8" width="170" height="52" rx="9"/><text x="780" y="29" text-anchor="middle">LINE API</text><text class="sub" x="780" y="47" text-anchor="middle" data-gl="Resource Server">Resource Server</text>
+  <line class="life" x1="120" y1="60" x2="120" y2="585"/><line class="life" x1="340" y1="60" x2="340" y2="585"/><line class="life" x1="560" y1="60" x2="560" y2="585"/><line class="life" x1="780" y1="60" x2="780" y2="585"/>
+
+  <!-- ① 使用者按登入 → next-one 產生 state、nonce -->
+  <g class="st" data-i="1"><line class="arr" x1="120" y1="105" x2="338" y2="105" marker-end="url(#ah)"/><text class="lbl" x="229" y="95" text-anchor="middle">① 按下 LINE 登入</text></g>
+  <!-- ② 瀏覽器被導向授權端點 -->
+  <g class="st" data-i="2"><line class="arr" x1="122" y1="165" x2="558" y2="165" marker-end="url(#ah)"/><text class="lbl" x="340" y="155" text-anchor="middle">② 瀏覽器被導向 authorize 網址</text></g>
+  <!-- ③ 授權伺服器驗證使用者並問同意 -->
+  <g class="st" data-i="3"><line class="arr ret" x1="558" y1="225" x2="122" y2="225" marker-end="url(#ah)"/><text class="lbl" x="340" y="215" text-anchor="middle">③ 登入並按「同意」</text></g>
+  <!-- ④ 授權碼經瀏覽器導回 -->
+  <g class="st" data-i="4"><line class="arr ret" x1="558" y1="285" x2="342" y2="285" marker-end="url(#ah)"/><text class="lbl" x="450" y="275" text-anchor="middle">④ 導回 code＋state</text></g>
+  <!-- ⑤ 後端用 code 到 token endpoint 換 token -->
+  <g class="st" data-i="5"><line class="arr" x1="342" y1="345" x2="558" y2="345" marker-end="url(#ah)"/><text class="lbl" x="450" y="335" text-anchor="middle">⑤ code 換 token</text><line class="arr ret" x1="558" y1="372" x2="342" y2="372" marker-end="url(#ah)"/><text class="sub" x="450" y="390" text-anchor="middle">access_token、id_token</text></g>
+  <!-- ⑥ 帶 access token 呼叫資源伺服器 -->
+  <g class="st" data-i="6"><line class="arr" x1="342" y1="435" x2="778" y2="435" marker-end="url(#ah)"/><text class="lbl" x="560" y="425" text-anchor="middle">⑥ 帶 access token 呼叫 API</text><line class="arr ret" x1="778" y1="462" x2="342" y2="462" marker-end="url(#ah)"/><text class="sub" x="560" y="480" text-anchor="middle">使用者資料</text></g>
+  <!-- ⑦ next-one 自己發 Access Token＋Refresh Token（綠色，表示不屬於 OAuth 授權碼流程） -->
+  <g class="st own" data-i="7"><line class="arr" x1="338" y1="545" x2="122" y2="545" marker-end="url(#ah)"/><text class="lbl" x="229" y="535" text-anchor="middle">⑦ 發自家 token</text><text class="sub" x="229" y="565" text-anchor="middle">Set-Cookie</text></g>
+</svg>
+</div>
+<p style="color:var(--sub);font-size:.9rem">實線箭頭是請求，虛線箭頭是回應或導回；藍色是 OAuth 授權碼流程，綠色是 next-one 自己發 token。圖上的 Resource Owner、Authorization Server、Resource Server 可以 hover 看說明。</p>
+
+<div id="caps">
+<div class="cap show" data-i="0"><b>全部顯示：</b>步驟 ①–⑥ 是標準授權碼流程，LINE 是授權伺服器、next-one 後端是 Client；步驟 ⑦ 是 next-one 另外發給自己前端的 token。點「下一步」逐步看。</div>
+<div class="cap" data-i="1"><b>① 使用者按下 LINE 登入。</b>next-one 後端的 <code>lineLoginGetAuthUrl</code> 先產生隨機的 <code>state</code> 與 <code>nonce</code>，存進 server 端 session，再組出授權網址（lib/line-login.js <code>makeAuthUrl</code>）。</div>
+<div class="cap" data-i="2"><b>② 瀏覽器被導向授權端點。</b>Client 自己不呼叫這個網址，而是<b>把使用者的瀏覽器導過去</b>；授權伺服器需要在瀏覽器裡跟使用者互動。
+<pre><code>// 步驟②：瀏覽器被導向的網址（lib/line-login.js 第 203 行的組法）
+https://access.line.me/oauth2/v2.1/authorize
+  ?response_type=code   // 告訴授權伺服器：我要走「授權碼」流程
+  &amp;client_id=…          // 註冊時 LINE 發給 next-one 的身分
+  &amp;redirect_uri=…       // 使用者同意後，要把瀏覽器導回哪裡
+  &amp;scope=…              // 要求哪些權限範圍
+  &amp;state=…              // 防 CSRF 的隨機值，導回時必須原樣帶回
+  &amp;nonce=…              // 防重放，之後會出現在 id_token 裡</code></pre></div>
+<div class="cap" data-i="3"><b>③ 授權伺服器先驗證、再問同意。</b>這一步在 LINE 的網頁上完成，next-one 看不到使用者輸入的帳號密碼；這正是 OAuth 要解決的事：app 不必碰到使用者的密碼。</div>
+<div class="cap" data-i="4"><b>④ 授權碼經瀏覽器導回。</b>授權伺服器把瀏覽器導回 <code>redirect_uri</code>（next-one 的 <code>/api/auth/line/callback</code>），網址帶 <code>code</code> 與 <code>state</code>。後端先核對 <code>state</code> 與 session 裡存的值相同，不同就拒絕。</div>
+<div class="cap" data-i="5"><b>⑤ 後端用 code 換 token。</b>這是<b>後端直接對 token endpoint 的 POST</b>，不經瀏覽器，所以敢帶只有後端知道的 <code>client_secret</code>。回應含 access token 與 id_token。
+<pre><code>// 步驟⑤：後端對 token endpoint 的 POST（lib/line-login.js 第 219–225 行）
+POST https://api.line.me/oauth2/v2.1/token
+grant_type=authorization_code   // 這次拿的是授權碼
+code=…                          // 步驟④ 收到的授權碼
+client_secret=…                 // 只有後端知道，證明「我真的是 next-one」</code></pre></div>
+<div class="cap" data-i="6"><b>⑥ 帶 access token 呼叫資源伺服器。</b>lib/line-login.js 有呼叫 LINE API（<code>/v2/profile</code>）的函式；登入時 next-one 實際取用的是 id_token 內的 <code>sub</code>、<code>name</code>、<code>picture</code>（services/line-login.service.js）。Resource Server 只看 access token，不管使用者是怎麼登入的。</div>
+<div class="cap own" data-i="7"><b>⑦ next-one 自己再發一組 token。</b>LINE 的 access token 只用來跟 LINE 說話；next-one 的前端要打 next-one 自己的 API，所以後端的 <code>startLoginSession</code> 另外發 Access Token（JWT，15 分鐘）與 Refresh Token（隨機字串，30 天），用 <code>Set-Cookie</code> 交給瀏覽器。<b>這一步已經不是 LINE 的授權碼流程，而是 next-one 自己扮演「token 發行者」。</b>第 5 節就是在討論這個角色算不算授權伺服器。</div>
+</div>
+</article>
+
+<article class="card" id="s3">
+<blockquote><p>🔁 複習：上圖兩次瀏覽器跳轉都是跨站請求，也都是頂層導航的 GET。② next-one 把瀏覽器導到 LINE 的授權端點：LINE 網站上 SameSite=Lax 的登入 cookie 會被帶上，所以已經登入過 LINE 的人不用再輸入帳密。④ LINE 把瀏覽器導回 <code>redirect_uri</code>：發起頁面在 LINE，目標是 next-one。如果 <code>state</code> 存在 cookie，這顆 cookie 要用 Lax，設成 Strict 時這一下不帶，callback 驗不到 state。見 <span class="wikilink">[[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]]</span> 第三節。</p></blockquote>
+<h2>授權伺服器的兩個端點：誰呼叫、走哪條路</h2>
+<p class="bridge">流程圖裡第 ② 步與第 ⑤ 步打的是授權伺服器上兩個不同的網址；它們的呼叫者與傳輸路徑不同，所以安全寫法也不同。</p>
+<table>
+<thead><tr><th>端點</th><th>誰呼叫</th><th>怎麼呼叫</th><th>回傳什麼</th><th>LINE 登入的實際網址（lib/line-login.js）</th></tr></thead>
+<tbody>
+<tr><th scope="row">Authorization Endpoint（授權端點）</th><td>使用者的瀏覽器</td><td>Client 把瀏覽器重新導向過去；使用者在上面登入與同意</td><td>授權碼 <code>code</code>，附在導回網址上</td><td>access.line.me/oauth2/v2.1/authorize（第 203 行）</td></tr>
+<tr><th scope="row">Token Endpoint（權杖端點）</th><td>Client 的後端</td><td>後端對後端直接 POST，不經瀏覽器</td><td>access token，視情況再加 refresh token、id_token</td><td>api.line.me/oauth2/v2.1/token（第 219 行）；換發也用同一個網址，<code>grant_type=refresh_token</code>（第 255–257 行）</td></tr>
+<tr><th scope="row">撤銷端點</th><td>Client 的後端</td><td>後端對後端 POST</td><td>讓某個 token 立即失效</td><td>api.line.me/oauth2/v2.1/revoke（第 273 行），登出時使用</td></tr>
+</tbody>
+</table>
+<p>兩個端點分開的原因：授權碼會出現在瀏覽器網址列，可能被看到，所以它<b>本身不能直接當 token 用</b>，要再經過第二個端點、帶上只有後端知道的 <code>client_secret</code> 才換得到 token。</p>
+<h3>「Client 先註冊」是什麼意思</h3>
+<p>授權伺服器發 token 前，必須知道「是誰在要」。所以 Client 在<b>第一次跑流程之前</b>，要先在授權伺服器那邊登記一次，領到自己的身分資料。RFC 6749 §2 要求 Client 在啟動協定前先註冊，但<b>註冊的方式（填表單、後台畫面還是 API）不在規格內</b>。</p>
+<table>
+<thead><tr><th>你登記給授權伺服器</th><th>授權伺服器發給你</th><th>LINE 登入的對應名稱</th><th>在 next-one 程式裡</th></tr></thead>
+<tbody>
+<tr><th scope="row">app 的名稱</th><td><code>client_id</code>：公開的身分編號，會出現在授權網址上</td><td>Channel ID</td><td><code>channel_id</code>，組授權網址時放進 <code>client_id</code>（lib/line-login.js 第 196 行）</td></tr>
+<tr><th scope="row">（同一次註冊，不用另外登記）</th><td><code>client_secret</code>：機密，只有後端知道，在權杖端點證明「我真的是這個 Client」</td><td>Channel secret</td><td><code>channel_secret</code>，只在後端的 token 請求使用（第 225 行）</td></tr>
+<tr><th scope="row"><code>redirect_uri</code>（同意後要導回的網址）</th><td>授權伺服器把它記下，之後只會導回已登記的網址</td><td>Callback URL</td><td><code>callback_url</code>，組授權網址時放進 <code>redirect_uri</code>（第 197 行）</td></tr>
+</tbody>
+</table>
+<p>為什麼要先登記 <code>redirect_uri</code>：授權碼是附在導回網址上送出去的；如果任何人都能自訂導回網址，攻擊者就能把授權碼導到自己的網站。登記後，授權伺服器只會導回登記過的網址。（RFC 6749 §3.1.2.2 對此有明確要求，本次未逐字核對。）</p>
+<p>這也是 next-one 自己的 <code>/api/auth/*</code> 不算標準授權伺服器的原因之一：只有自家前端會來要 token，沒有第三方需要登記，也就沒有註冊流程。</p>
+<p style="color:var(--sub);font-size:.9rem">⚠️ 這張表「誰呼叫、怎麼呼叫」的說法來自 RFC 6749 §1.3.1 與 §3；§3 的原文本次沒有逐字核對，網址與行號則是對照專案程式碼。</p>
+</article>
+
+<article class="card" id="s4">
+<h2>授權伺服器和幾個容易搞混的角色</h2>
+<p class="bridge">第 3 節講完端點，接下來要區分：名字裡有 server、authority 的角色很多，發的東西不同、被檢查的地方也不同。</p>
+<table>
+<thead><tr><th>角色</th><th>回答的問題</th><th>發出什麼</th><th>誰檢查它發的東西</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">Authorization Server</th><td>這個 app 被使用者授權了嗎？</td><td>access token、refresh token</td><td>Resource Server</td><td>LINE 登入服務、Google 的 OAuth 伺服器</td></tr>
+<tr><th scope="row">Resource Server</th><td>這張 token 能不能取這份資料？</td><td>不發 token，只提供受保護的資料</td><td>—（它自己就是檢查者）</td><td>LINE API、Google Calendar API</td></tr>
+<tr><th scope="row">CA（憑證授權單位）</th><td>這個網域真的是這把公鑰嗎？</td><td>X.509 憑證</td><td>瀏覽器（TLS 握手時）</td><td>Let's Encrypt、Sectigo</td></tr>
+<tr><th scope="row">OpenID Provider（OIDC 的身分提供者）</th><td>使用者是誰？</td><td>id_token（外加 access token）</td><td>Client</td><td>多半和授權伺服器是同一台，例如 Google、LINE</td></tr>
+<tr><th scope="row">Client（用戶端）</th><td>—（它是提出請求的一方）</td><td>不發 token，只拿 token</td><td>—</td><td>next-one 的後端</td></tr>
+</tbody>
+</table>
+<p>先看 access token 在三個角色之間怎麼走（RFC 6749 §1.1 的三個定義都圍繞著它）：<b>授權伺服器發出 access token，Client 把它帶在請求裡，資源伺服器收下並檢查它</b>。所以「授權伺服器搭配 access token 用」是對的，只是要補一句：它是「發」的那一方，不是「用」的那一方；資源伺服器才是「收下並檢查」的那一方。</p>
+<h3>Client 是哪一個程式？是後端</h3>
+<p>RFC 6749 §1.1 說，Client 這個詞<b>不代表它跑在哪裡</b>（伺服器、桌機或其他裝置都可以）。所以要看是哪一個程式在向授權伺服器要 token。LINE 登入裡，向 LINE 的權杖端點 POST 的是 next-one 的後端，不是瀏覽器裡的前端。</p>
+<table>
+<thead><tr><th>情境</th><th>Client 是哪個程式</th><th>RFC 6749 §2.1 的類型</th><th>為什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">LINE 登入（next-one 實際的做法）</th><td>next-one 的後端（Next.js 的 route handler，在伺服器上執行）</td><td>confidential client（機密型），規格裡的 web application</td><td>後端藏得住 client_secret；§4.1 規定用 code 換 token 時，是 Client 直接向權杖端點 POST，並向授權伺服器證明身分</td></tr>
+<tr><th scope="row">假設改成瀏覽器裡的前端直接向 LINE 要 token</th><td>瀏覽器裡的前端程式</td><td>public client（公開型），規格裡的 user-agent-based application</td><td>程式碼被下載到瀏覽器執行，使用者看得到；client_secret 放在裡面等於公開，所以不該這樣做</td></tr>
+<tr><th scope="row">next-one 自己的 /api/auth/*</th><td>沒有第三方 Client；呼叫它的只有 next-one 自己的前端頁面</td><td>不適用</td><td>不是 OAuth 流程，沒有人需要先註冊 client_id</td></tr>
+</tbody>
+</table>
+<p style="color:var(--sub);font-size:.9rem">依據：RFC 6749 §1.1、§2.1、§4.1（2026-12-01 讀取原文）。「假設改成前端直接要 token」是為了對照而設的情境，專案沒有這樣做。</p>
+<h3>OIDC 是什麼？為什麼登入會多一張 id_token</h3>
+<p>OAuth 2.0 只回答「這個 app 能存取什麼」，不回答「使用者是誰」。OpenID Connect（OIDC）是蓋在 OAuth 2.0 上的一層，專門補上「使用者是誰」（OIDC Core §1：在 OAuth 2.0 之上的簡單身分層）。做法分三步：</p>
+<p style="margin-left:1.5em">1. Client 在授權請求的 scope 加上 <code>openid</code>（OIDC 要求，沒加就不是 OIDC 請求）。</p>
+<p style="margin-left:1.5em">2. 授權伺服器除了 access token，<b>多回一張 id_token</b>（一個 JWT，內容是使用者身分）。</p>
+<p style="margin-left:1.5em">3. Client 讀 id_token，就知道是誰登入了。</p>
+<p>OIDC 對同樣的角色另取了名字。下表左邊是 OAuth 2.0 的叫法，右邊是 OIDC 的叫法，兩邊指的是同一個程式或服務：</p>
+<table>
+<thead><tr><th>OAuth 2.0 的叫法</th><th>OIDC 的叫法</th><th>OIDC 多了什麼條件</th><th>LINE 登入裡是誰</th></tr></thead>
+<tbody>
+<tr><th scope="row">Authorization Server（授權伺服器）</th><td>OpenID Provider（OP）</td><td>還要能驗證使用者身分，並提供身分資料</td><td>LINE</td></tr>
+<tr><th scope="row">Client（用戶端）</th><td>Relying Party（RP）</td><td>還要需要使用者身分驗證</td><td>next-one 的後端</td></tr>
+<tr><th scope="row">access token</th><td>access token ＋ id_token</td><td>多一張記錄「這次驗證了誰」的 JWT</td><td>LINE 回給 next-one 後端</td></tr>
+</tbody>
+</table>
+<p>所以登入類功能（LINE、Google）通常是同一個服務同時扮演授權伺服器與 OpenID Provider。依據：OpenID Connect Core 1.0（含 errata set 2，2023-12-15）§1、§1.2、§3.1.2.1、§3.1.3.3，2026-12-01 讀取原文。</p>
+</article>
+
+<article class="card" id="s5">
+<h2>你的專案有授權伺服器嗎？</h2>
+<p class="bridge">前四節講的是標準定義；這一節拿它逐一對照 next-one 目前的三種登入方式，再回到流程圖第 <button type="button" class="jump" data-step="7">⑦</button> 步。</p>
+<table>
+<thead><tr><th>登入方式</th><th>授權伺服器是誰</th><th>next-one 的角色</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row">LINE 登入</th><td>LINE（不是 next-one）</td><td>Client：有註冊的 client_id 與 channel secret，走標準授權碼流程，並核對 state、nonce</td><td>lib/line-login.js、/api/auth/line/callback</td></tr>
+<tr><th scope="row">Google 登入</th><td>Google；前端用 Firebase 登入（<code>use-firebase</code> hook）</td><td>不算完整的 OAuth Client：後端 <code>/api/auth/google/login</code> 直接相信前端送來的 <code>uid</code>、<code>email</code>，沒有驗證 id_token</td><td>services/google.service.js；issue #14、#21</td></tr>
+<tr><th scope="row">帳號密碼登入</th><td>沒有第三方；next-one 自己驗帳密</td><td>自己同時是驗證者與 token 發行者</td><td>/api/auth/local/login</td></tr>
+</tbody>
+</table>
+
+<h3>專案裡「發 token」的那一塊，算不算 RFC 6749 的授權伺服器？</h3>
+<table>
+<thead><tr><th>RFC 6749 的要件</th><th>next-one 有嗎</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">發出 access token、refresh token</th><td>有</td><td><code>startLoginSession</code> 發 15 分鐘 JWT 與 30 天隨機字串；<code>/api/auth/refresh</code> 的功能等同 token endpoint 的 refresh_token 流程</td></tr>
+<tr><th scope="row">換發時輪替與偵測重複使用</th><td>有</td><td>輪替與 familyId 作廢，屬於比規格最低要求更嚴格的做法</td></tr>
+<tr><th scope="row">Client 先向授權伺服器註冊（client_id）</th><td>沒有</td><td>呼叫 /api/auth/* 的只有 next-one 自己的前端頁面，沒有第三方 app 需要登記 client_id（RFC 6749 §2 要求 Client 在啟動協定前先註冊）</td></tr>
+<tr><th scope="row">Authorization Endpoint、同意畫面、scope</th><td>沒有</td><td>使用者不會被問「是否同意某個 app」，因為沒有第三方 app</td></tr>
+<tr><th scope="row">授權伺服器與資源伺服器分開</th><td>同一個 Next.js 專案</td><td>規格允許同一台（§1.1）；<code>/api/timelog</code> 這類路由就是 Resource Server</td></tr>
+</tbody>
+</table>
+<div class="callout note"><b>結論</b>
+<p><b>功能上有一個自家的「token 發行者」，標準上沒有授權伺服器。</b>/api/auth/* 發 token、換發、撤銷，做的事與授權伺服器的 token 發行相同，但只服務 next-one 自己的前端（first-party），沒有第三方 Client 註冊、授權端點與同意畫面，所以它不是 OAuth 2.0 意義的授權伺服器。LINE 與 Google 登入裡的授權伺服器，是 LINE 與 Google。</p>
+<p>需要自己架真正的授權伺服器的情況：讓<b>第三方 app</b>用 next-one 帳號登入（做出「用 next-one 登入」），或對外開放 API 讓別人的 app 經使用者同意後存取。此時可用現成產品（例如 Keycloak、Auth0），不建議從零實作。</p></div>
+<p>連帶的設計：Refresh Token 在規格裡<b>只該送給發它的那一台</b>（RFC 6749 §1.5：只用於授權伺服器，不送給資源伺服器）。next-one 的 token 發行端點都在 <code>/api/auth/*</code>，所以把 REFRESH_TOKEN 的 cookie path 從 <code>/api</code> 收緊到 <code>/api/auth</code>，與這個原則相符；前端登出打的是 <code>/api/auth/local/logout</code>，仍在範圍內。<code>/api/logout</code> 在 components、hooks、services、lib 內沒有任何呼叫，收緊後它收不到這顆 cookie，屬於舊路由。</p>
+</article>
+
+<section class="card quiz" id="s6">
+<h2>自我測驗</h2>
+<h3>是非題</h3>
+<div id="tf"></div>
+<h3>填空題（點虛線格顯示答案）</h3>
+<div id="fills"></div>
+<h3>申論題</h3>
+<div id="essay"></div>
+</section>
+
+<article class="card" id="s7">
+<h2>資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>Client 與資源伺服器的定義（§1.1）、Client 類型 confidential／public（§2.1）、Client 直接向權杖端點 POST（§3.2、§4.1）、授權伺服器的定義（§1.1）、可與資源伺服器同台（§1.1）、refresh token 只用於授權伺服器（§1.5）、Client 先註冊（§2）、password grant 使用條件（§1.3.3）</td><td><a href="https://www.rfc-editor.org/rfc/rfc6749" target="_blank" rel="noopener">RFC 6749</a></td><td>2012 年 10 月，Proposed Standard；頁面標示已被 RFC 8252、8996、9700 更新（這三份未讀）；2026-12-01 讀取；§5 以後未逐字讀</td></tr>
+<tr><td>OpenID Provider、Relying Party、id_token 的定義；openid scope；token 回應多一張 id_token</td><td><a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener">OpenID Connect Core 1.0</a></td><td>含 errata set 2，Final，2023-12-15；§1、§1.2、§3.1.2.1、§3.1.3.3 逐字讀取於 2026-12-01，其餘未讀</td></tr>
+<tr><td>OAuth 2.1：仍在進行中；不納入 password 與 implicit grant；授權碼流程一律要求 PKCE</td><td><a href="https://oauth.net/2.1/" target="_blank" rel="noopener">oauth.net/2.1</a></td><td>頁面沒有日期與草稿版本；仍為 IETF 草案；2026-12-01 讀取</td></tr>
+<tr><td>next-one 的 LINE 登入網址、token 呼叫、state 與 nonce 核對</td><td>專案檔案 lib/line-login.js、services/line-login.service.js</td><td>分支 feat/refresh-token，2026-12-01 對照</td></tr>
+<tr><td>next-one 的 token 發行與換發</td><td>專案檔案 lib/auth-session.js、lib/refresh-token.js、app/(api)/api/auth/</td><td>分支 feat/refresh-token，2026-12-01 對照</td></tr>
+</tbody>
+</table>
+<p style="color:var(--sub);font-size:.9rem">未查證：LINE Developers 後台建立 Channel 的實際畫面與欄位名稱（Channel ID、Channel secret、Callback URL 是對照程式碼參數推得）；§3.1.2.2 的 redirect_uri 登記要求；「怎麼驗證使用者不在規格內」這一項（§1.1 的「授權伺服器與資源伺服器互動」與 §2 的「註冊方式」才是本次逐字核對的兩項）；第 3 節兩個端點「誰呼叫、怎麼呼叫」的說法（RFC 6749 §3、§6 原文本次未逐字讀到，結論符合 §1.3.1 的流程描述）；password grant 在 §4.3 的條文；第 5 節「現成產品」只是舉例，未比較。前一版筆記曾把 /api/auth/* 列為授權伺服器的例子，已更正為「自家 token 發行者」。相關：<a href="7-OAuth2-四角色-權杖-授權流程.html">OAuth 2.0 四角色</a>、<a href="5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係-互動版.html">Refresh Token 與 Token Endpoint</a>、<a href="延伸/15-憑證-簽章-權限三詞辨析-互動版.html">憑證、簽章、權限三詞辨析</a>。</p>
+</article>
+
+</div>
+
+<script>
+/* ---------- 流程圖逐步顯示 ---------- */
+(function () {
+  // 取得 SVG 根元素；整張圖的 id 是 flow
+  var flow = document.getElementById('flow');
+  // 取得圖中所有步驟群組 <g class="st">，轉成陣列方便用索引存取
+  var steps = Array.prototype.slice.call(flow.querySelectorAll('.st'));
+  // 取得所有說明卡 <div class="cap">；data-i 為 0 代表「全部顯示」的說明
+  var caps = Array.prototype.slice.call(document.querySelectorAll('.cap'));
+  // 取得「全部顯示」按鈕，之後用它的 on 樣式表示目前是不是全部顯示模式
+  var allBtn = document.getElementById('all');
+  // 目前選到第幾步；0 表示全部顯示，1–7 表示單一步驟
+  var cur = 0;
+
+  /**
+   * 切換到指定步驟，並同步圖的淡化狀態、說明卡與按鈕樣式。
+   * @param {number} n 步驟編號；0 為全部顯示，1 到 7 為單一步驟
+   */
+  function show(n) {
+    // 邊界保護：小於 0 回到 0、大於步驟數就停在最後一步
+    cur = Math.max(0, Math.min(steps.length, n));
+    // 有選單一步驟時，在 SVG 加 focus 樣式，讓其他步驟變淡；全部顯示時移除
+    flow.classList.toggle('focus', cur > 0);
+    // 逐一處理每個步驟群組：編號等於 cur 的加上 on 樣式（加粗），其他拿掉
+    steps.forEach(function (g) { g.classList.toggle('on', Number(g.dataset.i) === cur); });
+    // 逐一處理說明卡：只有 data-i 等於 cur 的那張顯示
+    caps.forEach(function (c) { c.classList.toggle('show', Number(c.dataset.i) === cur); });
+    // 「全部顯示」按鈕只在 cur 為 0 時亮起
+    allBtn.classList.toggle('on', cur === 0);
+  }
+
+  // 「上一步」按鈕：cur 減 1（從第 1 步再往前會回到全部顯示）
+  document.getElementById('prev').addEventListener('click', function () { show(cur - 1); });
+  // 「下一步」按鈕：cur 加 1
+  document.getElementById('next').addEventListener('click', function () { show(cur + 1); });
+  // 「全部顯示」按鈕：回到 0
+  allBtn.addEventListener('click', function () { show(0); });
+  // 文中的 ⑦ 跳轉按鈕：點了就切到對應步驟，並把流程圖捲進畫面
+  document.querySelectorAll('button.jump').forEach(function (b) {
+    // 對每個跳轉按鈕綁點擊事件
+    b.addEventListener('click', function () {
+      // data-step 是要跳到的步驟編號（字串），轉成數字
+      show(Number(b.dataset.step));
+      // 平滑捲動到流程圖上方，block:'start' 讓圖對齊視窗頂端
+      flow.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+})();
+
+/* ---------- 自我測驗：是非、填空、申論 ---------- */
+(function () {
+  // 是非題資料：q 題目、a 正確答案（true 為「對」）、e 解釋
+  var tf = [
+    { q: 'Authorization Server 一定要和 Resource Server 是兩台不同的伺服器。', a: false, e: 'RFC 6749 §1.1：兩者可以是同一台，也可以是各自獨立的實體。next-one 就是同一個 Next.js 專案。' },
+    { q: '在 next-one 的 LINE 登入中，LINE 是 Authorization Server，next-one 後端是 Client。', a: true, e: '步驟 ② 到 ⑤ 都是 next-one 向 LINE 的端點請求；next-one 有註冊的 client_id 與 channel secret。' },
+    { q: 'next-one 的 /api/auth/refresh 是符合 RFC 6749 的標準授權伺服器端點。', a: false, e: '它只服務自家前端：沒有 Client 註冊、沒有 authorization endpoint 與同意畫面，所以只能說是自家的 token 發行端點。' },
+    { q: 'Refresh Token 在規格中只該送給發它的授權伺服器，不送給一般 API。', a: true, e: 'RFC 6749 §1.5 寫明 refresh token 只用於授權伺服器，從不送到資源伺服器。' }
+  ];
+  // 填空題資料：[前文, 答案, 後文]
+  var fills = [
+    ['授權碼流程裡，Client 用 code 換 token 時，呼叫的是授權伺服器的 ', 'Token', ' Endpoint，而且是後端直接 POST、不經瀏覽器。'],
+    ['RFC 6749 §2 規定，Client 在啟動協定前，要先向授權伺服器 ', '註冊', '，才拿得到 client_id。'],
+    ['授權碼會出現在瀏覽器網址列，所以它不能直接當 token，要再帶上只有後端知道的 ', 'client_secret', ' 去換。']
+  ];
+  // 申論題資料：q 題目、m 參考答案
+  var essay = [
+    { q: 'next-one 需不需要自己架一台真正的 Authorization Server？什麼情況才需要？', m: '目前不需要：使用者與 Client 都是自家前端，現有的 token 發行端點（/api/auth/*）就夠。需要的情況是要讓第三方 app 以 next-one 帳號登入，或對外開放 API 給別人的 app 經使用者同意後存取；此時要有 Client 註冊、authorize 端點、同意畫面與 scope，建議用現成產品而不是從零實作。' }
+  ];
+
+  // 取得三個容器
+  var tfBox = document.getElementById('tf');
+  var fillBox = document.getElementById('fills');
+  var essayBox = document.getElementById('essay');
+
+  // 逐題畫出是非題
+  tf.forEach(function (item, i) {
+    // 建立題目外框
+    var d = document.createElement('div');
+    // 題號、題目、兩個按鈕、以及放回饋的 .fb（預設隱藏，見 note-theme.css）
+    d.innerHTML = '<p class="qq">' + (i + 1) + '. ' + item.q + '</p><div class="btns"><button type="button" data-v="1">對</button><button type="button" data-v="0">錯</button></div><div class="fb"></div>';
+    // 逐一替兩個按鈕綁事件
+    d.querySelectorAll('button').forEach(function (b) {
+      // 點擊時判斷對錯
+      b.addEventListener('click', function () {
+        // 按鈕代表的值（'1' 為對）是否等於正確答案
+        var ok = (b.dataset.v === '1') === item.a;
+        // 取得這一題的回饋框
+        var fb = d.querySelector('.fb');
+        // 顯示回饋框，內容是對錯結果加解釋
+        fb.className = 'fb show';
+        fb.innerHTML = (ok ? '答對了。' : '再想一下。') + item.e;
+        // 兩個按鈕先清掉舊的對錯樣式，再替剛點的按鈕加上
+        d.querySelectorAll('button').forEach(function (x) { x.classList.remove('good', 'bad'); });
+        b.classList.add(ok ? 'good' : 'bad');
+      });
+    });
+    // 放進頁面
+    tfBox.appendChild(d);
+  });
+
+  // 逐題畫出填空題
+  fills.forEach(function (f, i) {
+    // 建立題目外框，加 fillq 樣式（見上方 style）
+    var d = document.createElement('p');
+    d.className = 'fillq';
+    // 前文＋可點的填空格＋後文
+    d.innerHTML = (i + 1) + '. ' + f[0] + '<span class="blank2" tabindex="0" role="button" aria-label="點擊顯示答案">' + f[1] + '</span>' + f[2];
+    // 取得填空格
+    var s = d.querySelector('.blank2');
+    // 點擊切換答案顯示
+    s.addEventListener('click', function () { s.classList.toggle('on'); });
+    // 鍵盤：Enter 或空白鍵等同點擊
+    s.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.classList.toggle('on'); } });
+    // 放進頁面
+    fillBox.appendChild(d);
+  });
+
+  // 逐題畫出申論題
+  essay.forEach(function (item, i) {
+    // 建立題目外框
+    var d = document.createElement('div');
+    // 題目、作答框、顯示參考答案的按鈕、參考答案（預設隱藏）
+    d.innerHTML = '<p class="qq">' + (i + 1) + '. ' + item.q + '</p><textarea rows="4" style="width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px;font-family:inherit" aria-label="你的答案" placeholder="先自己寫，再看參考答案"></textarea><div class="btns"><button type="button">顯示參考答案</button></div><div class="fb"></div>';
+    // 取得回饋框與按鈕
+    var fb = d.querySelector('.fb');
+    // 點按鈕時把參考答案填進回饋框並顯示或隱藏
+    d.querySelector('button').addEventListener('click', function () {
+      // 第一次點擊才填入內容
+      if (!fb.innerHTML) fb.innerHTML = '參考答案：' + item.m;
+      // 切換顯示狀態
+      fb.classList.toggle('show');
+    });
+    // 放進頁面
+    essayBox.appendChild(d);
+  });
+})();
+</script>
+<script src="../../assets/notes.js" defer></script>
+</body>
+</html>

@@ -17,18 +17,23 @@ updated: 2026-06-10
 
 # Cookie 與 Session
 
-## 重點整理
+## **為什麼需要 Cookie / Session?*
 
-**為什麼需要 Cookie / Session?**
-
-HTTP 協定本身是**無狀態的(Stateless)**:<mark style="background: #FFB8EBA6;">伺服器**把每個請求都當成獨立事件,沒有內建機制把「同一個客戶端的前後兩個請求」關聯起來**(這比「伺服器不記得你是誰」精確)。</mark>
+### HTTP 協定本身是**無狀態的(Stateless)**:
+	JWT也是無狀態的
+<mark style="background: #FFB8EBA6;">伺服器**把每個請求都當成獨立事件,沒有內建機制把「同一個客戶端的前後兩個請求」關聯起來**(這比「伺服器不記得你是誰」精確)。</mark>
 <mark style="background: #FF5582A6;">所以任何要「跨請求記住狀態」的功能——登入、購物車、偏好設定、多步驟表單——都需要額外的狀態管理,Cookie 就是 RFC 2109 為此設計的機制。</mark>
 
 > ⚠️ 原筆記檢討(為什麼原本那三行寫得不夠好):
-> a. **太登入導向**:原文說「為了維持登入狀態才需要」,但登入只是其中一種應用;Cookie/Session 是通用的**狀態管理**(購物車、偏好都算)。
-> b. **把 Cookie 和 Session 當同類並列**:其實 **Cookie 是「傳遞機制」**(RFC 2109 定義的兩個 header),**Session 是蓋在它上面的「有狀態的一段期間」**,兩者不同層,不該用「和」並列成同類。
-> c. **「session」一詞混用兩個意思**:(1) RFC 講的 **stateful session ＝「有狀態的一段期間/上下文」**;(2) 開發口語的 **伺服器端 Session 物件(session_id ＋ store)**。原文把兩者混在一起,讀者會搞不清在講哪個。
-> d. **「伺服器不記得你是誰」太口語**:精確說法是「HTTP 沒有內建機制關聯前後請求」。
+> a. **太登入導向**：原文說「為了維持登入狀態才需要」，但登入只是其中一種應用
+> 	Cookie/Session 是通用的**狀態管理**(購物車、偏好都算)。
+> b. **把 Cookie 和 Session 當同類並列**：
+> 	其實<mark style="background: #FFF3A3A6;"> **Cookie 是「傳遞機制」**</mark>(RFC 2109 定義的兩個 header),
+> 	**Session 是蓋在它上面的「有狀態的一段期間」**,兩者不同層,不該用「和」並列成同類。
+> c. **「session」一詞混用兩個意思**:
+> 	(1) RFC 講的 **stateful session ＝「有狀態的一段期間/上下文」**;
+> 		(2) 開發口語的 **伺服器端 Session 物件(session_id ＋ store)**。原文把兩者混在一起,讀者會搞不清在講哪個。
+> d. **「伺服器不記得你是誰」太口語**：精確說法是「HTTP 沒有內建機制關聯前後請求」。
 
 ### 小圖示:HTTP 請求與回應 →（create）→ stateful session
 
@@ -52,12 +57,14 @@ HTTP 協定本身是**無狀態的(Stateless)**:<mark style="background: #FFB8EB
 > 讀法:HTTP 的請求與回應(資料)經過「用 `Set-Cookie`／`Cookie` 兩個 header 反覆交換」這個處理,把原本各自獨立的請求綁成「同一個人的一段連續狀態」,**創造出(create)** 一個有狀態的 session。這正是 RFC 2109 開宗明義要做的事。
 
 **Cookie(客戶端儲存)**
-- 一小段文字資料,由伺服器發送、儲存在使用者瀏覽器中。
+- 一小段文字資料，由伺服器發送、儲存在使用者瀏覽器中。
+- https://developer.mozilla.org/zh-CN/docs/Web/API/Document/cookie
 - 瀏覽器在<mark style="background: #D2B3FFA6;">後續</mark><mark style="background: #FFF3A3A6;">每次請求</mark>會<mark style="background: #FFB86CA6;">自動</mark><mark style="background: #FF5582A6;">把 Cookie 帶回給伺服器(放在請求標頭)</mark>。
 - 特點:存在使用者端,**容易被竄改或竊取,不適合放敏感資料**。
 - 運作流程:登入後伺服器發 `Set-Cookie` → 瀏覽器寫入本地 → 之後每次請求標頭都帶上 Cookie。
 
 **Session(伺服器端儲存)**
+https://www.authgear.com/zh-hant/post/session-management/
 - 資料存在**伺服器端**(記憶體或資料庫)。
 - 伺服器給使用者一張「身分證」`session_id`,這個 ID 透過 Cookie 傳給瀏覽器。
 - 下次請求帶上 `session_id`,伺服器比對後就能識別使用者狀態。
@@ -79,6 +86,15 @@ HTTP 協定本身是**無狀態的(Stateless)**:<mark style="background: #FFB8EB
 - 容易踩的坑:在 F12 複製「Response」卻看不到 `Set-Cookie`,是因為你複製到的是**回應主體(body)**,而 `Set-Cookie` 是**標頭(header)**。要看它:點那個請求 →<mark style="background: #FFB86CA6;"> **Headers** 分頁 → **Response Headers**</mark>。
 - 就算看了 Headers 也可能沒有:<mark style="background: #FF5582A6;">`Set-Cookie` 只在伺服器「發新 cookie 或更新 cookie」時才出現</mark>(登入、登出、換 session)。平常載入頁面時,是瀏覽器**帶 `Cookie` 上去(request)**,伺服器通常不回 `Set-Cookie`,所以「沒有」很正常。
 - 例:Next.js App Router 的 RSC/Flight 回應(像 `1:"$Sreact.fragment"`、`I[...]` 那種)是**頁面內容的 body**,本來就不會有 `Set-Cookie`。
+
+## 瀏覽器什麼時候帶 cookie、兩顆 token 的傳送次數
+
+完整流程圖與程式碼在 [互動版第 10 節](1-Cookie-與-Session-互動版.html#s10-send)。
+- 瀏覽器對每顆 cookie 依序檢查：fetch 的 credentials → Expires／Max-Age → Domain → Path → Secure → SameSite，全部通過才放進 `Cookie` 標頭。HttpOnly 不參與。
+- fetch 預設 `credentials: 'same-origin'`，port 不同也算不同 origin，要寫 `'include'`；cookie 本身不分 port（RFC 6265 §8.5）。
+- 有 rotation 時兩顆 token 簽發次數一樣，傳送次數不同：Refresh Token 靠 `Path=/api/auth/refresh` 只送換發端點（RFC 6749 §1.5：refresh token 永遠不送資源伺服器）。
+- Access Token 只存在記憶體（JS 變數、React state）時，重新整理會拆掉 heap，變數消失。localStorage 與有到期時間的 cookie 在硬碟上還在。頁面載入就要呼叫 `/api/auth/refresh` 換回 Access Token，不然會像被登出（[互動版](1-Cookie-與-Session-互動版.html#s10-memory)）。
+相關：[[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]]、[[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]
 
 ## 如果要自己用資料表存 session_id(有狀態 Session 的 store)
 
@@ -199,12 +215,38 @@ e. **JSDoc 不是 TypeScript**:JSDoc(`/** @param {string} x */`)只是**說明�
 - **origin server(原始伺服器)**:真正持有該資源、並對請求產生**權威回應**的伺服器,也就是資源的「源頭」。對照 CDN、快取、代理(proxy)這些中間節點——origin server 是最源頭那台。
 - 📖 來源:[RFC 9110 — HTTP Semantics](https://datatracker.ietf.org/doc/html/rfc9110)(user agent、origin server 的正式定義)。
 
-**你的 wording 校正**:「原本 session 可能需要透過 URL 來帶入加密資訊」——方向對,但兩點不精確:
+**你的 wording 校正**:「原本 session 可能需要透過 URL 來帶入加密資訊」——方向對,但三點要補:
 
-a. **不是「加密資訊」**:URL 帶的是 **session 識別碼(session id)或狀態值**,它**沒有加密**;反而因為露在網址列、容易外洩,這正是它的缺點。
-b. **URL 不是唯一舊方法**:cookie 出現前,維持 session 狀態靠 **URL rewriting(把 session id 塞進網址,如 `?sid=...`)** 或 **隱藏表單欄位(hidden input)**。
+a. **不是「加密資訊」**:URL 帶的是 **session 識別碼(session id)或狀態值**。放進網址不會讓它變成加密的;而且網址會被留在瀏覽器歷史紀錄與伺服器日誌,所以容易外洩,這正是它的缺點(Referer 標頭在某些條件下也會把網址帶出去,見下面 c 的表)。注意「沒有加密」指的是值本身:用 HTTPS 時,傳輸過程中整串網址(含 path 與 query)仍然是加密的,外洩發生在上面這些「網址被存下來」的地方。
+b. **URL 不是唯一舊方法**:cookie 出現前,維持 session 狀態靠 **URL rewriting(把 session id 塞進網址,如 `?sid=...`)** 或 **隱藏表單欄位(hidden input)**。這兩種做法的歷史說法是通用常識,本次沒有找到 RFC 原文逐字佐證。
+c. **access token 也不該放在網址的 query 裡**:RFC 6750 §2.3 說這種做法 **SHOULD NOT**(不建議,不是 MUST NOT),原因之一是含 token 的網址很可能被記進日誌;§5.3 再補充瀏覽器歷史紀錄與伺服器日誌不一定保護得好網址。RFC 9700(2025-01,更新 RFC 6750)的摘要說這個建議升級成 MUST NOT,**這句我沒有逐字核對**。
 
-→ 精確版:「在 cookie 出現前,要跨請求維持 session,得把 **session id** 放進 **URL** 或 **隱藏表單欄位**傳遞;但這些方式容易外洩、難維護,所以 RFC 2109 才改用 `Cookie`／`Set-Cookie` 兩個 header 來做。」
+**點連結跳轉不一定會帶 token**,要看 token 在哪裡、請求是誰發的:
+
+| 情況 | 會不會帶出 token | 說明 |
+|---|---|---|
+| token 只在「目前頁面」的網址裡,點連結去別的網站 | 預設不會 | 沒設 Referrer-Policy 時,預設是 `strict-origin-when-cross-origin`:跨 origin 只送 origin(`https://example.com/`),不含 path 與 query |
+| 同上,但是點連結去同一個 origin | 會送完整網址,但收的是自己的伺服器 | 同 origin 時 Referer 含完整的 path 與 query;這個網址載入上一頁時伺服器就收過了,沒有新增外洩對象,只多一筆日誌 |
+| 同上,但頁面設了 `unsafe-url` | 會 | MDN 說它不論目的地都送 origin、path、query |
+| 同上,但舊版預設 `no-referrer-when-downgrade` | https 去 https 會 | 此策略在安全等級沒降低時送完整網址;MDN 說這是前一代預設(瀏覽器版本沒有查) |
+| 同上,但是 https 頁面連到 http | 不會 | 降級時不送 Referer |
+
+上表的前提是 token 在「目前頁面」的網址裡。如果 token 寫在你點的那個連結本身的網址裡(例如 `https://other.com/?token=abc`),它就是目標網址的一部分,目標伺服器當然收到,這跟 Referer 無關,所以不在表內。
+
+Referer 還有一個管道:頁面載入圖片或第三方腳本時也會發請求,同樣依這套政策決定帶不帶。所以 token 放在頁面網址裡的風險,主要是 **歷史紀錄、伺服器日誌**,以及設定不當的 Referrer-Policy,不是每次點連結都會洩漏。
+
+→ 精確版:「在 cookie 出現前,要跨請求維持 session,得把 **session id** 放進 **URL** 或 **隱藏表單欄位**傳遞;這些方式容易外洩。後來改用 `Cookie`／`Set-Cookie` 兩個 header:Netscape 早已實作(前面寫 1994 年,年份本次沒有核對),RFC 2109(1997)是描述這兩個 header 的標準軌文件,現已被 RFC 2965 取代並標為 Historic,現行規格是 RFC 6265(2011)。」
+
+⚠️ 原寫「所以 RFC 2109 才改用 Cookie／Set-Cookie」不準確:cookie 在 RFC 2109 之前就由 Netscape 實作了,RFC 2109 是把它寫成規格,不是它「改用」。
+
+| 主題 | 連結 | 版本／時間 |
+|---|---|---|
+| RFC 2109 摘要與第 2、3 節；已被 2965 取代 | https://www.rfc-editor.org/rfc/rfc2109 | 1997-02；2026-12-01 讀取 |
+| RFC 6265 第 1 節：至少三份描述（Netscape 規格、2109、2965）；取代 2965 | https://www.rfc-editor.org/rfc/rfc6265 | 2011-04；2026-12-01 讀取 |
+| RFC 6750 §2.3、§5.3：不要把 bearer token 放在網址 | https://www.rfc-editor.org/rfc/rfc6750 | 2012-10；2026-12-01 讀取 |
+| RFC 9700：OAuth 2.0 安全最佳實務（MUST NOT 一句未逐字核對） | https://www.rfc-editor.org/rfc/rfc9700 | 2025-01；2026-12-01 讀取（§4.2、§4.3 僅讀摘要） |
+| MDN Referer 標頭（點連結時 Referer 帶上一頁網址、不含 fragment 與帳密） | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer | 2025-12-03 修改；2026-12-01 讀取 |
+| MDN Referrer-Policy（預設 strict-origin-when-cross-origin；各政策送什麼） | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy | 2026-09-04 修改；2026-12-01 讀取（頁面讀到約 39.9k／55.9k 字，指令與範例在讀到的部分） |
 
 ## RFC 是什麼?IETF 發布就是「準則」嗎?
 
@@ -216,7 +258,7 @@ b. **URL 不是唯一舊方法**:cookie 出現前,維持 session 狀態靠 **URL
 - 標準也會被新 RFC **取代(obsoleted)**:cookie 的 **RFC 2109(1997)→ 2965 → 現行 6265**。
 - 甚至有惡搞 RFC(RFC 1149「用信鴿傳 IP 封包」是愚人節玩笑)。
 - 📖 來源:[RFC Editor(查每個 RFC 的狀態)](https://www.rfc-editor.org/)。
-- 歷史脈絡:RFC 2109 發布於 **1997-02**,比 **Ajax(2005 命名)** 早了八年;當時主流瀏覽器是 **Netscape Navigator**(cookie 正是 Netscape 1994 年發明的,RFC 2109 說要與「Netscape 的 Cookie 提案」相容就是指它)。
+- 歷史脈絡:RFC 2109 發布於 **1997-02**,比 **Ajax(2005 命名)** 早了八年;當時主流瀏覽器是 **Netscape Navigator**(cookie 正是 Netscape 1994 年發明的,RFC 2109 的摘要說它與 Netscape 的 Cookie 提案做法不同,但能和使用 Netscape 做法的 HTTP/1.0 user agent 互通,2026-12-01 讀取)。
 
 **ECMAScript 有納入 RFC 嗎?**
 

@@ -14,6 +14,8 @@
 | 期限 | 登入 3 天，有 `iat` 與 `exp` |
 | 金鑰強度 | base64 32 bytes，長度足夠 |
 
+> 🔁 複習：`sameSite: 'lax'` 的實際效果——使用者從 LINE、Email 裡的連結點進 next-one，是跨站請求，也是頂層導航的 GET，ACCESS_TOKEN 會被帶上，所以維持登入。外站頁面在背景用 fetch 打 next-one 的 `/api` 時不帶，擋掉 CSRF。見 [[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]] 第三節。
+
 ## 問題（依嚴重度）
 
 ### P0：secret 寫死在 public repo
