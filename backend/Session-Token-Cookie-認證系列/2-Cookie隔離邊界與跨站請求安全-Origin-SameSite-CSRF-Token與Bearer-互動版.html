@@ -52,7 +52,7 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 </style>
 <link rel="stylesheet" href="../../assets/notes.css">
 </head>
-<body>
+<body data-lead-arrow>
 <div class="wrap">
 <header class="hero">
   <h1>Cookie 的隔離邊界與跨站請求安全 — Origin、SameSite、CSRF Token 與 Bearer 的分工</h1>
@@ -80,21 +80,314 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
   <span>　←　點任一個螢光筆可以把它遮起來</span>
 </div>
 
-<section class="card quiz"><h2>🧠 自我測驗</h2><h3>是非題</h3><ol class="qlist"><li><p class="qq">a.com 設一支叫 token 的 Cookie，b.com 也設一支叫 token，兩者會互相覆蓋。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">瀏覽器以 Origin（Protocol＋Domain＋Port）為邊界分桶儲存，同名不會衝突，a.com 也讀不到 b.com 的 Cookie。</div></li><li><p class="qq">SameSite 屬性的用途是劃分網域，避免不同網站的 Cookie 同名打架。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">劃分作用域的是 Domain 與 Path。SameSite 管的是「跨站請求時要不要自動夾帶」，目的是防 CSRF 與保護隱私。</div></li><li><p class="qq">只要把 API Endpoint 取得夠隱密，就能有效防止 CSRF。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Security through obscurity 是無效的。駭客自己註冊一個帳號、打開 F12 看 Network 就抄得到完整 API 規格。</div></li><li><p class="qq">evil.com 頁面裡的 JavaScript 可以讀取你另一個分頁中 your-app.com 的 LocalStorage。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">同源政策擋得住「讀取」。但它擋不住「發送」——evil.com 仍可誘導瀏覽器對 your-app.com 發出請求。</div></li><li><p class="qq">瀏覽器決定要不要夾帶 Cookie，只看目標網址的 Domain 與 Path，跟誰發起請求無關。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">還要看 SameSite。<code>Strict</code>／<code>Lax</code> 時，跨站發起的請求大多不帶 cookie（<code>Lax</code> 只放行點連結這類頂層導航的安全方法）；只有 <code>None</code>（或沒有 SameSite 限制）才不管發起者，CSRF 才成立。</div></li><li><p class="qq">改用 Authorization: Bearer 之後就完全安全了，不必再擔心任何攻擊。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">風險只是換了一種：Cookie 怕 CSRF，Bearer 若把 Token 存 LocalStorage 就怕 XSS。兩邊都要防。</div></li><li><p class="qq">在 F12 的 Application 分頁看不到登入 Cookie，就一定代表沒有登入。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">現代 SPA 常把 JWT 放在 Local Storage 或 Session Storage，不走 Cookie。</div></li><li><p class="qq">cookie 設成 SameSite=Lax，別的 site 的頁面用 fetch 對你的 API 發 POST，這支 cookie 會被帶上。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Lax 只放行「頂層導航」且「安全方法」。跨站的 fetch 與 POST 都不帶。</div></li><li><p class="qq">app.example.com 的頁面呼叫 api.example.com，這是跨站請求，所以 SameSite=Lax 的 cookie 不會被帶上。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">site 看的是可註冊網域，兩者都是 example.com，同 site，SameSite 不限制。但它們是不同 origin，fetch 要帶 cookie 還需要 credentials: 'include' 與 CORS 設定。</div></li></ol><h3>填空題</h3><ol class="qlist"><li><p class="qq">瀏覽器安全模型的邊界單位叫 <input class="blank" data-a="Origin" placeholder="填答案" autocomplete="off">，由 Protocol ＋ Domain ＋ Port 三者組成。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">三者全部相同才算同源。</div></li><li><p class="qq">決定一支 Cookie 作用域的兩個屬性是 Domain 與 <input class="blank" data-a="Path" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">跟 SameSite 無關，SameSite 管的是跨站時要不要送。</div></li><li><p class="qq">後端產生一串不可預測的隨機字串放在頁面裡，變更資料時必須一起送回驗證，這個機制叫 Anti-<input class="blank" data-a="CSRF" placeholder="填答案" autocomplete="off"> Token。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">靠的是同源政策讓 evil.com 讀不到那串字串。</div></li><li><p class="qq">「靠隱藏資訊來達成安全」這種無效做法，英文叫 Security through <input class="blank" data-a="obscurity" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">網域與 Endpoint 在前端本來就是公開資訊。</div></li><li><p class="qq">把 Token 放在 Authorization Header 手動送出時，用的前綴關鍵字是 <input class="blank" data-a="Bearer" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">格式是 Authorization: Bearer &lt;token&gt;。</div></li><li><p class="qq">Cookie 自動夾帶的主要風險是 CSRF；把 JWT 存在 LocalStorage 的主要風險則是 <input class="blank" data-a="XSS" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">被注入的 JS 可以直接讀走 LocalStorage 裡的 Token。</div></li><li><p class="qq">SameSite=None 的 cookie 必須同時設 <input class="blank" data-a="Secure" placeholder="填答案" autocomplete="off"> 屬性，瀏覽器才會接受。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">Secure 表示只在 https 送出。None 讓跨站請求也帶 cookie，所以規定一定要走加密連線。</div></li></ol><h3>申論題</h3><ol class="qlist"><li><p class="qq">用你自己的話解釋：同源政策既然這麼嚴格，為什麼 CSRF 還是能成功？請把「讀取」與「發送」分開講。</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：同源政策限制的是跨來源的「讀取」——evil.com 的 JS 讀不到 your-app.com 的 DOM、Console、LocalStorage，也讀不到回應內容。但它完全不限制「發送」：evil.com 可以放一個 form 或 img 指向 your-app.com 的 Endpoint，瀏覽器依照「Domain 與 Path 匹配就夾帶 Cookie」的規則照樣把 Session 送出去。攻擊者看不到結果，但變更資料的動作已經被執行了。所以防線必須放在後端能不能分辨「這個請求是不是從我認可的頁面發起的」，也就是 SameSite、CSRF Token 與 Origin 校驗。</div></li><li><p class="qq">面試官問「Cookie 跟 JWT 你會選哪個」，請給一個不落入二選一陷阱的回答。</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：先指出兩者的風險是互補而非高下——Cookie 自動夾帶所以怕 CSRF，Bearer 需手動夾帶所以跨站帶不上、但存 LocalStorage 就怕 XSS。接著給實務折衷：Access Token 放記憶體（頁面重整就沒了，XSS 也難撈）、Refresh Token 放 HttpOnly ＋ SameSite=Strict ＋ Secure 的 Cookie（JS 讀不到、跨站不會送）。最後補防線清單：SameSite、CSRF Token、CORS 與 Origin 校驗、輸出跳脫與 CSP。</div></li></ol></section>
+<section class="card quiz"><h2>🧠 自我測驗</h2><h3>是非題</h3><ol class="qlist"><li><p class="qq">a.com 設一支叫 token 的 Cookie，b.com 也設一支叫 token，兩者會互相覆蓋。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">瀏覽器以 Origin（Protocol＋Domain＋Port）為邊界分桶儲存，同名不會衝突，a.com 也讀不到 b.com 的 Cookie。</div></li><li><p class="qq">SameSite 屬性的用途是劃分網域，避免不同網站的 Cookie 同名打架。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">劃分作用域的是 Domain 與 Path。SameSite 管的是「跨站請求時要不要自動夾帶」，目的是防 CSRF 與保護隱私。</div></li><li><p class="qq">只要把 API Endpoint 取得夠隱密，就能有效防止 CSRF。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Security through obscurity 是無效的。駭客自己註冊一個帳號、打開 F12 看 Network 就抄得到完整 API 規格。</div></li><li><p class="qq">evil.com 頁面裡的 JavaScript 可以讀取你另一個分頁中 your-app.com 的 LocalStorage。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">同源政策擋得住「讀取」。但它擋不住「發送」——evil.com 仍可誘導瀏覽器對 your-app.com 發出請求。</div></li><li><p class="qq">瀏覽器決定要不要夾帶 Cookie，只看目標網址的 Domain 與 Path，跟誰發起請求無關。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">還要看 SameSite。<code>Strict</code>／<code>Lax</code> 時，跨站發起的請求大多不帶 cookie（<code>Lax</code> 只放行點連結這類頂層導航的安全方法）；只有 <code>None</code>（或沒有 SameSite 限制）才不管發起者，CSRF 才成立。</div></li><li><p class="qq">改用 Authorization: Bearer 之後就完全安全了，不必再擔心任何攻擊。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">風險只是換了一種：Cookie 怕 CSRF，Bearer 若把 Token 存 LocalStorage 就怕 XSS。兩邊都要防。</div></li><li><p class="qq">在 F12 的 Application 分頁看不到登入 Cookie，就一定代表沒有登入。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">現代 SPA 常把 JWT 放在 Local Storage 或 Session Storage，不走 Cookie。</div></li><li class="star"><p class="qq">cookie 設成 SameSite=Lax，別的 site 的頁面用 fetch 對你的 API 發 POST，瀏覽器會把這支 cookie 放進這個請求（request）的 Cookie 標頭。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯"><ul><li>這題問的是「請求」：瀏覽器要不要把這顆 cookie 放進<b>這個請求的 Cookie 標頭</b>，跟回應的 Set-Cookie 無關。</li><li>跨站時，Lax 要「頂層導航」（整個分頁換到你的網站，網址列跟著變）和「GET 這類安全方法」兩件事同時成立才帶。fetch 不是頂層導航，所以不管 GET 還是 POST 都不帶（MDN〈Set-Cookie〉的 SameSite 段）。</li><li>不帶的意思是這個請求<b>仍然會送出去</b>，只是 Cookie 標頭裡沒有這顆 cookie；不是請求被擋掉。</li><li>改成 form 送出 POST 也一樣不帶：form 送出會換頁（算頂層導航），但方法是 POST，不是安全方法。</li><li><b>換成 Axios 或 XMLHttpRequest，SameSite 這一關的結果相同</b>：要不要放 cookie 是瀏覽器在送出請求時判斷的，跟哪個 API 發起無關。Axios 在瀏覽器預設用 xhr，也可以選 fetch。</li><li><b>三個 API 不同的地方，在另一道門：跨 origin 時要不要帶憑證</b>。fetch 預設 <code>credentials: 'same-origin'</code>，跨 origin 要寫 <code>'include'</code>；XMLHttpRequest 的 <code>withCredentials</code> 預設是 false，要設 true；Axios 的對應選項也叫 <code>withCredentials</code>。這道門沒開，cookie 連 SameSite 的判斷都進不去，直接不帶。</li><li>所以跨站請求要帶上 cookie，兩道門都要過：先過各 API 的憑證設定，再過 cookie 自己的 SameSite（還有 Domain、Path、Secure）。</li></ul></div></li><li><p class="qq">app.example.com 的頁面呼叫 api.example.com，這是跨站請求，所以 SameSite=Lax 的 cookie 不會被帶上。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">site 看的是可註冊網域，兩者都是 example.com，同 site，SameSite 不限制。但它們是不同 origin，fetch 要帶 cookie 還需要 credentials: 'include' 與 CORS 設定。</div></li><li><p class="qq">瀏覽器送出請求時，會把存著的所有 cookie 都放進 Cookie 標頭。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">只放符合這次請求的：Domain 與 Path 要符合目標、Secure 的 cookie 只送 https、跨站請求還要過 SameSite。</div></li><li><p class="qq">https://app.example.com 與 https://api.example.com 是同一個 origin。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">origin 要 scheme、完整 hostname、port 全部相同，這兩個 hostname 不同。但可註冊網域都是 example.com，所以是同一個 site。</div></li><li><p class="qq">伺服器收到的 Cookie 標頭裡，看得到每顆 cookie 的 HttpOnly、SameSite 屬性。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">Cookie 標頭只有「名稱=值」，用「; 」隔開；屬性只出現在伺服器回應的 Set-Cookie 裡，不會送回去。</div></li><li><p class="qq">http://example.com 與 https://example.com 只差一個 s，所以是同一個 origin。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">scheme 是 :// 前面的整個字，http 與 https 是兩個不同的 scheme，origin 就不同。https 的 s 是 Secure（走 TLS 加密）。</div></li><li><p class="qq">同站請求就等於 SameSite=None。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">○ 對</button><button class="tf" data-ok="false" data-v="false">✕ 錯</button></div><div class="fb" data-ans="✕ 錯">同站請求是請求的性質（發起者與目標同 site），SameSite=None 是 cookie 的設定。同站請求時 Strict、Lax、None 都會放；只有跨站請求時三者才有差別。</div></li></ol><h3>填空題</h3><ol class="qlist"><li><p class="qq">瀏覽器安全模型的邊界單位叫 <input class="blank" data-a="Origin" placeholder="填答案" autocomplete="off">，由 Protocol ＋ Domain ＋ Port 三者組成。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">三者全部相同才算同源。</div></li><li><p class="qq">決定一支 Cookie 作用域的兩個屬性是 Domain 與 <input class="blank" data-a="Path" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">跟 SameSite 無關，SameSite 管的是跨站時要不要送。</div></li><li><p class="qq">後端產生一串不可預測的隨機字串放在頁面裡，變更資料時必須一起送回驗證，這個機制叫 Anti-<input class="blank" data-a="CSRF" placeholder="填答案" autocomplete="off"> Token。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">靠的是同源政策讓 evil.com 讀不到那串字串。</div></li><li><p class="qq">「靠隱藏資訊來達成安全」這種無效做法，英文叫 Security through <input class="blank" data-a="obscurity" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">網域與 Endpoint 在前端本來就是公開資訊。</div></li><li><p class="qq">把 Token 放在 Authorization Header 手動送出時，用的前綴關鍵字是 <input class="blank" data-a="Bearer" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">格式是 Authorization: Bearer &lt;token&gt;。</div></li><li><p class="qq">Cookie 自動夾帶的主要風險是 CSRF；把 JWT 存在 LocalStorage 的主要風險則是 <input class="blank" data-a="XSS" placeholder="填答案" autocomplete="off">。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">被注入的 JS 可以直接讀走 LocalStorage 裡的 Token。</div></li><li><p class="qq">SameSite=None 的 cookie 必須同時設 <input class="blank" data-a="Secure" placeholder="填答案" autocomplete="off"> 屬性，瀏覽器才會接受。</p><div class="btns"><button class="chk">核對</button><button class="rev">看答案</button></div><div class="fb">Secure 表示只在 https 送出。None 讓跨站請求也帶 cookie，所以規定一定要走加密連線。</div></li></ol><h3>申論題</h3><ol class="qlist"><li><p class="qq">用你自己的話解釋：同源政策既然這麼嚴格，為什麼 CSRF 還是能成功？請把「讀取」與「發送」分開講。</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：同源政策限制的是跨來源的「讀取」——evil.com 的 JS 讀不到 your-app.com 的 DOM、Console、LocalStorage，也讀不到回應內容。但它完全不限制「發送」：evil.com 可以放一個 form 或 img 指向 your-app.com 的 Endpoint，瀏覽器依照「Domain 與 Path 匹配就夾帶 Cookie」的規則照樣把 Session 送出去。攻擊者看不到結果，但變更資料的動作已經被執行了。所以防線必須放在後端能不能分辨「這個請求是不是從我認可的頁面發起的」，也就是 SameSite、CSRF Token 與 Origin 校驗。</div></li><li><p class="qq">面試官問「Cookie 跟 JWT 你會選哪個」，請給一個不落入二選一陷阱的回答。</p><textarea class="essay" rows="4" placeholder="先自己寫，寫完再看參考答案"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb ref">參考方向：先指出兩者的風險是互補而非高下——Cookie 自動夾帶所以怕 CSRF，Bearer 需手動夾帶所以跨站帶不上、但存 LocalStorage 就怕 XSS。接著給實務折衷：Access Token 放記憶體（頁面重整就沒了，XSS 也難撈）、Refresh Token 放 HttpOnly ＋ SameSite=Strict ＋ Secure 的 Cookie（JS 讀不到、跨站不會送）。最後補防線清單：SameSite、CSRF Token、CORS 與 Origin 校驗、輸出跳脫與 CSP。</div></li></ol></section>
 
 <article class="card">
 <h1 id="cookie-originsamesitecsrf-token-bearer">Cookie 的隔離邊界與跨站請求安全 — Origin、SameSite、CSRF Token 與 Bearer 的分工</h1>
 <blockquote>
-<p>本篇重點 a–x，共 24 個；補充項 (d-2)(d-3)(d-4)(h-2)(h-3) 掛在對應的重點下。</p>
+<p>本篇重點 a–x，共 24 個；補充項 (d-1)(d-2)(d-3)(d-4)(h-2)(h-3) 掛在對應的重點下。</p>
 <p>這篇要回答的是四個很容易混在一起的問題：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不同網站的 Cookie 同名會不會打架</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">SameSite 到底在管什麼</mark>、<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">為什麼「藏起 Endpoint」不算防禦</mark>、以及 <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Cookie 自動夾帶跟 Bearer 手動夾帶的風險為什麼是相反的</mark>。</p>
 </blockquote>
-<p><img alt="CSRF 攻擊流程與兩種攜帶身分方式的風險對照圖：上半說明 evil.com 如何借用受害者瀏覽器自動夾帶的 Cookie 發動請求，下半對照 Cookie 自動夾帶（主要風險 CSRF）與 Authorization Bearer 手動夾帶（主要風險 XSS）" src="../obsidian-attachment/學習資安_圖解_CSRF流程-Cookie自動夾帶vs-Bearer手動夾帶_2026-09-01.svg" /></p>
+<p><img alt="CSRF 攻擊流程與兩種攜帶身分方式的風險對照圖：上半說明 evil.com 如何借用受害者瀏覽器自動夾帶的 Cookie 發動請求，下半對照 Cookie 自動夾帶（主要風險 CSRF）與 Authorization Bearer 手動夾帶（主要風險 XSS）" src="../../obsidian-attachment/學習資安_圖解_CSRF流程-Cookie自動夾帶vs-Bearer手動夾帶_2026-09-01.svg" /></p>
 <h2 id="_1">重點整理</h2>
 <h3 id="cookie-origin">一、Cookie 的儲存邊界：Origin 而不是名稱</h3>
-<p>(a) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Origin（來源）</mark>是瀏覽器安全模型的基本單位，由三件事組成：<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Protocol（協定，如 <code>https</code>）＋ Domain（網域）＋ Port（連接埠）</mark>。三者全部相同才算同源。</p>
+<p>(a) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Origin（來源）</mark>由三項組成：<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">scheme（協定）＋ hostname（完整主機名稱）＋ port（連接埠）</mark>。三項全部相同才算同源（<a href="https://developer.mozilla.org/en-US/docs/Glossary/Origin" target="_blank" rel="noopener">MDN Glossary〈Origin〉</a>）。
+</p>
+
+<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL#basics_anatomy_of_a_url">
+<h2>Anatomy of a URL(Uniform Resource Locators)</h2>
+</a>
+<svg viewBox="0 0 760 392" role="img" style="width:100%;height:auto;display:block;max-width:760px;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>網址的結構：scheme、hostname、site、origin 各包含哪一段</title>
+#
+<desc>以 https://developer.mozilla.org:8080/en-US/docs/ 為例。scheme 是 https；hostname 是 developer.mozilla.org，其中 developer 是子網域，mozilla.org 是可註冊網域；port 是 8080；後面是 path。site 只看可註冊網域 mozilla.org。origin 是 scheme、hostname、port 三項合起來。authority 是 domain 加 port。path 不影響 origin 與 site。網域名稱從右往左讀，越往左越具體。口語的 domain 有兩種指法：① 整串 hostname（developer.mozilla.org），② 可註冊網域（mozilla.org）。</desc>
+<defs><marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="760" height="392" rx="14" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<path d="M155 66 V58 H545 V66" fill="none" stroke="var(--sub,oklch(0.44 0.04 258))" stroke-width="2"/>
+<text x="350" y="46" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))" data-gl="URL authority">authority＝domain ① ＋ port（:// 之後、path 之前）</text>
+<text x="72.5" y="84" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))" data-gl="scheme">scheme（協定）</text>
+<text x="222.5" y="84" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">子網域</text>
+<text x="387.5" y="84" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">可註冊網域</text>
+<text x="515" y="84" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">port</text>
+<text x="635" y="84" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))" data-gl="Cookie Path">path（路徑）</text>
+<rect x="35" y="96" width="75" height="44" rx="6" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="155" y="96" width="135" height="44" rx="6" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="305" y="96" width="165" height="44" rx="6" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5"/>
+<rect x="485" y="96" width="60" height="44" rx="6" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="545" y="96" width="180" height="44" rx="6" fill="none" stroke="var(--line,oklch(0.84 0.02 255))" stroke-dasharray="5 4"/>
+<g font-family="ui-monospace,Consolas,monospace" font-size="25" fill="var(--ink,oklch(0.27 0.03 260))">
+<text x="35" y="126" textLength="75" lengthAdjust="spacingAndGlyphs">https</text>
+<text x="110" y="126" textLength="45" lengthAdjust="spacingAndGlyphs">://</text>
+<text x="155" y="126" textLength="135" lengthAdjust="spacingAndGlyphs">developer</text>
+<text x="290" y="126" textLength="15" lengthAdjust="spacingAndGlyphs">.</text>
+<text x="305" y="126" textLength="165" lengthAdjust="spacingAndGlyphs">mozilla.org</text>
+<text x="470" y="126" textLength="15" lengthAdjust="spacingAndGlyphs">:</text>
+<text x="485" y="126" textLength="60" lengthAdjust="spacingAndGlyphs">8080</text>
+<text x="545" y="126" textLength="180" lengthAdjust="spacingAndGlyphs">/en-US/docs/</text>
+</g>
+<path d="M155 158 V166 H470 V158" fill="none" stroke="var(--sub,oklch(0.44 0.04 258))" stroke-width="2"/>
+<text x="312" y="186" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">hostname＝完整主機名稱（含子網域），口語常叫 domain ①</text>
+<path d="M305 204 V212 H470 V204" fill="none" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="387" y="232" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">site＝可註冊網域，口語也叫 domain ②</text>
+<text x="387" y="250" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">（SameSite cookie 另外要求 scheme 相同）</text>
+<text x="635" y="170" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">path 不影響</text>
+<text x="635" y="188" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">origin 與 site</text>
+<path d="M35 280 V288 H545 V280" fill="none" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="3"/>
+<text x="290" y="310" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">origin＝scheme ＋ hostname ＋ port，三項都要相同</text>
+<path d="M470 350 H158" fill="none" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" marker-end="url(#arB)"/>
+<text x="314" y="374" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">網域名稱從右往左讀：org（最大）→ mozilla → developer（越往左越具體）</text>
+</svg>
+<p style="margin-left:1.5em"><b>圖上的 domain 有兩個位置（①②），因為不同的人用同一個字指不同的段落</b>。本篇內文為了不混淆，一律用 hostname 與可註冊網域這兩個詞，下表把常見的「domain」對回圖上：</p>
+<table>
+<thead>
+<tr><th>誰在說 domain</th><th>指圖上哪一段</th><th>例子</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">origin 口訣「Protocol＋Domain＋Port」、MDN〈What is a URL?〉的 domain</th><td>① 整串 hostname</td><td><code>developer.mozilla.org</code></td></tr>
+<tr><th scope="row">MDN Glossary〈Domain name〉</th><td>① 整串，由點分隔的階層標籤</td><td><code>developer.mozilla.org</code></td></tr>
+<tr><th scope="row">SameSite 的 site</th><td>② 可註冊網域</td><td><code>mozilla.org</code></td></tr>
+<tr><th scope="row">Cookie 的 <code>Domain</code> 屬性</th><td>由伺服器指定：必須是送出 cookie 的伺服器的網域或其上層，不能是 <code>com</code> 這種公共後綴</td><td>指定 <code>Domain=mozilla.org</code>，則 <code>mozilla.org</code> 與所有子網域都會收到；省略時只給送出它的那個 host（host-only），不含子網域</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">來源：<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>（2026-01-08 修改）、<a href="https://developer.mozilla.org/en-US/docs/Glossary/Domain_name" target="_blank" rel="noopener">MDN Glossary〈Domain name〉</a>（2025-11-19 修改）、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie" target="_blank" rel="noopener">MDN〈Set-Cookie〉</a>（2026-09-01 修改），查證於 2026-12-01。</p>
+<p style="margin-left:1.5em"><b>scheme 是網址最前面、<code>://</code> 之前的整個字</b>，例如 <code>https</code>，不是其中的 s。scheme 就是 protocol：MDN 說 scheme 指出瀏覽器要用哪個 protocol 請求資源，JS 的 <code>location.protocol</code> 回傳 scheme 加冒號（<code>"https:"</code>）。<code>https</code> 的 s 是 Secure，表示走 TLS 加密的 http。<code>http</code> 與 <code>https</code> 是兩個不同的 scheme，所以 <code>http://example.com</code> 與 <code>https://example.com</code> 是不同 origin。</p>
+<p style="margin-left:1.5em">scheme 不只有網頁用的 <code>http</code> 與 <code>https</code>。MDN 另外舉了 <code>mailto:</code>，所以常見的 scheme 可以分成三類。<b>點圖上的 scheme，會展開「http 在同一個區域網路（LAN）裡怎麼被偷 token」的討論。</b></p>
+<table>
+<thead>
+<tr><th>scheme</th><th>瀏覽器會做什麼</th><th>路上的人看不看得到內容</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>http</code></th><td>向網站伺服器請求網頁，預設 port 80</td><td>看得到，內容是明文</td></tr>
+<tr><th scope="row"><code>https</code></th><td>向網站伺服器請求網頁，先建立 TLS 加密連線，預設 port 443</td><td>看不到，也不能偷改</td></tr>
+<tr><th scope="row"><code>mailto</code></th><td>開啟郵件程式，不是向網站要網頁</td><td>不適用：沒有對網站送出請求</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">來源：<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>只說 mailto 用來開啟郵件程式；「看不看得到」欄來自 <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security" target="_blank" rel="noopener">MDN〈Transport Layer Security〉</a>（2026-02-28 修改），查證於 2026-12-01。</p>
+<p style="margin-left:1.5em">延伸閱讀：<a href="../公用Wi-Fi為什麼能偷看Cookie-明文HTTP-ARP欺騙與WPA2-Personal-互動版.html">公用 Wi-Fi 為什麼能偷看 Cookie：明文 HTTP、ARP 欺騙與 WPA2-Personal</a>。重點：http 的 Cookie 標頭是明文，同一個區域網路收得到封包就讀得到；ARP 不驗證回答的人，攻擊者可以假裝成路由器，讓流量先經過他；Secure cookie 加 HTTPS 讓偷到的只是密文，HttpOnly 防的是頁面裡的 JS，跟這件事無關。</p>
+<p style="margin-left:1.5em"><b>線上的 https 網址通常看不到 port，因為標準 port 被省略了</b>：http 預設 80，https 預設 443，用標準 port 時通常不寫，不是標準的才一定要寫（<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>，2026-01-08 修改）。圖上寫 <code>:8080</code> 是為了標出 port 的位置，本機開發常見的 <code>localhost:3000</code> 也是這種。port 不同，origin 就不同。</p>
+<p style="margin-left:1.5em"><b>子網域在可註冊網域前面，是因為網域名稱從右往左讀</b>（<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name" target="_blank" rel="noopener">MDN〈What is a Domain Name?〉</a>，2026-11-05 修改）。最右邊是最上層（<code>org</code>），往左每多一段就更具體。你控制 <code>mozilla.org</code>，就能在它的左邊自己加子網域，例如 <code>developer.mozilla.org</code>、<code>support.mozilla.org</code>，所以子網域永遠在左邊。</p>
+<p style="margin-left:1.5em"><b>authority 是 domain 加 port 的那一段</b>，位置在 <code>://</code> 之後、path 之前（圖最上方的括號，<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>）。MDN 另外提到舊式的 <code>username:password@</code> 會寫在 authority 前面，已經不建議使用。origin 的 hostname 與 port 兩項，就落在 authority 這一段裡。</p>
+<p style="margin-left:1.5em"><b>path 在 MDN 叫 path to the file，但現在多半不再對應真正的檔案</b>。MDN 說早期的 web 上，<code>/path/to/myfile.html</code> 代表伺服器上的實體檔案位置；現在多半是 web 伺服器處理的抽象，背後沒有實體檔案。判斷 origin 與 site 時 path 完全用不到，它主要在下表三個場合才有意義（滑鼠移到圖上的 path，可以看 cookie 的 Path 屬性）：</p>
+<table>
+<thead>
+<tr><th>場合</th><th>path 的意義</th><th>例子</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">本機用靜態檔案伺服器（Live Server、http.server）</th><td>仍然對應實體檔案：網址的 path 就是資料夾裡的檔案路徑</td><td><code>http://127.0.0.1:5500/backend/…互動版.html</code> 就是 vault 資料夾裡的那個 html 檔</td></tr>
+<tr><th scope="row">Next.js App Router（next-one）</th><td>資料夾結構決定路由：資料夾名稱是 path 的一段，裡面的 <code>route.js</code> 是處理這個 path 的程式，網址要的不是檔案本身</td><td><code>app/(api)/api/auth/refresh/route.js</code> 對應 <code>/api/auth/refresh</code></td></tr>
+<tr><th scope="row">判斷 origin 與 site</th><td>完全不用，path 不影響</td><td><code>https://a.com/x</code> 與 <code>https://a.com/y</code> 是同一個 origin</td></tr>
+<tr><th scope="row">cookie 的 Path 屬性</th><td>請求網址的 path 要符合 cookie 的 Path，瀏覽器才送出這顆 cookie</td><td>next-one 的 REFRESH_TOKEN 設 <code>Path=/api</code></td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">第二列的對應來自專案目錄結構，不是 MDN 的說法；第四列見 <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie" target="_blank" rel="noopener">MDN〈Set-Cookie〉</a>（2026-09-01 修改）。</p>
+<p style="margin-left:1.5em"><b>parameters（查詢參數）是 ? 之後的 key=value，多組用 &amp; 接起來</b>，例如 <code>?key1=value1&amp;key2=value2</code>。MDN 說每個伺服器有自己處理參數的規則，要確切知道只能問伺服器的擁有者。查詢參數不算進 origin 與 site。</p>
+<p style="margin-left:1.5em"><b># 之後的 anchor（片段，fragment）不會送到伺服器</b>：MDN 說它只給瀏覽器用來跳到文件裡的某個位置。所以後端永遠讀不到 <code>#top</code>，要讀只能在瀏覽器端用 <code>location.hash</code>。</p>
+<p style="margin-left:1.5em"><b>「parameter」在後端有好幾種放法，網址上的查詢參數只是其中一種</b>。下表從網址上的位置往外排，每一列都寫出 Node.js 或 Next.js 怎麼讀：</p>
+<table>
+<thead>
+<tr><th>放在哪裡</th><th>長相</th><th>後端怎麼讀</th><th>會送到伺服器嗎</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">path 的一段（動態路由）</th><td><code>/users/42</code></td><td>Next.js：動態路由資料夾（例如 <code>[id]</code>）的 <code>params</code>；Express：<code>req.params</code></td><td>會，它本來就在 path 裡</td></tr>
+<tr><th scope="row">查詢參數（query）</th><td><code>/search?q=cookie&amp;page=2</code></td><td><code>new URL(request.url).searchParams.get('q')</code>；Express：<code>req.query</code></td><td>會</td></tr>
+<tr><th scope="row">片段（fragment）</th><td><code>/docs#top</code></td><td>後端讀不到；瀏覽器端用 <code>location.hash</code></td><td>不會（MDN）</td></tr>
+<tr><th scope="row">請求本文（body）</th><td>POST 的 <code>{"q":"cookie"}</code></td><td><code>await request.json()</code></td><td>會，但不在網址上</td></tr>
+<tr><th scope="row">標頭（header）</th><td><code>Authorization: Bearer …</code></td><td><code>request.headers.get('authorization')</code></td><td>會，不在網址上</td></tr>
+<tr><th scope="row">Cookie</th><td><code>Cookie: ACCESS_TOKEN=…</code></td><td>Next.js：<code>(await cookies()).get('ACCESS_TOKEN')</code></td><td>符合 Domain、Path、SameSite 等條件時會</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">Express 的 <code>req.params</code>、<code>req.query</code> 與 Next.js 動態路由的 <code>params</code> 沒有逐字核對官方文件，其餘的 <code>URL</code>、<code>request.json()</code>、<code>headers.get()</code> 是瀏覽器與 Node.js 共通的標準 API。</p>
+<p style="margin-left:1.5em"><b>查詢參數用 <code>URL</code> 與 <code>URLSearchParams</code> 讀寫，不要自己切字串</b>（<a href="https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams" target="_blank" rel="noopener">MDN〈URLSearchParams〉</a>，2026-10-26 修改）。下面每一行都有註解：</p>
+<pre><code>// 要解析的網址字串：有 port、path、查詢參數（tag 出現兩次）、片段
+const url = new URL('https://example.com:8080/search/cookie?q=cookie&amp;page=2&amp;tag=a&amp;tag=b#top')
+
+// url.pathname：只有 path，不含 ? 與 #
+console.log(url.pathname) // '/search/cookie'
+
+// url.searchParams：URLSearchParams 物件，專門處理 ? 後面的 key=value
+console.log(url.searchParams.get('q')) // 'cookie'：同名時只取第一個
+console.log(url.searchParams.get('page')) // '2'：值一律是字串，要數字得自己 Number() 轉
+console.log(url.searchParams.getAll('tag')) // ['a', 'b']：同名有多個，用 getAll 全拿
+console.log(url.searchParams.get('missing')) // null：沒有這個參數時回傳 null
+
+// url.hash：片段，只存在於瀏覽器這一側，不會被送到伺服器
+console.log(url.hash) // '#top'
+
+// 自己組查詢字串時用 append：空白、&amp; 等特殊字元會自動編碼
+const params = new URLSearchParams() // 建立一個空的參數集合
+params.append('q', 'a b&amp;c') // 加一組 key=value，值裡有空白與 &amp;
+console.log(params.toString()) // 'q=a+b%26c'：空白變 +，&amp; 變 %26</code></pre>
+<p style="margin-left:1.5em">白話：<code>searchParams</code> 幫你把「key=value 用 &amp; 接起來、特殊字元要編碼」這些規則處理掉；自己用 <code>split('&amp;')</code> 切，遇到空白、&amp; 或同名參數就會出錯。</p>
+<p style="margin-left:1.5em"><b>網頁裡有四種常見標籤會拿 URL 去發請求</b>：MDN 說 HTML 用 URL 做連結、引用資源、顯示或播放媒體、嵌入文件（另外還有 <code>&lt;a&gt;</code>、<code>&lt;link&gt;</code>、<code>&lt;iframe&gt;</code>）。滑鼠移到標籤上看說明：
+<span class="term" tabindex="0" data-def="引用外部的 JavaScript。瀏覽器會向它的網址發請求並載入程式。MDN 說這類標籤一般只用 http 與 https 網址，data: 是例外。" style="display:inline-block;padding:2px 10px;margin:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft)"><code>&lt;script&gt;</code></span>
+<span class="term" tabindex="0" data-def="顯示一張圖片。瀏覽器向它的網址發請求取回圖片；網址可以指向別的 origin。MDN 說一般只用 http 與 https 網址，data: 是例外。" style="display:inline-block;padding:2px 10px;margin:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft)"><code>&lt;img&gt;</code></span>
+<span class="term" tabindex="0" data-def="播放音訊。瀏覽器向它的網址發請求取回音訊。MDN 說一般只用 http 與 https 網址，data: 是例外。" style="display:inline-block;padding:2px 10px;margin:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft)"><code>&lt;audio&gt;</code></span>
+<span class="term" tabindex="0" data-def="播放影片。瀏覽器向它的網址發請求取回影片。MDN 說一般只用 http 與 https 網址，data: 是例外。" style="display:inline-block;padding:2px 10px;margin:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft)"><code>&lt;video&gt;</code></span>
+。這些標籤發出的請求可以指向別的 origin；請求要不要夾帶 cookie，要看 cookie 的 SameSite 與請求是否跨站，詳見下面 (d)。</p>
 <p>(b) <mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">不同網站的 Cookie 同名完全不會衝突。</mark><code>a.com</code> 設一支叫 <code>token</code> 的 Cookie，<code>b.com</code> 也設一支叫 <code>token</code>，瀏覽器內部會把它們分別放進各自的 Domain 桶子裡。<code>a.com</code> 讀不到也蓋不掉 <code>b.com</code> 的那一支。</p>
 <p>(c) 決定一支 Cookie「存到哪、要不要送出去」的是它的 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><code>Domain</code></mark> 與 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><code>Path</code></mark> 兩個屬性，跟名稱撞不撞沒有關係。</p>
-<p>(d) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">SameSite 不是用來劃分網域、也不是用來解決同名衝突的。</mark>這是最常見的誤解。<code>SameSite</code>（<code>Strict</code> ／ <code>Lax</code> ／ <code>None</code>）管的是<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">「當這個請求是從別的站發起的時候，瀏覽器要不要幫忙把這支 Cookie 塞進 Header」</mark>，目的是防 CSRF 與保護隱私。</p>
+<p>(d) <mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">SameSite 不是用來劃分網域、也不是用來解決同名衝突的。</mark>這是最常見的誤解。SameSite 是 Set-Cookie 的一個屬性，寫在 cookie 身上，值有 <code>Strict</code>、<code>Lax</code>、<code>None</code> 三種。瀏覽器每次要送出請求時，會比較兩個 site：<mark class="hl hl-ok" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">發出這個請求的網頁的 site（發起者），和請求目標網址的 site（目標）</mark>。兩者不同，這個請求就是跨站請求，SameSite 的值決定這支 cookie 在跨站請求裡要不要放進 <code>Cookie</code> 標頭。兩者相同（同站請求）時，三個值都會放。目的是防 CSRF 與保護隱私。</p>
+<p>(d-1) 上一句有兩個說法要拆開看：「請求從別的站發起」是誰發給誰，「放進 Header」是放什麼、放哪一些。下面 a 講誰發起、誰接收，b 看 <code>Cookie</code> 標頭實際長什麼樣子，c 講哪些 cookie 會被放進去。</p>
+<h4>a. 誰發起、誰接收</h4>
+<svg viewBox="0 0 760 300" role="img" style="width:100%;height:auto;display:block;max-width:760px;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>請求從別的站發起：發起者與目標</title>
+<desc>使用者的瀏覽器先向 evil.com 的伺服器取得網頁，網頁裡的 img 指向 your-app.com。瀏覽器依網頁的指示，自己對 your-app.com 的伺服器發出請求。發起者的 site 是 evil.com，目標的 site 是 your-app.com，所以是跨站請求。</desc>
+<defs><marker id="arA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="760" height="300" rx="14" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="24" y="70" width="170" height="80" rx="10" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="109" y="104" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">evil.com 的伺服器</text>
+<text x="109" y="128" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">只提供 HTML，沒有參與步驟 2</text>
+<rect x="240" y="20" width="290" height="262" rx="14" fill="none" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="256" y="44" font-size="13" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">使用者的瀏覽器</text>
+<text x="256" y="62" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">請求都是它發出的</text>
+<rect x="260" y="80" width="250" height="76" rx="10" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="385" y="108" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">目前顯示的網頁</text>
+<text x="385" y="136" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">site＝evil.com（發起者）</text>
+<path d="M385 158 L385 184" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arA)"/>
+<rect x="260" y="186" width="250" height="70" rx="10" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="385" y="214" text-anchor="middle" font-size="12" font-family="ui-monospace,Consolas,monospace" fill="var(--ink,oklch(0.27 0.03 260))">&lt;img src="https://your-app.com/…"&gt;</text>
+<text x="385" y="238" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">網頁要求載入這個網址</text>
+<path d="M196 110 L258 110" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arA)"/>
+<circle cx="227" cy="92" r="11" fill="var(--accent,oklch(0.42 0.08 255))"/>
+<text x="227" y="96" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent,oklch(0.99 0 0))">1</text>
+<path d="M512 221 L578 221" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arA)"/>
+<circle cx="545" cy="203" r="11" fill="var(--accent,oklch(0.42 0.08 255))"/>
+<text x="545" y="207" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent,oklch(0.99 0 0))">2</text>
+<rect x="598" y="138" width="120" height="26" rx="13" fill="var(--hl-warn,oklch(0.72 0.19 5))"/>
+<text x="658" y="156" text-anchor="middle" font-size="13" font-weight="600" fill="var(--hl-warn-ink,oklch(0.22 0.07 10))">跨站請求</text>
+<rect x="580" y="176" width="156" height="84" rx="10" fill="var(--hl-ok,oklch(0.93 0.13 150))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="658" y="204" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">your-app.com</text>
+<text x="658" y="226" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">的伺服器＝目標</text>
+<text x="658" y="248" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">site＝your-app.com</text>
+</svg>
+<ol>
+<li>使用者打開 <code>evil.com</code>。瀏覽器向 evil.com 的伺服器要網頁，拿到的 HTML 裡有一個指向 <code>your-app.com</code> 的 <code>&lt;img&gt;</code>。</li>
+<li>瀏覽器照 HTML 的指示，<b>自己</b>對 your-app.com 的伺服器發出請求。發起者是目前顯示的網頁，它的 site 是 evil.com；目標是 your-app.com，site 不同，所以是跨站請求。evil.com 的伺服器沒有參與這一步。</li>
+</ol>
+<p>回答「是前端發給別人的前端，還是後端」：都不是。送出請求的是<b>使用者的瀏覽器</b>。發起者是瀏覽器裡正在顯示的網頁（可以說是前端，因為它的 HTML、JS 在瀏覽器裡跑）；目標只是一個網址，網址背後可以是任何伺服器，回網頁或回 JSON 都一樣。發起者可以是任何網站，目標也可以是任何網站，只要知道網址，這也是 (j)(k) 說「藏起 Endpoint 不算防禦」的原因。</p>
+<table>
+<thead>
+<tr><th>使用者正在看的網頁</th><th>請求的目標</th><th>結果</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>https://your-app.com/</code></th><td><code>https://your-app.com/api/me</code></td><td>同站，也同 origin</td></tr>
+<tr><th scope="row"><code>https://app.your-app.com/</code></th><td><code>https://api.your-app.com/me</code></td><td>同站，但不同 origin（hostname 不同）</td></tr>
+<tr><th scope="row"><code>https://evil.com/</code></th><td><code>https://your-app.com/api/delete</code></td><td>跨站</td></tr>
+<tr><th scope="row">在 <code>evil.com</code> 點連結跳到 <code>your-app.com</code></th><td><code>https://your-app.com/</code></td><td>跨站的頂層導航（網址列的網址會變），<code>Lax</code> 對 GET 放行</td></tr>
+</tbody>
+</table>
+<h4>b. Cookie 標頭實際長什麼樣子</h4>
+<p>下面兩張是 Chrome DevTools Network 面板的實拍（Chrome 158，2026-11-30）。我在本機起一個示範頁 <code>localhost:4173</code>，頁面載入時先呼叫 <code>/login</code>，再呼叫 <code>/me</code>。DevTools 介面是英文，紅框是重點。</p>
+<figure style="margin:12px 0"><img src="../../obsidian-attachment/學習資安_DevTools實測_Set-Cookie回應標頭_2026-11-30.png" alt="Chrome DevTools Network 面板：點 login 請求，Response headers 裡有兩行 Set-Cookie，一行是 ACCESS_TOKEN 帶 Path、HttpOnly、SameSite、Max-Age 屬性，一行是 theme=dark" style="max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px"><figcaption>圖 1：點 <code>login</code> 那一筆，Response headers 裡有兩行 <code>Set-Cookie</code>。這個登入請求本身的 Request headers 還沒有 <code>Cookie</code> 這一行，因為瀏覽器還沒存過 cookie。</figcaption></figure>
+<figure style="margin:12px 0"><img src="../../obsidian-attachment/學習資安_DevTools實測_Cookie請求標頭_2026-11-30.png" alt="Chrome DevTools Network 面板：點 me 請求，Request headers 裡有一行 Cookie，內容是 ACCESS_TOKEN=…; theme=dark，沒有任何屬性" style="max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px"><figcaption>圖 2：點 <code>me</code> 那一筆，Request headers 裡出現一行 <code>Cookie</code>，兩顆 cookie 擠在同一行。這是瀏覽器收到 <code>Set-Cookie</code> 之後，在下一個請求自動加上的。</figcaption></figure>
+<p style="margin-left:1.5em"><small>提醒：Network 面板每一列是一次「請求加它的回應」，點進去的 Headers 分頁同時有 Response headers 與 Request headers 兩區，不是只看得到回應。<code>Set-Cookie</code> 是回應標頭（伺服器 → 瀏覽器），在 Response headers 區；<code>Cookie</code> 是請求標頭（瀏覽器 → 伺服器），在 Request headers 區。對照 (w)。</small></p>
+<p style="margin-left:1.5em"><b>怎麼找到對的那一筆</b>：request（請求）是瀏覽器送給伺服器的，response（回應）是伺服器回給瀏覽器的，同一列裡兩者都有。</p>
+<table>
+<thead>
+<tr><th>想看</th><th>要點哪一筆</th><th>看哪一區</th><th>怎麼找</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>Set-Cookie</code></th><td>伺服器發出這顆 cookie 的那個請求，通常是登入</td><td>Response headers</td><td>Network 的篩選框輸入 <code>has-response-header:Set-Cookie</code>，或 <code>cookie-name:ACCESS_TOKEN</code>（Chrome DevTools 的篩選關鍵字）</td></tr>
+<tr><th scope="row"><code>Cookie</code></th><td>cookie 存好之後，送往同一個網站的任何請求，例如 <code>/api/auth/check</code></td><td>Request headers</td><td>篩選列點 Fetch/XHR，挑一筆打同一個網站的請求</td></tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr><th>常見卡關點</th><th>原因</th><th>做法</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">找不到登入那一筆</th><td>登入後頁面跳轉，Network 的記錄被清掉</td><td>勾選「Preserve log（保留記錄）」</td></tr>
+<tr><th scope="row">列表上什麼都沒有</th><td>DevTools 開啟之前的請求沒有被記錄（一般經驗，沒有對照文件）</td><td>先開 DevTools 的 Network 分頁，再操作或重新整理</td></tr>
+<tr><th scope="row">分不清 request 與 response</th><td>Headers 分頁上下有兩區，標題很像</td><td>看區塊標題：Response headers 是伺服器回的，Request headers 是瀏覽器送的</td></tr>
+<tr><th scope="row">列表太長，不知道點哪筆</th><td>圖片、字型、腳本也都算請求</td><td>點篩選列的 Fetch/XHR，或用上面的篩選關鍵字</td></tr>
+</tbody>
+</table>
+<p>同樣的內容，用 Node 腳本在本機起一個小伺服器，照瀏覽器的做法發兩次請求，印成純文字方便複製（這份是模擬，不是真的瀏覽器，格式依<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cookie" target="_blank" rel="noopener">MDN Cookie 標頭</a>）。</p>
+<pre><code># 第 1 次：登入。伺服器的回應（Response）
+HTTP/1.1 200
+Set-Cookie: ACCESS_TOKEN=eyJhbGciOiJFZDI1NTE5In0.demo.sig; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800
+Set-Cookie: theme=dark; Path=/; SameSite=Lax; Max-Age=604800
+
+# 第 2 次：之後的請求（Request）。瀏覽器自動加上 Cookie 標頭
+GET /me HTTP/1.1
+Cookie: ACCESS_TOKEN=eyJhbGciOiJFZDI1NTE5In0.demo.sig; theme=dark
+Host: 127.0.0.1:64915</code></pre>
+<table>
+<thead>
+<tr><th>比較</th><th><code>Set-Cookie</code>（回應標頭）</th><th><code>Cookie</code>（請求標頭）</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">方向</th><td>伺服器 → 瀏覽器</td><td>瀏覽器 → 伺服器</td></tr>
+<tr><th scope="row">一個標頭裝幾顆</th><td>一行一顆，有幾顆就有幾行</td><td>全部擠在同一行，用「; 」（分號加空白）隔開</td></tr>
+<tr><th scope="row">內容</th><td><code>名稱=值</code> 加屬性（<code>Path</code>、<code>HttpOnly</code>、<code>SameSite</code>、<code>Max-Age</code>）</td><td>只有 <code>名稱=值</code>，屬性不會送回去</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">所以伺服器收到請求時，看不到哪顆 cookie 是 <code>HttpOnly</code>、哪顆是 <code>Lax</code>。這些屬性只是瀏覽器自己用來決定「要不要放進去」的條件。<code>Cookie</code> 是 forbidden request header（禁止由 JS 自行設定的標頭），由瀏覽器決定內容；瀏覽器的隱私設定擋掉 cookie 時，這個標頭也可能整行沒有（MDN，2026-09-01 修改）。</p>
+<p style="margin-left:1.5em">自己看一次：F12 → Network → 點任一個請求 → Headers → Request Headers → 找 <code>Cookie</code> 那一行。登入前還沒存過 cookie，就沒有這一行。<code>HttpOnly</code> 的 cookie 也看得到，因為 DevTools 不是 JS。next-one 可以登入後點 <code>/api/auth/check</code> 那一筆來看（這一步我沒有實際在專案裡操作過）。</p>
+<h4>c. 不是每一顆都會放進去</h4>
+<p>回答「不是每一隻 cookie 都會塞進 Header 嗎」：不是。瀏覽器每次送請求，會逐顆檢查它存的 cookie，<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">只有符合這次請求的才放進 <code>Cookie</code> 標頭</mark>。下圖的檢查順序是為了好讀，不是規格規定的順序。</p>
+<svg viewBox="0 0 760 716" role="img" style="width:100%;height:auto;display:block;max-width:760px;font-family:inherit" xmlns="http://www.w3.org/2000/svg">
+<title>瀏覽器決定哪些 cookie 放進 Cookie 標頭的流程</title>
+<desc>流程圖。對每一顆已存的 cookie，依序判斷 Domain 與 Path 是否符合目標網址、是否為 https 或這顆沒有 Secure、是否為跨站請求；跨站時再看 SameSite 的值是否放行。任何一關不通過，這顆 cookie 就不放進 Cookie 標頭；全部通過才把名稱等於值寫進標頭。</desc>
+<defs><marker id="arC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="760" height="716" rx="14" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<rect x="500" y="170" width="240" height="372" rx="12" fill="color-mix(in srgb, var(--hl-warn,oklch(0.72 0.19 5)) 28%, var(--card,oklch(0.985 0.004 255)))" stroke="var(--hl-warn,oklch(0.72 0.19 5))" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="620" y="344" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">這顆 cookie 不放進</text>
+<text x="620" y="366" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink,oklch(0.27 0.03 260))">Cookie 標頭</text>
+<text x="620" y="394" text-anchor="middle" font-size="12" fill="var(--sub,oklch(0.44 0.04 258))">其他 cookie 各自重新判斷</text>
+<rect x="100" y="16" width="300" height="44" rx="22" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5"/>
+<text x="250" y="43" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">瀏覽器要送出請求，目標是某個網址</text>
+<path d="M250 60 V84" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<rect x="100" y="84" width="300" height="44" rx="6" fill="var(--soft,oklch(0.965 0.008 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="111" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">逐顆檢查瀏覽器已存的 cookie</text>
+<path d="M250 128 V156" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<path d="M250 156 L400 196 L250 236 L100 196 Z" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="192" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">Domain 與 Path</text>
+<text x="250" y="210" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">符合目標網址？</text>
+<path d="M400 196 H498" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="450" y="188" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">否</text>
+<path d="M250 236 V264" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="264" y="256" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">是</text>
+<path d="M250 264 L400 304 L250 344 L100 304 Z" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="300" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">目標是 https，</text>
+<text x="250" y="318" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">或這顆沒有 Secure？</text>
+<path d="M400 304 H498" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="450" y="296" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">否</text>
+<path d="M250 344 V372" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="264" y="364" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">是</text>
+<path d="M250 372 L400 412 L250 452 L100 412 Z" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="408" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">是跨站請求嗎？</text>
+<text x="250" y="426" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">（發起者 site ≠ 目標 site）</text>
+<path d="M100 412 H60 V610 H98" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="56" y="404" text-anchor="end" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">否＝同站</text>
+<path d="M250 452 V480" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="264" y="472" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">是</text>
+<path d="M250 480 L400 520 L250 560 L100 520 Z" fill="var(--hl-term,oklch(0.84 0.08 255))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="516" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">SameSite 的值</text>
+<text x="250" y="534" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">放行這個請求嗎？</text>
+<path d="M400 520 H498" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="450" y="512" text-anchor="middle" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">否</text>
+<path d="M250 560 V588" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<text x="264" y="580" font-size="12" fill="var(--ink,oklch(0.27 0.03 260))">是</text>
+<rect x="100" y="588" width="300" height="44" rx="6" fill="var(--hl-ok,oklch(0.93 0.13 150))" stroke="var(--line,oklch(0.84 0.02 255))"/>
+<text x="250" y="615" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">把「名稱=值」寫進 Cookie 標頭</text>
+<path d="M250 632 V656" stroke="var(--ink,oklch(0.27 0.03 260))" stroke-width="1.5" fill="none" marker-end="url(#arC)"/>
+<rect x="100" y="656" width="300" height="44" rx="22" fill="var(--card,oklch(0.985 0.004 255))" stroke="var(--accent,oklch(0.42 0.08 255))" stroke-width="1.5"/>
+<text x="250" y="683" text-anchor="middle" font-size="13" fill="var(--ink,oklch(0.27 0.03 260))">送出請求</text>
+</svg>
+<table>
+<thead>
+<tr><th>這顆 cookie 的情況</th><th>這次請求</th><th>結果</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">屬於 <code>a.com</code>，沒寫 <code>Domain</code>（host-only）</th><td>送往 <code>https://b.com</code>，或 a.com 的子網域</td><td>不放。Domain 不符；host-only cookie 連子網域都不送（MDN Set-Cookie，2026-09-01 修改）</td></tr>
+<tr><th scope="row">寫了 <code>Domain=example.com</code></th><td>送往 <code>https://api.example.com</code></td><td>放。有寫 Domain，子網域也算</td></tr>
+<tr><th scope="row">有 <code>Secure</code></th><td>送往 <code>http://</code> 網址</td><td>不放</td></tr>
+<tr><th scope="row"><code>SameSite=Lax</code></th><td><code>evil.com</code> 頁面發出的 <code>fetch</code> 或表單 POST</td><td>不放。跨站，且不是頂層導航的安全方法</td></tr>
+<tr><th scope="row"><code>SameSite=Lax</code></th><td>使用者從 <code>evil.com</code> 點連結進來（GET）</td><td>放</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em"><code>HttpOnly</code> 不在這張圖裡：它只管「頁面上的 JS 讀不讀得到」，不影響這顆 cookie 會不會被放進請求。</p>
 <p>(d-2) SameSite 的 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">site（網站）</mark>不是 hostname，也不是 origin。MDN 定義：site 由<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">可註冊網域（registrable domain）</mark>決定，也就是 Public Suffix List 的一筆，加上它前面那一段（例如 <code>theguardian.co.uk</code>、<code>bookshop.org</code>）。</p>
 <p style="margin-left:1.5em">所以換了 hostname 不一定是跨站：<code>app.example.com</code> 呼叫 <code>api.example.com</code> 是同 site，SameSite 不會限制。</p>
 <table>
@@ -105,10 +398,24 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 <tr><th scope="row"><code>https://developer.mozilla.org</code> 與 <code>https://support.mozilla.org</code></th><td>同 site</td><td>可註冊網域都是 <code>mozilla.org</code></td></tr>
 <tr><th scope="row"><code>https://example.com:8080</code> 與 <code>https://example.com</code></th><td>同 site</td><td>判斷 site 時忽略 port</td></tr>
 <tr><th scope="row"><code>https://developer.mozilla.org</code> 與 <code>https://example.com</code></th><td>跨 site</td><td>可註冊網域不同</td></tr>
-<tr><th scope="row"><code>http://example.com</code> 與 <code>https://example.com</code></th><td>處理 SameSite cookie 時算跨 site</td><td>MDN：這個情境把 scheme 也算進去（schemeful same-site）；只看網域則是同 site</td></tr>
+<tr><th scope="row"><code>http://example.com</code> 與 <code>https://example.com</code></th><td>處理 SameSite cookie 時算跨 site</td><td>http 與 https 是兩個不同的 scheme，不只是差一個字母。MDN：處理 SameSite cookie 時把 scheme 也算進去（schemeful same-site）；只看網域則是同 site</td></tr>
 </tbody>
 </table>
 <p style="margin-left:1.5em">對照 (a)：origin 要 scheme、完整網域、port 全部相同，比 site 嚴格。同源政策（SOP）用 origin，SameSite 用 site。</p>
+<p>回答「protocol.domain.port ＝ site／origin 嗎」：<b>origin 是 scheme、hostname、port 三項湊成的，site 只有可註冊網域一項</b>，兩個不一樣。下表是每一段算不算：</p>
+<table>
+<thead>
+<tr><th>網址的部分</th><th>例子</th><th>算進 origin？</th><th>算進 site？</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">scheme（協定）</th><td><code>https</code></td><td>是</td><td>預設不算；處理 SameSite cookie 時算（schemeful same-site）</td></tr>
+<tr><th scope="row">hostname（完整主機名稱）</th><td><code>developer.mozilla.org</code></td><td>是，整串都要相同</td><td>只算最後的可註冊網域 <code>mozilla.org</code></td></tr>
+<tr><th scope="row">port</th><td><code>8080</code></td><td>是</td><td>否，判斷 site 時忽略</td></tr>
+<tr><th scope="row">path、query</th><td><code>/en-US/docs/</code></td><td>否</td><td>否</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">「domain」這個字有時指整串 hostname，有時指 <code>mozilla.org</code>，容易混。本篇用 hostname 指整串，用可註冊網域指 site 那一段。可註冊網域是 Public Suffix List 裡的一筆（公共後綴，例如 <code>org</code>、<code>co.uk</code>）加上它前面那一段名字（MDN Glossary〈Registrable domain〉，2026-01-05 修改）。</p>
+<p style="margin-left:1.5em">JS 裡對應的屬性：<code>location.protocol</code>（值帶冒號，例如 <code>"https:"</code>）、<code>location.hostname</code>、<code>location.port</code>、<code>location.host</code>（hostname 加 port）、<code>location.origin</code>（scheme、hostname、port 組起來的字串，預設 port 不顯示）。</p>
 <p>(d-3) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><code>SameSite</code> 的三個值</mark>決定「從別的 site 發起的請求」要不要帶這支 cookie。同 site 發起的請求，三個值都帶。</p>
 <table>
 <thead>
@@ -125,6 +432,18 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 </table>
 <p style="margin-left:1.5em"><code>Lax</code> 放行要同時符合兩條（MDN）：一是頂層導航（網址列的網址會變），二是安全方法（不是 POST、PUT、DELETE）。</p>
 <p style="margin-left:1.5em">沒寫 SameSite 時，部分瀏覽器預設當 <code>Lax</code>，而且用較寬鬆版本：cookie 設定後 2 分鐘內的跨站 POST 也會帶。next-one 的 <code>createSession</code> 明確寫 <code>sameSite: 'lax'</code>，不受這條影響。</p>
+<p><b>同站請求不等於 <code>SameSite=None</code>。</b>「同站請求」是<b>請求的性質</b>：發起者與目標在同一個 site。<code>SameSite=None</code> 是<b>cookie 的設定</b>。同站請求時，<code>Strict</code>、<code>Lax</code>、<code>None</code> 三個值都會放，三者沒有差別；差別只出現在跨站請求：<code>Strict</code> 不放，<code>Lax</code> 只放頂層導航的 GET，<code>None</code> 才全部放。</p>
+<p><b>怎麼選 <code>Strict</code>、<code>Lax</code>、<code>None</code></b>（以 next-one 為例）：</p>
+<table>
+<thead>
+<tr><th>值</th><th>適合的 cookie</th><th>本專案</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>Strict</code></th><td>只給「自己網站的頁面發出的請求」用，而且從外站連結點進來的那一個請求不需要它</td><td><code>REFRESH_TOKEN</code>：只有 <code>/api/auth/refresh</code> 與登出會用，都是自家 JS 發的</td></tr>
+<tr><th scope="row"><code>Lax</code></th><td>一般登入 cookie：外站導回你網站的 GET（點連結、第三方導回）仍保留登入狀態，同時擋掉跨站的 POST、<code>fetch</code>、<code>&lt;img&gt;</code></td><td><code>ACCESS_TOKEN</code>：沿用 <code>Lax</code>。導回後若是自家頁面再發 API，<code>Strict</code> 也能運作；是否有流程真的需要 <code>Lax</code>，沒有逐一確認</td></tr>
+<tr><th scope="row"><code>None</code></th><td>cookie 本來就要在跨站情境收到：嵌入第三方 iframe、前端與 API 在不同 site 的 <code>fetch</code></td><td>沒有；且必須同時設 <code>Secure</code></td></tr>
+</tbody>
+</table>
 <p>(d-4) <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點"><code>SameSite=None</code></mark> 的意思是「不限制發起者」：跨站請求照樣帶 cookie，所以 MDN 要求同時設 <code>Secure</code>（只在 https 送出）。用在 cookie 本來就要跨站收到的情境：</p>
 <table>
 <thead>
@@ -140,6 +459,18 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 <p style="margin-left:1.5em">未查證：各家瀏覽器目前對第三方 cookie 的限制進度，不要假設 <code>None</code> 的 cookie 一定收得到。</p>
 <h3 id="f12-cookie">二、在 F12 判讀一支 Cookie 是不是登入用的</h3>
 <p>(e) 實務判讀順序：F12 →「Application（應用程式）」分頁 → 左側 Storage 樹的 Cookies → 看每一支的 <code>Name</code>、<code>Domain</code>、<code>HttpOnly</code>、<code>SameSite</code>。</p>
+<p>(e-2) 左側樹狀的每個項目是什麼，先分清楚：</p>
+<table>
+<thead>
+<tr><th>左側項目</th><th>是什麼</th><th>拆開來看</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">Extension storage → Claude → session／local／sync／managed</th><td>Chrome 擴充功能（這裡是 Claude in Chrome）自己的儲存區</td><td>不是網站的 cookie，跟 <code>Set-Cookie</code> 無關</td></tr>
+<tr><th scope="row">Cookies → <code>https://v0.app</code></th><td>這個頁面載入過的一個來源（scheme ＋ hostname），點進去看適用於它的 cookie</td><td>scheme＝<code>https</code>；hostname＝<code>v0.app</code>；可註冊網域（site）＝<code>v0.app</code>；沒有子網域，沒有 port</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">回答「v0 是 hostname 嗎」：<b><code>v0</code> 單獨不是 hostname</b>，它是可註冊網域裡「名字」那一段，<code>app</code> 是頂級網域（後綴）。<b><code>v0.app</code> 才是 hostname</b>，而且因為前面沒有子網域，它同時也是 site（可註冊網域）。如果是 <code>www.v0.app</code>，hostname 會變成 <code>www.v0.app</code>，site 仍是 <code>v0.app</code>。</p>
+<p style="margin-left:1.5em">點進 <code>https://v0.app</code> 後，右邊表格的 <code>Domain</code> 欄：沒有前導點（<code>v0.app</code>）通常是沒寫 <code>Domain</code> 屬性的 host-only cookie，有前導點（<code>.v0.app</code>）通常是寫了 <code>Domain</code>、子網域也收得到的 cookie。這是 DevTools 的顯示慣例，我沒有對照規格；<code>Domain</code> 屬性的定義見 (c)。</p>
 <p>(f) <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">常見的「不是登入資訊」的 Cookie 名稱</mark>：</p>
 <table>
 <thead>
@@ -201,6 +532,132 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 </table>
 <p style="margin-left:1.5em">未查證：Instagram 分享連結的參數實際編碼了什麼，這裡只說明它屬於 URL 參數而不是 cookie。</p>
 <p>(i) 比喻：<mark class="hl hl-note" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">Cookie 像是護照上的印章。只要你走過那道通關門（請求送到那個 Domain），警察（瀏覽器）就會自動把護照亮出來——哪怕是歹徒推你過門的，護照還是會被亮出來。</mark></p>
+<h4 id="cross-site-link">點外站連結也是跨站請求：Lax 放行連結，擋下背景的 fetch</h4>
+<p>上面 (h) 說 SameSite 判斷「發起請求的頁面」跟目標是不是同一個 site。這裡的請求不只 fetch，<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">點一個普通連結，也是一個請求</mark>。</p>
+<ol>
+<li><b>點連結是 GET 請求</b>：瀏覽器對連結的網址發出 GET 請求，伺服器回傳整個頁面。網址列換掉、畫面閃一下，就是在等這個回應。這叫<span class="term" tabindex="0" data-def="整個分頁換到另一個網址，網址列跟著變。iframe 換頁、fetch、img 都不算。">頂層導航</span>。</li>
+<li><b>跨站與否看發起的頁面</b>：使用者在 b.com 點了指向 a.com 的連結，發起頁面是 b.com，目標是 a.com，所以這是跨站請求，即使它只是一般連結。</li>
+<li><b>背景的 fetch</b>：b.com 頁面上的 JavaScript 呼叫 <code>fetch('https://a.com/api/…')</code>。網址列還是 b.com，畫面沒有換頁，使用者看不到這個請求，所以叫「在背景」。
+  <ul>
+  <li>fetch 預設方法是 GET，也可以指定 POST、DELETE 等任何方法。</li>
+  <li>跨站 fetch 本身是正常功能，例如前端在 app.a.com、API 在 api.b.com。惡意網站拿它在使用者不知情時，用使用者的身分送出改資料的請求，才叫 CSRF（Cross-Site Request Forgery，跨站請求偽造）。</li>
+  </ul></li>
+<li><b>Lax 為什麼放行連結、擋下 fetch</b>：
+  <ul>
+  <li>頂層導航時，使用者看得到自己換到了 a.com，回應的頁面直接顯示給使用者。GET 照規範只用來讀資料，所以帶 cookie，讓使用者從外站點進來仍然是登入狀態。</li>
+  <li>背景 fetch 可以在頁面一打開就自動執行。同源政策只擋 b.com 讀回應，擋不住請求送到 a.com 以後產生的效果。所以 Lax 在這種請求直接不帶 cookie。</li>
+  <li>隱藏表單自動送出 POST 雖然也會整頁換掉，但方法是 POST，Lax 也不帶。</li>
+  </ul></li>
+</ol>
+<svg viewBox="0 0 900 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SameSite=Lax 判斷要不要帶 cookie 的流程圖" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs><marker id="arLax" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker></defs>
+<g font-size="13" text-anchor="middle">
+<ellipse cx="250" cy="30" rx="210" ry="22" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="250" y="35" font-weight="600" style="fill:var(--ink)">請求發出，檢查 SameSite=Lax 的 cookie</text>
+<polygon points="250,76 400,110 250,144 100,110" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="250" y="106" font-weight="600" style="fill:var(--ink)">發起頁面與目標</text><text x="250" y="123" style="fill:var(--ink)">同一個 site 嗎？</text>
+<polygon points="250,176 400,210 250,244 100,210" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="250" y="206" font-weight="600" style="fill:var(--ink)">是頂層導航嗎？</text><text x="250" y="223" font-size="11.5" style="fill:var(--sub)">網址列有沒有換掉</text>
+<polygon points="250,276 400,310 250,344 100,310" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="250" y="306" font-weight="600" style="fill:var(--ink)">是 GET 這類</text><text x="250" y="323" style="fill:var(--ink)">安全方法嗎？</text>
+<rect x="540" y="88" width="330" height="44" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="705" y="108" font-weight="700" style="fill:var(--ink)">帶 cookie</text><text x="705" y="124" font-size="11.5" style="fill:var(--sub)">同站請求，任何方法都帶</text>
+<rect x="540" y="188" width="330" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="705" y="208" font-weight="700" style="fill:var(--ink)">不帶 cookie</text><text x="705" y="224" font-size="11.5" style="fill:var(--sub)">外站背景 fetch、img、iframe</text>
+<rect x="540" y="288" width="330" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="705" y="308" font-weight="700" style="fill:var(--ink)">不帶 cookie</text><text x="705" y="324" font-size="11.5" style="fill:var(--sub)">外站隱藏表單自動 POST</text>
+<rect x="85" y="372" width="330" height="44" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="250" y="392" font-weight="700" style="fill:var(--ink)">帶 cookie</text><text x="250" y="408" font-size="11.5" style="fill:var(--sub)">從外站點連結進來，維持登入</text>
+</g>
+<g style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#arLax)">
+<line x1="250" y1="52" x2="250" y2="74"/><line x1="250" y1="144" x2="250" y2="174"/><line x1="250" y1="244" x2="250" y2="274"/><line x1="250" y1="344" x2="250" y2="370"/>
+<line x1="400" y1="110" x2="538" y2="110"/><line x1="400" y1="210" x2="538" y2="210"/><line x1="400" y1="310" x2="538" y2="310"/>
+</g>
+<g font-size="11.5" style="fill:var(--sub)"><text x="258" y="164">否（跨站）</text><text x="258" y="264">是</text><text x="258" y="362">是</text><text x="460" y="103">是</text><text x="460" y="203">否</text><text x="460" y="303">否</text></g>
+</svg>
+<p class="plain" style="color:var(--sub);font-size:.88rem">形狀（ISO 5807）：橢圓＝起始　菱形＝判斷　直角矩形＝處理結果。Strict 在跨站時一律不帶，None 一律帶（必須同時設 Secure）。</p>
+<h4 id="csrf-anim">逐格動畫：惡意網站怎麼在背景用 fetch 打你的 API</h4>
+<p>上面說「背景的 fetch」。下面把它拆成 7 格，按「下一格」一步一步看。主角是<b>登入過 a.com 的使用者</b>，攻擊者不需要知道開發者是誰。</p>
+<div id="csrfAnim" class="csrf-anim">
+<svg viewBox="0 0 900 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CSRF 攻擊逐格動畫" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs>
+<marker id="arCs" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker>
+<symbol id="icoServer" viewBox="0 0 120 80"><rect x="2" y="2" width="116" height="22" rx="4" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/><rect x="2" y="29" width="116" height="22" rx="4" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/><rect x="2" y="56" width="116" height="22" rx="4" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/><circle cx="16" cy="13" r="4" style="fill:var(--accent)"/><circle cx="16" cy="40" r="4" style="fill:var(--accent)"/><circle cx="16" cy="67" r="4" style="fill:var(--accent)"/></symbol>
+</defs>
+<!-- 瀏覽器分頁 -->
+<rect x="20" y="20" width="420" height="360" rx="10" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="36" y="44" font-size="12" style="fill:var(--sub)">使用者的瀏覽器分頁</text>
+<rect x="36" y="54" width="388" height="28" rx="14" style="fill:var(--card);stroke:var(--line)"/>
+<text x="52" y="73" font-size="13" style="fill:var(--ink)" data-s="1">網址列：https://a.com/account</text>
+<text x="52" y="73" font-size="13" style="fill:var(--ink)" data-s="2 3 4 5 6 7">網址列：https://evil.com/prize（一直沒變）</text>
+<rect x="36" y="92" width="388" height="200" style="fill:var(--card);stroke:var(--line)"/>
+<text x="230" y="180" text-anchor="middle" font-size="15" font-weight="600" style="fill:var(--ink)" data-s="1">a.com 網路銀行（已登入）</text>
+<text x="230" y="150" text-anchor="middle" font-size="15" font-weight="600" style="fill:var(--ink)" data-s="2 3 4 5 6 7">evil.com：恭喜抽中 iPhone！</text>
+<g data-s="3 4 5 6 7"><rect x="60" y="180" width="340" height="70" rx="6" style="fill:none;stroke:var(--sub);stroke-dasharray:5 4"/>
+<text x="72" y="200" font-size="11.5" style="fill:var(--sub)">藏在 HTML 裡的 script（畫面上看不到）：</text>
+<text x="72" y="220" font-size="11.5" style="fill:var(--ink);font-family:monospace">fetch('https://a.com/api/transfer',</text>
+<text x="72" y="238" font-size="11.5" style="fill:var(--ink);font-family:monospace">  {method:'POST', credentials:'include'})</text></g>
+<text x="230" y="275" text-anchor="middle" font-size="12" style="fill:var(--sub)" data-s="4 5 6">畫面沒有任何變化，只有 F12 → Network 看得到這個請求</text>
+<rect x="36" y="302" width="388" height="62" rx="6" style="fill:var(--card);stroke:var(--accent);stroke-width:1.4"/>
+<text x="52" y="324" font-size="12" style="fill:var(--sub)">瀏覽器存著的 cookie（之前登入 a.com 時拿到）</text>
+<text x="52" y="348" font-size="13.5" font-weight="600" style="fill:var(--ink)">a.com → SESSION=abc123</text>
+<!-- 兩台伺服器 -->
+<use href="#icoServer" x="680" y="40" width="120" height="80"/>
+<text x="740" y="138" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">evil.com 伺服器（攻擊者）</text>
+<use href="#icoServer" x="680" y="250" width="120" height="80"/>
+<text x="740" y="348" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">a.com 伺服器（你的網站）</text>
+<!-- 箭頭 -->
+<g data-s="2"><line x1="440" y1="72" x2="676" y2="72" style="stroke:var(--sub);stroke-width:2" marker-end="url(#arCs)"/><text x="558" y="64" text-anchor="middle" font-size="12" style="fill:var(--ink)">GET https://evil.com/prize</text><text x="558" y="92" text-anchor="middle" font-size="11" style="fill:var(--sub)">這個 GET 送給 evil.com，不是 a.com</text></g>
+<g data-s="3"><line x1="676" y1="100" x2="442" y2="100" style="stroke:var(--sub);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#arCs)"/><text x="558" y="118" text-anchor="middle" font-size="12" style="fill:var(--ink)">回應：頁面 HTML＋script</text></g>
+<g data-s="4 5 6"><line x1="440" y1="230" x2="676" y2="280" style="stroke:var(--sub);stroke-width:2" marker-end="url(#arCs)"/><text x="560" y="230" text-anchor="middle" font-size="12" style="fill:var(--ink)">POST https://a.com/api/transfer</text></g>
+<text x="560" y="250" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--ink)" data-s="5">Cookie: SESSION=abc123 ✔ 帶上了</text>
+<text x="560" y="250" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--ink)" data-s="6">Cookie 標頭裡沒有 SESSION ✘</text>
+<g data-s="5"><line x1="676" y1="315" x2="442" y2="335" style="stroke:var(--sub);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#arCs)"/><text x="560" y="375" text-anchor="middle" font-size="12" style="fill:var(--ink)">200：轉帳成功（evil.com 讀不到內容，但錢已經轉走）</text></g>
+<g data-s="6"><line x1="676" y1="315" x2="442" y2="335" style="stroke:var(--sub);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#arCs)"/><text x="560" y="375" text-anchor="middle" font-size="12" style="fill:var(--ink)">401：沒登入，什麼都沒發生</text></g>
+<g data-s="7"><rect x="470" y="160" width="410" height="70" rx="8" style="fill:var(--card);stroke:var(--accent)"/><text x="482" y="185" font-size="12.5" style="fill:var(--ink)">攻擊者事前：自己註冊 a.com 帳號，轉一次帳，</text><text x="482" y="205" font-size="12.5" style="fill:var(--ink)">在 F12 → Network 抄下網址與 body 格式。</text><text x="482" y="223" font-size="11.5" style="fill:var(--sub)">不需要知道你是誰，只要你的瀏覽器有 a.com 的 cookie</text></g>
+</svg>
+<div class="csrf-cap" aria-live="polite"></div>
+<div class="btns"><button type="button" class="csrf-prev">◀ 上一格</button><span class="csrf-no"></span><button type="button" class="csrf-next">下一格 ▶</button></div>
+</div>
+<script>
+/**
+ * CSRF 逐格動畫：依目前格數，顯示 data-s 含該格數的 SVG 元素，並更新說明文字
+ * @param {HTMLElement} root 動畫外框 #csrfAnim
+ */
+(function (root) {
+  if (!root) return
+  var caps = [
+    '第 1 格：你之前登入過 a.com，瀏覽器存著 a.com 發的 SESSION cookie。之後只要請求送往 a.com，瀏覽器就會考慮要不要帶它。',
+    '第 2 格：你點了一個廣告或 Email 裡的連結，進到 evil.com。這一下是頂層導航，瀏覽器對 evil.com 發 GET，網址列換成 evil.com。這個 GET 跟 a.com 沒有關係。',
+    '第 3 格：evil.com 回傳頁面 HTML，裡面藏一段 script。瀏覽器載入頁面時會自動執行 script，你不用點任何東西。',
+    '第 4 格：script 呼叫 fetch，瀏覽器對 a.com 發出 POST。fetch 不會換頁，網址列還是 evil.com，畫面也沒變，所以你不會發現。方法由攻擊者決定，這裡用 POST。',
+    '第 5 格（SameSite=None 或舊瀏覽器沒有限制）：目標是 a.com，瀏覽器把 a.com 的 cookie 帶上。a.com 只看 cookie，以為是你本人，轉帳成功。同源政策讓 evil.com 讀不到回應，但轉帳已經發生，這就是 CSRF。',
+    '第 6 格（SameSite=Lax 或 Strict）：發起頁面是 evil.com、目標是 a.com，屬於跨站請求，fetch 又不是頂層導航，瀏覽器不帶 SESSION。a.com 回 401，攻擊失敗。',
+    '第 7 格：攻擊者怎麼知道 API？前端呼叫的網址本來就公開。他自己註冊帳號、操作一次，在 F12 → Network 就抄得到網址和 body。他鎖定的是「登入過 a.com 的任何人」，不是開發者。'
+  ]
+  var step = 1, max = caps.length
+  var els = root.querySelectorAll('[data-s]')
+  var cap = root.querySelector('.csrf-cap'), no = root.querySelector('.csrf-no')
+  /** 依 step 切換顯示（opacity 漸變，讓換格看得出動作） */
+  function render () {
+    els.forEach(function (el) {
+      var on = el.getAttribute('data-s').split(' ').indexOf(String(step)) > -1
+      el.style.transition = 'opacity .35s'   // 換格時淡入淡出
+      el.style.opacity = on ? 1 : 0
+    })
+    cap.textContent = caps[step - 1]
+    no.textContent = '　' + step + ' / ' + max + '　'
+  }
+  root.querySelector('.csrf-prev').addEventListener('click', function () { step = step > 1 ? step - 1 : max; render() })
+  root.querySelector('.csrf-next').addEventListener('click', function () { step = step < max ? step + 1 : 1; render() })
+  render()
+})(document.getElementById('csrfAnim'))
+</script>
+<style>
+.csrf-anim{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}
+.csrf-cap{min-height:3.2em;margin:10px 4px;line-height:1.7;color:var(--ink)}
+.csrf-anim .btns button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer;color:var(--ink);font-family:inherit}
+</style>
 <h3 id="endpoint">四、為什麼「別人不知道我的 Endpoint」不算防禦</h3>
 <p>(j) 攻擊者確實必須知道完整的 URL（Domain ＋ Path），瀏覽器才知道要把請求跟 Cookie 送去哪裡。<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">但「知道 Endpoint」在實務上極度容易，所以絕對不能當成安全防線。</mark></p>
 <p>(k) 取得 Endpoint 的三條路：</p>
@@ -459,6 +916,71 @@ fetch('https://api.your-app.com/v1/user/profile', {
 <td>頁面標示最後修改 2025-08-20，查證於 2026-10-11</td>
 </tr>
 <tr>
+<td>MDN — Cookie 請求標頭（<code>名稱=值</code> 清單、以「; 」分隔、可能被省略）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cookie</td>
+<td>頁面標示最後修改 2026-09-01，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>MDN Glossary — Origin（scheme、hostname、port 三者都相同才同源）</td>
+<td>https://developer.mozilla.org/en-US/docs/Glossary/Origin</td>
+<td>頁面標示最後修改 2025-11-30，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>MDN Glossary — Registrable domain（可註冊網域與 Public Suffix List）</td>
+<td>https://developer.mozilla.org/en-US/docs/Glossary/Registrable_domain</td>
+<td>頁面標示最後修改 2026-01-05，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>MDN — URL.origin、URL.host、URL.protocol（<code>location</code> 屬性對應）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/API/URL/origin</td>
+<td>origin 頁面標示最後修改 2025-07-28，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>MDN Glossary — Domain name、MDN — Set-Cookie（Domain 屬性：指定時含子網域、省略為 host-only）</td>
+<td>https://developer.mozilla.org/en-US/docs/Glossary/Domain_name、https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie</td>
+<td>Domain name 頁面標示最後修改 2025-11-19，Set-Cookie 頁面標示 2026-09-01，查證於 2026-12-01</td>
+</tr>
+<tr>
+<td>MDN — Transport Layer Security（TLS 的加密、完整性、身分驗證；沒有 TLS 時攻擊者可讀可改）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security</td>
+<td>頁面標示最後修改 2026-02-28，查證於 2026-12-01</td>
+</tr>
+<tr>
+<td>MDN — Request.credentials、XMLHttpRequest.withCredentials；Axios 請求設定（withCredentials、預設 adapter）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/API/Request/credentials、https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/withCredentials、https://axios.rest/pages/advanced/request-config</td>
+<td>credentials 頁面標示 2025-05-19，withCredentials 頁面標示 2026-09-05，Axios 頁面沒有標示日期（原網址 axios-http.com 已轉址），查證於 2026-12-01</td>
+</tr>
+<tr>
+<td>MDN — URLSearchParams、URL.searchParams（get、getAll、append、空白編成 +）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams、https://developer.mozilla.org/en-US/docs/Web/API/URL/searchParams</td>
+<td>URLSearchParams 頁面標示 2026-10-26，URL.searchParams 頁面標示 2025-05-23，查證於 2026-12-01</td>
+</tr>
+<tr>
+<td>MDN — What is a URL?（scheme 即 protocol、預設 port 80 與 443、port 通常省略）</td>
+<td>https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL</td>
+<td>頁面標示最後修改 2026-01-08，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>MDN — What is a Domain Name?（網域名稱從右往左讀、可自行建立子網域）</td>
+<td>https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name</td>
+<td>頁面標示最後修改 2026-11-05，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>Chrome DevTools — 網路功能參考資料（篩選關鍵字 has-response-header、cookie-name，保留記錄）</td>
+<td>https://developer.chrome.com/docs/devtools/network/reference</td>
+<td>頁面未標最後更新日，查證於 2026-11-30</td>
+</tr>
+<tr>
+<td>Chrome DevTools 實拍（Network 面板的 Response headers 與 Request headers，圖 1、圖 2）</td>
+<td>（本機示範頁 localhost:4173，無網址）</td>
+<td>Chrome 158.0.8127.37，實拍於 2026-11-30，截圖在 <code>obsidian-attachment/</code></td>
+</tr>
+<tr>
+<td>本機 Node 腳本實測（Set-Cookie 與 Cookie 標頭，模擬瀏覽器做法）</td>
+<td>（本機執行，無網址）</td>
+<td>實測於 2026-11-30，Node 內建 <code>http</code> 模組</td>
+</tr>
+<tr>
 <td>本篇圖解</td>
 <td><code>obsidian-attachment/學習資安_圖解_CSRF流程-Cookie自動夾帶vs-Bearer手動夾帶_2026-09-01.svg</code></td>
 <td>繪製於 2026-09-01</td>
@@ -499,7 +1021,7 @@ fetch('https://api.your-app.com/v1/user/profile', {
       b.classList.add(ok===picked?'good':'bad');
       var fb=li.querySelector('.fb');
       fb.classList.add('show');
-      if(!fb.dataset.done){ fb.textContent='正解 '+fb.dataset.ans+'　'+fb.textContent; fb.dataset.done='1'; }
+      if(!fb.dataset.done){ fb.insertAdjacentHTML('afterbegin','<b>正解 '+fb.dataset.ans+'</b>　'); /* 在詳解最前面插入「正解」；用 insertAdjacentHTML 而不是改 textContent，詳解裡的 <ul>、<b> 才不會被壓成純文字 */ fb.dataset.done='1'; }
     });
   });
 

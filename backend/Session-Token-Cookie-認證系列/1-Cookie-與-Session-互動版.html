@@ -48,9 +48,13 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 <li><a href="#s8">8. 登入拿到自己的 cookie + 演算法時機</a></li>
 <li><a href="#s9">9. F12 觀察重點</a></li>
 <li><a href="#s10">10. Cookie 安全旗標</a></li>
+<li style="padding-left:1em"><a href="#s10-send">10-1 瀏覽器什麼時候帶 cookie</a></li>
+<li style="padding-left:1em"><a href="#s10-two-tokens">10-2 兩顆 token 的傳送次數</a></li>
+<li style="padding-left:2em"><a href="#s10-memory">存在記憶體，重新整理就會被登出</a></li>
 <li><a href="#s11">11. 自建 session store(DB 表)</a></li>
 <li><a href="#s12">12. 名詞定義 / RFC 是什麼</a></li>
 <li><a href="#s13">13. 自我測驗</a></li>
+<li><a href="#s14">14. 資料來源</a></li>
 </ol>
 </nav>
 
@@ -58,7 +62,7 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 <header class="hero">
 <h1>Cookie 與 Session</h1>
 <div class="pills"><span class="pill">#cookie</span><span class="pill">stateful session</span><span class="pill">#RFC2109</span><span class="pill">http協定</span><span class="pill">#auth</span><span class="pill">跨請求記住狀態</span></div>
-<div class="meta"><a href="../../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-11-11 · 系列入口 <span class="wikilink">[[00-閱讀順序]]</span></div>
+<div class="meta"><a href="../../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-01 · 系列入口 <span class="wikilink">[[00-閱讀順序]]</span></div>
 </header>
 
 <div class="toolbar">
@@ -287,6 +291,277 @@ fetch('/api/auth/verify')      <span class="cmt">// → 仍然成功,因為 ③ 
 <li>兩件事互相獨立:<code>HttpOnly</code> 不加密傳輸,走 HTTP 時卡號仍會被路上的人看到;<code>Secure</code> 不阻止家裡的 JS,XSS 腳本仍可讀不加 HttpOnly 的 cookie。登入 cookie 兩個都要開。</li>
 </ul>
 <p>TLS 的機密性、完整性、身分驗證三件事,見 <span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span> 第七節。</p>
+<h3 id="s10-send">瀏覽器什麼時候把 cookie 放進請求：先過請求設定，再過五個 cookie 屬性</h3>
+<p>上面路徑圖的 ③ 寫「瀏覽器自動加上 Cookie 標頭」，這個「自動」有前提。瀏覽器每送出一個請求，會拿存著的每一顆 cookie 逐關檢查。<mark class="hl hl-core" tabindex="0">全部通過的 cookie 才放進 <code>Cookie</code> 標頭</mark>。沒通過的 cookie 只是不放進去，請求本身照樣送出。</p>
+<svg viewBox="0 0 900 730" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="瀏覽器決定要不要帶某顆 cookie 的六關流程圖" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs><marker id="arSend" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker></defs>
+<ellipse cx="300" cy="34" rx="190" ry="24" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="39" text-anchor="middle" font-size="14" style="fill:var(--ink)" font-weight="600">程式或使用者發出一個請求</text>
+<g font-size="13" text-anchor="middle">
+<polygon points="300,88 485,120 300,152 115,120" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="116" style="fill:var(--ink)" font-weight="600">第 1 關 credentials</text><text x="300" y="134" font-size="11.5" style="fill:var(--sub)">這個請求允許附 cookie 嗎？</text>
+<polygon points="300,170 485,202 300,234 115,202" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="198" style="fill:var(--ink)" font-weight="600">第 2 關 Expires／Max-Age</text><text x="300" y="216" font-size="11.5" style="fill:var(--sub)">這顆 cookie 還沒過期嗎？</text>
+<polygon points="300,252 485,284 300,316 115,284" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="280" style="fill:var(--ink)" font-weight="600">第 3 關 Domain</text><text x="300" y="298" font-size="11.5" style="fill:var(--sub)">目標的 hostname 符合嗎？</text>
+<polygon points="300,334 485,366 300,398 115,366" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="362" style="fill:var(--ink)" font-weight="600">第 4 關 Path</text><text x="300" y="380" font-size="11.5" style="fill:var(--sub)">目標路徑以 Path 開頭嗎？</text>
+<polygon points="300,416 485,448 300,480 115,448" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="444" style="fill:var(--ink)" font-weight="600">第 5 關 Secure</text><text x="300" y="462" font-size="11.5" style="fill:var(--sub)">設了 Secure 就要 https</text>
+<polygon points="300,498 485,530 300,562 115,530" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="526" style="fill:var(--ink)" font-weight="600">第 6 關 SameSite</text><text x="300" y="544" font-size="11.5" style="fill:var(--sub)">跨站時，SameSite 的值放行嗎？</text>
+</g>
+<g style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#arSend)">
+<line x1="300" y1="58" x2="300" y2="86"/><line x1="300" y1="152" x2="300" y2="168"/><line x1="300" y1="234" x2="300" y2="250"/>
+<line x1="300" y1="316" x2="300" y2="332"/><line x1="300" y1="398" x2="300" y2="414"/><line x1="300" y1="480" x2="300" y2="496"/>
+<line x1="300" y1="562" x2="300" y2="590"/><line x1="300" y1="636" x2="300" y2="668"/>
+</g>
+<g font-size="11.5" style="fill:var(--sub)"><text x="308" y="165">是</text><text x="308" y="247">是</text><text x="308" y="329">是</text><text x="308" y="411">是</text><text x="308" y="493">是</text><text x="308" y="580">是</text></g>
+<rect x="170" y="592" width="260" height="44" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="300" y="619" text-anchor="middle" font-size="14" style="fill:var(--ink)" font-weight="700">把這顆 cookie 放進 Cookie 標頭</text>
+<ellipse cx="300" cy="694" rx="120" ry="24" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="699" text-anchor="middle" font-size="14" style="fill:var(--ink)" font-weight="600">送出請求</text>
+<g style="stroke:var(--sub);stroke-width:1.4;fill:none">
+<polyline points="485,120 710,120"/><polyline points="485,202 710,202"/><polyline points="485,284 710,284"/>
+<polyline points="485,366 710,366"/><polyline points="485,448 710,448"/><polyline points="485,530 710,530"/>
+<line x1="710" y1="120" x2="710" y2="590" marker-end="url(#arSend)"/>
+</g>
+<g font-size="11.5" style="fill:var(--sub)"><text x="492" y="114">否</text><text x="492" y="196">否</text><text x="492" y="278">否</text><text x="492" y="360">否</text><text x="492" y="442">否</text><text x="492" y="524">否</text></g>
+<rect x="545" y="592" width="330" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="710" y="612" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">這顆 cookie 不放進標頭</text>
+<text x="710" y="629" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">請求照樣送出，只是少了這顆</text>
+<text x="450" y="722" text-anchor="middle" font-size="11" style="fill:var(--sub)">形狀（ISO 5807）：橢圓＝起止　菱形＝判斷　直角矩形＝處理　｜　HttpOnly 不在這六關裡</text>
+</svg>
+<ol>
+<li><b>第 1 關 credentials 是請求的設定，管的是整個請求</b>：<code>fetch</code> 的 <a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/credentials" target="_blank" rel="noopener"><code>credentials</code></a> 選項決定這個請求要不要附 cookie。
+  <ul>
+  <li><code>'same-origin'</code> 是預設值：目標和目前頁面是同一個 origin（scheme、hostname、port 全部相同）時才附。</li>
+  <li><code>'include'</code>：跨 origin 也附。<code>'omit'</code>：一律不附。</li>
+  <li><code>fetch</code> 的 credentials 只有這三個字串值。<code>withCredentials: true</code> 是 XMLHttpRequest 與 axios 的寫法，效果等於 <code>'include'</code>。</li>
+  <li>點連結、送出表單、沒加 <code>crossorigin</code> 屬性的 <code>&lt;img&gt;</code> 不經過 fetch 的這個選項，瀏覽器以「附 cookie」的方式處理，只剩後面五關在篩選。</li>
+  </ul></li>
+<li><b>第 2 關 Expires／Max-Age</b>：過期的 cookie 瀏覽器直接刪掉，不會再送。沒設的是 session cookie，關掉瀏覽器就消失。</li>
+<li><b>第 3 關 Domain 比對的是目標網址的 hostname</b>（上一題說的「網域」就是這一關）。
+  <ul>
+  <li>Set-Cookie 沒寫 <code>Domain</code>：這顆是 host-only cookie，只送回設定它的那台主機，子網域不送。</li>
+  <li>寫了 <code>Domain=example.com</code>：example.com 和它所有子網域（例如 api.example.com）都送。</li>
+  <li><mark class="hl hl-term" tabindex="0">cookie 不分 port</mark>（RFC 6265 §8.5）：localhost:3000 設的 cookie，對 localhost:8080 的請求在這一關也算符合。</li>
+  </ul></li>
+<li><b>第 4 關 Path 用「以 / 分段的前綴」比對</b>：<code>Path=/docs</code> 符合 <code>/docs</code>、<code>/docs/Web</code>，不符合 <code>/docsets</code>、<code>/</code>。所以 <code>Path=/api/auth/refresh</code> 的 cookie 只在打這個換發端點時才送。</li>
+<li><b>第 5 關 Secure 看目標的 scheme</b>：有設 Secure 的 cookie 只在 <code>https:</code> 時送出，localhost 例外。</li>
+<li><b>第 6 關 SameSite 看「發起請求的頁面」和目標是不是同一個 site</b>，細節見 <span class="wikilink">[[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]]</span> 第三節。
+  <ul>
+  <li>同站請求：<code>Strict</code>、<code>Lax</code>、<code>None</code> 都放行。</li>
+  <li>跨站請求：<code>Strict</code> 不送，<code>Lax</code> 只送頂層導航的 GET（點連結），<code>None</code> 都送（必須同時設 Secure）。</li>
+  <li>🔁 複習：在外站點連結進來也是跨站請求。發起的頁面在別的網站，Lax 因為它是頂層導航的 GET 才放行。外站頁面在背景用 fetch 打你的 API，網址列沒換，不是頂層導航，Lax 不帶。見 <span class="wikilink">[[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]]</span> 第三節的流程圖。</li>
+  </ul></li>
+</ol>
+<p class="plain"><b>HttpOnly 不在這六關裡</b>：它只管頁面上的 JS 能不能用 <code>document.cookie</code> 讀到，不影響瀏覽器送不送。</p>
+<p>同一套六關寫成程式（示意版，省略 Public Suffix List 等細節）：</p>
+<pre><code><span class="cmt">/**
+ * 取出網址的 site（可註冊網域），示意版只取最後兩段
+ * @param {URL} u 要判斷的網址
+ * @returns {string} 例如 'example.com'
+ */</span>
+const siteOf = (u) =&gt; u.hostname.split('.').slice(-2).join('.') <span class="cmt">// 真實瀏覽器查 Public Suffix List，co.uk 這類要取三段</span>
+
+<span class="cmt">/**
+ * 判斷瀏覽器送出這個請求時，要不要把某一顆 cookie 放進 Cookie 標頭
+ * @param {object} cookie 瀏覽器存著的一顆 cookie：{ domain, hostOnly, path, secure, sameSite, expires }
+ * @param {object} req 這次請求：{ url, initiatorUrl, credentials, isTopLevelNav, method }
+ * @returns {boolean} true 表示放進 Cookie 標頭
+ */</span>
+function shouldAttachCookie(cookie, req) {
+  const target = new URL(req.url)          <span class="cmt">// 目標網址，拆成 scheme、hostname、port、pathname</span>
+  const from   = new URL(req.initiatorUrl) <span class="cmt">// 發起請求的那個頁面</span>
+
+  <span class="cmt">// 第 1 關 credentials：連結、表單、img 由瀏覽器當成 'include'</span>
+  const sameOrigin = target.origin === from.origin <span class="cmt">// origin 要 scheme、hostname、port 全部相同</span>
+  if (req.credentials === 'omit') return false
+  if (req.credentials === 'same-origin' &amp;&amp; !sameOrigin) return false <span class="cmt">// 預設值：跨 origin 就不附</span>
+
+  <span class="cmt">// 第 2 關 Expires／Max-Age</span>
+  if (cookie.expires &amp;&amp; cookie.expires &lt; Date.now()) return false
+
+  <span class="cmt">// 第 3 關 Domain：只比 hostname，不比 port</span>
+  const domainOk = cookie.hostOnly
+    ? target.hostname === cookie.domain                <span class="cmt">// 沒寫 Domain：只送回原主機</span>
+    : target.hostname === cookie.domain ||
+      target.hostname.endsWith('.' + cookie.domain)    <span class="cmt">// 寫了 Domain：子網域也送</span>
+  if (!domainOk) return false
+
+  <span class="cmt">// 第 4 關 Path：以 / 分段的前綴比對，/docs 不會配到 /docsets</span>
+  const p = target.pathname
+  const pathOk = p === cookie.path ||
+    (p.startsWith(cookie.path) &amp;&amp; (cookie.path.endsWith('/') || p[cookie.path.length] === '/'))
+  if (!pathOk) return false
+
+  <span class="cmt">// 第 5 關 Secure：看目標的 scheme，localhost 例外</span>
+  if (cookie.secure &amp;&amp; target.protocol !== 'https:' &amp;&amp; target.hostname !== 'localhost') return false
+
+  <span class="cmt">// 第 6 關 SameSite：發起者與目標同 site（scheme 也要相同）就放行</span>
+  const sameSite = siteOf(target) === siteOf(from) &amp;&amp; target.protocol === from.protocol
+  if (!sameSite) {
+    if (cookie.sameSite === 'Strict') return false
+    if (cookie.sameSite === 'Lax' &amp;&amp; !(req.isTopLevelNav &amp;&amp; req.method === 'GET')) return false
+    <span class="cmt">// 'None'：跨站也送</span>
+  }
+  return true <span class="cmt">// HttpOnly 完全沒出現在判斷裡</span>
+}</code></pre>
+<p class="plain"><b>白話:</b><code>shouldAttachCookie</code> 依序檢查六關，任何一關不通過就回傳 false，這顆 cookie 不放進標頭。六關都過才回傳 true。</p>
+<p>credentials 和「自動夾帶」的關係：<mark class="hl hl-core" tabindex="0">credentials 是自動夾帶前面的閘門</mark>。閘門打開以後，要放哪幾顆 cookie，由瀏覽器依第 2 到第 6 關自動決定，程式不用逐顆指定。三個常見情境：</p>
+<ul style="list-style:none">
+<li>a. <b>同 origin</b>：頁面 <code>http://localhost:3000</code> 呼叫 <code>fetch('/api/timelog')</code>。預設 <code>'same-origin'</code> 放行，另外五關也通過，cookie 自動帶上，不用寫 credentials。</li>
+<li>b. <b>同 site、不同 origin</b>：前端 <code>http://localhost:3000</code> 呼叫後端 <code>http://localhost:8080</code>。第 3 關通過（cookie 不分 port），第 6 關也通過（同 site），第 1 關擋下（port 不同就是不同 origin）。要寫 <code>credentials: 'include'</code>，後端還要回 <code>Access-Control-Allow-Credentials: true</code>，並且 <code>Access-Control-Allow-Origin</code> 寫明 <code>http://localhost:3000</code>，不能寫 <code>*</code>。</li>
+<li>c. <b>不同 site</b>：<code>https://app.a.com</code> 呼叫 <code>https://api.b.com</code>。除了 b 的設定，cookie 還要設 <code>SameSite=None; Secure</code>，第 6 關才會放行。</li>
+</ul>
+<p class="plain"><b>白話:</b>「同網域、Path 也符合」還不夠。要再加上同 origin（或寫了 include）、cookie 沒過期、Secure 與 SameSite 也通過，cookie 才會被帶上。</p>
+
+<h3 id="s10-two-tokens">Access Token 與 Refresh Token：簽發次數一樣，傳送次數不同</h3>
+<p>上面的六關套在兩顆 token cookie 上，因為兩顆的 Path 和使用時機不同，被送出的次數差很多。</p>
+<ol>
+<li><b>「每次呼叫 API 都帶上 Access Token」指的是 API 每次都要驗證它</b>。至於怎麼帶上，看 Access Token 存在哪裡：
+  <ul style="list-style:none">
+  <li>a. 存在 cookie：瀏覽器依上面六關自動放進 <code>Cookie</code> 標頭，程式不用寫。</li>
+  <li>b. 存在前端記憶體的變數：程式每次自己寫 <code>headers: { Authorization: `Bearer ${accessToken}` }</code>。</li>
+  <li style="padding-left:1.5em">存在記憶體只說明 token 放在哪裡。送出時寫進哪裡，要看後端讀哪裡：
+    <ul>
+    <li>OAuth 標準 API 用 <code>Authorization: Bearer</code>（<a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a>），這是最常見的寫法。</li>
+    <li>RFC 6750 另外列了「放在表單 body」和「放在網址 query」兩種。<b>放在網址 query 不建議</b>：RFC 6750 §2.3 的用字是 SHOULD NOT，原因是含 token 的網址很可能被記進日誌；§5.3 補充瀏覽器歷史紀錄與伺服器日誌不一定保護得好網址。RFC 9700 的摘要說它把這點收緊成 MUST NOT，這句本次沒有逐字核對。點連結跳轉會不會經 Referer 標頭帶出去，見本節最後的小節。</li>
+    <li>有綁定 token 的做法會改用 <code>Authorization: DPoP</code>（<a href="https://datatracker.ietf.org/doc/html/rfc9449" target="_blank" rel="noopener">RFC 9449</a>）。自建 API 也可以讀自訂標頭，前後端約定好就行。</li>
+    </ul></li>
+  </ul></li>
+<li><b>簽發次數一樣多</b>：Access Token 每 15 分鐘過期一次，每次過期就拿 Refresh Token 換一顆新的 Access Token。有做 rotation（輪替）時，同一次換發也會發一顆新的 Refresh Token，舊的那顆作廢。</li>
+<li><b>傳送次數差很多</b>：15 分鐘內呼叫 API 20 次，Access Token 就傳 20 次。Refresh Token 只在第 15 分鐘換發的那 1 次傳送。</li>
+</ol>
+<svg viewBox="0 0 900 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="15 分鐘內兩顆 token 傳送次數的時間軸" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs><marker id="arTok" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker></defs>
+<text x="10" y="85" font-size="13" font-weight="600" style="fill:var(--ink)">Access Token</text>
+<text x="10" y="175" font-size="13" font-weight="600" style="fill:var(--ink)">Refresh Token</text>
+<line x1="130" y1="80" x2="890" y2="80" style="stroke:var(--line);stroke-width:2"/>
+<line x1="130" y1="170" x2="890" y2="170" style="stroke:var(--line);stroke-width:2"/>
+<g style="fill:var(--accent)">
+<rect x="138" y="69" width="5" height="22"/><rect x="168" y="69" width="5" height="22"/><rect x="198" y="69" width="5" height="22"/><rect x="228" y="69" width="5" height="22"/><rect x="258" y="69" width="5" height="22"/>
+<rect x="288" y="69" width="5" height="22"/><rect x="318" y="69" width="5" height="22"/><rect x="348" y="69" width="5" height="22"/><rect x="378" y="69" width="5" height="22"/><rect x="408" y="69" width="5" height="22"/>
+<rect x="438" y="69" width="5" height="22"/><rect x="468" y="69" width="5" height="22"/><rect x="498" y="69" width="5" height="22"/><rect x="528" y="69" width="5" height="22"/><rect x="558" y="69" width="5" height="22"/>
+<rect x="588" y="69" width="5" height="22"/><rect x="618" y="69" width="5" height="22"/><rect x="648" y="69" width="5" height="22"/><rect x="678" y="69" width="5" height="22"/><rect x="708" y="69" width="5" height="22"/>
+<rect x="808" y="69" width="5" height="22"/><rect x="838" y="69" width="5" height="22"/><rect x="868" y="69" width="5" height="22"/>
+<rect x="752" y="156" width="16" height="28"/>
+</g>
+<text x="140" y="56" font-size="11.5" style="fill:var(--sub)">第 0 分鐘：登入，簽發第 1 組 token</text>
+<text x="425" y="112" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">每一條＝一次 API 呼叫，瀏覽器帶上 Access Token（共 20 次）</text>
+<line x1="760" y1="40" x2="760" y2="205" style="stroke:var(--sub);stroke-width:1.4;stroke-dasharray:5 4"/>
+<text x="752" y="40" text-anchor="end" font-size="11.5" style="fill:var(--ink)">第 15 分鐘：Access Token 過期，API 回 401</text>
+<text x="890" y="222" text-anchor="end" font-size="11.5" style="fill:var(--ink)">POST /api/auth/refresh，只有這一次帶上 Refresh Token</text>
+<path d="M770,160 C785,135 795,115 806,96" style="stroke:var(--sub);stroke-width:1.4;fill:none" marker-end="url(#arTok)"/>
+<text x="745" y="140" text-anchor="end" font-size="11.5" style="fill:var(--sub)">回應：新的 Access Token 與新的 Refresh Token（rotation）</text>
+<text x="450" y="244" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">圖中的簽發次數：兩種各 2 顆　｜　傳送次數：Access Token 23 次，Refresh Token 1 次</text>
+</svg>
+<p>決定 Refresh Token 傳送次數的設定：</p>
+<ul style="list-style:none">
+<li>a. <b>Path</b>：Refresh Token 的 cookie 設 <code>Path=/api/auth/refresh</code>，瀏覽器只在打換發端點時帶上它。<mark class="hl hl-ok" tabindex="0">傳送次數少主要靠 Path</mark>。</li>
+<li>b. <b>前端的程式邏輯</b>：前端只在收到 401（或 Access Token 快過期）時才呼叫換發端點。</li>
+<li>c. <b>Expires／Max-Age</b>：決定 cookie 存活多久，過期以後就不再送。</li>
+<li>d. <b>Domain、Secure、SameSite</b>：把不該送的請求過濾掉，正常使用時的次數不受影響。</li>
+<li>e. <b>HttpOnly</b>：不影響傳送次數，只防 JS 讀取。Refresh Token 的 cookie 也要設 <code>Secure: true</code>，讓它只在 https 送出，避免被竊聽。</li>
+</ul>
+<blockquote><p>⚠️ 待確認：依 glossary 的記錄，next-one 分支 <code>feat/refresh-token</code> 的 Refresh Token cookie 目前是 <code>Path=/api</code>。這樣每個 <code>/api</code> 請求都會帶上它，傳送次數跟 Access Token 一樣多。收緊成 <code>/api/auth/refresh</code> 才符合上面的設計。</p></blockquote>
+<h4 id="s10-memory">存在記憶體，重新整理就會被登出</h4>
+<p>本節第 1 點的 b 說 Access Token「存在前端記憶體的變數」。這個位置跟 localStorage、cookie 的存放位置不同，<mark class="hl hl-warn" tabindex="0">重新整理時只有記憶體裡的變數會消失</mark>。</p>
+<ul style="list-style:none">
+<li>a. <b>記憶體（RAM）裡的變數</b>：<code>let accessToken</code>、React 的 state 或 context 都放在這個分頁的 JavaScript heap（堆積區）裡。重新整理時，瀏覽器拆掉整個頁面的 JavaScript 環境再重建，舊的 heap 被回收，變數變回初始值。F12 的 Application 面板看不到它。</li>
+<li>b. <b>硬碟上的儲存空間</b>：localStorage 和有設 Expires／Max-Age 的 cookie 寫在瀏覽器設定檔資料夾裡。重新整理、甚至重開機都還在，F12 → Application 看得到。</li>
+<li>c. <b>綁「這次使用」的儲存空間</b>：sessionStorage 關掉分頁就清掉，沒設到期時間的 session cookie 關掉瀏覽器就清掉。兩者重新整理都還在。</li>
+</ul>
+<p>所以 Access Token 只放記憶體時，<b>頁面一載入就要用 Refresh Token 換回一顆新的</b>。Refresh Token 放在 HttpOnly cookie（存在硬碟），重新整理後還在，瀏覽器會自動帶上它。少了這一步，畫面會判定成沒登入，看起來就像被登出：</p>
+<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="重新整理後恢復登入的流程圖" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs><marker id="arMem" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker></defs>
+<g font-size="13" text-anchor="middle">
+<ellipse cx="260" cy="32" rx="140" ry="22" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="37" font-weight="600" style="fill:var(--ink)">使用者按下重新整理</text>
+<rect x="110" y="76" width="300" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="96" font-weight="600" style="fill:var(--ink)">瀏覽器拆掉舊的 heap，重新執行 JS</text>
+<text x="260" y="112" font-size="11.5" style="fill:var(--sub)">硬碟上的 cookie、localStorage 不受影響</text>
+<polygon points="140,144 410,144 380,188 110,188" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="171" font-weight="600" style="fill:var(--ink)">accessToken 變數＝undefined</text>
+<polygon points="260,212 420,250 260,288 100,250" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="246" font-weight="600" style="fill:var(--ink)">啟動時有呼叫</text>
+<text x="260" y="264" style="fill:var(--ink)">/api/auth/refresh 嗎？</text>
+<rect x="110" y="316" width="300" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="336" font-weight="600" style="fill:var(--ink)">瀏覽器自動帶上 Refresh Token cookie</text>
+<text x="260" y="352" font-size="11.5" style="fill:var(--sub)">它存在硬碟，重新整理後還在</text>
+<polygon points="140,382 410,382 380,422 110,422" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="407" font-weight="600" style="fill:var(--ink)">回應：新的 Access Token</text>
+<ellipse cx="260" cy="452" rx="150" ry="16" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="260" y="457" font-size="12.5" font-weight="600" style="fill:var(--ink)">放回變數，維持登入</text>
+<rect x="560" y="228" width="300" height="44" style="fill:var(--card);stroke:var(--accent);stroke-width:1.8"/>
+<text x="710" y="248" font-weight="600" style="fill:var(--ink)">畫面判定沒登入</text>
+<text x="710" y="264" font-size="11.5" style="fill:var(--sub)">看起來像被登出（其實 Refresh Token 還在）</text>
+</g>
+<g style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#arMem)">
+<line x1="260" y1="54" x2="260" y2="74"/><line x1="260" y1="120" x2="260" y2="142"/><line x1="260" y1="188" x2="260" y2="210"/>
+<line x1="260" y1="288" x2="260" y2="314"/><line x1="260" y1="360" x2="260" y2="380"/><line x1="260" y1="422" x2="260" y2="434"/>
+<line x1="420" y1="250" x2="558" y2="250"/>
+</g>
+<g font-size="11.5" style="fill:var(--sub)"><text x="268" y="305">是</text><text x="480" y="243">否</text></g>
+<text x="710" y="440" text-anchor="middle" font-size="11" style="fill:var(--sub)">ISO 5807：橢圓＝起止　直角矩形＝處理</text>
+<text x="710" y="456" text-anchor="middle" font-size="11" style="fill:var(--sub)">平行四邊形＝資料　菱形＝判斷</text>
+</svg>
+<p>對應的程式（示意，React）：</p>
+<pre><code><span class="cmt">/**
+ * 頁面載入時用 Refresh Token 換回 Access Token，避免重新整理後被當成登出
+ * @param {(token: string|null) =&gt; void} setAccessToken 把 token 放回記憶體的 setter
+ * @returns {Promise&lt;void&gt;}
+ */</span>
+async function restoreSession(setAccessToken) {
+  const res = await fetch('/api/auth/refresh', {
+    method: 'POST',
+    credentials: 'same-origin', <span class="cmt">// 同 origin 時是預設值，寫出來提醒：Refresh Token cookie 由瀏覽器自動帶</span>
+  })
+  if (!res.ok) return setAccessToken(null)  <span class="cmt">// Refresh Token 過期或被撤銷，才是真的沒登入</span>
+  const { accessToken } = await res.json()
+  setAccessToken(accessToken)               <span class="cmt">// 放回記憶體（React state），之後呼叫 API 放進 Authorization 標頭</span>
+}
+
+<span class="cmt">// 在最外層的 AuthProvider 裡，元件掛載時跑一次</span>
+useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
+<p class="plain"><b>白話:</b>頁面一打開就先打 <code>/api/auth/refresh</code>。瀏覽器自動帶上還留在硬碟的 Refresh Token cookie，後端回一顆新的 Access Token，程式把它放回 state。只有換發失敗，才把使用者當成沒登入。</p>
+<p>判斷「有沒有登入」也不能用 <code>document.cookie</code> 讀 token cookie，因為 HttpOnly 的 cookie 讀不到，結果永遠是「沒有」（見上面 <a href="#s10-httponly">HttpOnly 擋的是誰</a>）。改成問後端。next-one 的 GitHub issue 記錄的「重新整理會登出」就是這一類問題（依 glossary 記錄是 #20，本次沒有讀到 issue 原文）。</p>
+<p>OAuth 2.0 對兩顆 token 的去處有明確規範（<a href="https://datatracker.ietf.org/doc/html/rfc6749" target="_blank" rel="noopener">RFC 6749</a>，2012 年發布，到 2026-12 仍是現行標準，值得學）。
+<br>　<a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a>（2025-01，BCP 240）是「更新」RFC 6749、6750、6819，不是「取代」：6749 照樣有效，9700 在上面加上新的安全要求，兩份要一起讀。
+<br>　真正打算取代 6749 與 6750 的是 OAuth 2.1，到 2026-10 還是草案（draft-ietf-oauth-v2-1-17），正式發布後才算取代：</p>
+<ol>
+<li><b>RFC 6749 定義兩個端點角色</b>：authorization endpoint 讓使用者的瀏覽器登入、按同意。token endpoint 讓 Client 的後端 POST 進來換 token。</li>
+<li><b>Refresh Token 只送 token endpoint</b>：§1.5 寫明 refresh token 只給授權伺服器使用，永遠不送給資源伺服器。換發時 POST 到 token endpoint，body 寫 <code>grant_type=refresh_token</code>。授權伺服器可以選擇同時發一顆新的 Refresh Token。</li>
+<li><b>Access Token 送給資源伺服器（一般 API）</b>：常見寫法是 <code>Authorization: Bearer</code>（<a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a>）。</li>
+<li><b>RFC 6749 不規定網址路徑</b>，範例用 <code>/token</code>。常見名稱有 <code>/oauth/token</code>、<code>/token</code>（Google 是 <code>https://oauth2.googleapis.com/token</code>）。自建 cookie 登入常用 <code>/api/auth/refresh</code> 或 <code>/auth/refresh</code>。</li>
+<li><b>自建 cookie 版借用的是 OAuth「Refresh Token 只送換發端點」這個原則</b>：OAuth 的 Refresh Token 放在 POST body 裡由程式送出，自建版放在 cookie 由瀏覽器依 Path 帶上。</li>
+</ol>
+<p>雙 token 的完整設計與撤銷流程見 <span class="wikilink">[[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]</span> 與 <span class="wikilink">[[4-jwt-signing-algorithms-and-access-refresh-flow]]</span>，OAuth 四個角色見 <span class="wikilink">[[7-OAuth2-四角色-權杖-授權流程]]</span>。</p>
+<h3 id="s10-referer">token 放在網址裡：點連結跳轉會不會被帶出去</h3>
+<p class="bridge">上面說放在網址 query 不建議，這一小節回答一個常見問題：token 在「目前這一頁」的網址裡，使用者點連結跳到別處，token 會不會跟著送出去？</p>
+<p>答案是<b>不一定</b>。帶出網址的是 <code>Referer</code> 標頭（記錄「這個請求是從哪一頁來的」，MDN 說點連結時它帶上一頁的網址，不含 # 之後的片段與帳密），帶多少由 <code>Referrer-Policy</code> 決定。沒設時，瀏覽器的預設是 <code>strict-origin-when-cross-origin</code>（MDN〈Referrer-Policy〉）：</p>
+<table>
+<thead><tr><th>情況（token 在目前頁面的網址裡）</th><th>token 會不會被帶出去</th><th>原因</th></tr></thead>
+<tbody>
+<tr><th scope="row">點連結去別的網站（跨 origin），沒設政策</th><td>不會</td><td>預設政策跨 origin 只送 origin（<code>https://example.com/</code>），不含 path 與 query</td></tr>
+<tr><th scope="row">點連結去同一個 origin</th><td>會送完整網址，但收的是自己的伺服器</td><td>同 origin 送完整的 path 與 query。這個網址在載入上一頁時，你的伺服器就收過了，沒有新增外洩對象，只多一筆日誌</td></tr>
+<tr><th scope="row">頁面設了 <code>unsafe-url</code></th><td>會</td><td>MDN：不論目的地都送 origin、path、query</td></tr>
+<tr><th scope="row">舊的預設 <code>no-referrer-when-downgrade</code></th><td>https 去 https 會</td><td>安全等級沒降低就送完整網址；MDN 說它是前一代預設，各瀏覽器哪版改的沒有查</td></tr>
+<tr><th scope="row">https 頁面連到 http</th><td>不會</td><td>降級時不送 Referer</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">這張表的前提是 token 在「目前頁面」的網址裡，問的是 <code>Referer</code> 會不會把它帶給下一個地方。如果 token 寫在你<b>點的那個連結本身</b>的網址裡（例如 <code>https://other.com/?token=abc</code>），那它就是目標網址的一部分，目標伺服器當然收到，這跟 <code>Referer</code> 無關，所以不在表內。</p>
+<p style="margin-left:1.5em">所以 token 放在頁面網址的風險，主要是<b>瀏覽器歷史紀錄、伺服器日誌</b>，以及 Referrer-Policy 設得太鬆；不是每次點連結都會洩漏。Referrer-Policy 只管 <code>Referer</code> 標頭，跟 cookie 的 <code>Domain</code>、<code>Path</code>、<code>Secure</code>、<code>SameSite</code> 互不影響。</p>
+<p style="margin-left:1.5em">要分清兩種 token：放在 <b>cookie</b> 裡的登入憑證，是瀏覽器依 cookie 規則自動帶（同 origin 的請求當然會帶）；放在<b>網址</b>裡的 token，同 origin 時只是 <code>Referer</code> 把網址交給自己的伺服器，自己的伺服器本來就收過。</p>
+<p style="margin-left:1.5em"><b><code>strict-origin-when-cross-origin</code> 只減少一個外洩管道，不能防止「把 access token 放進網址」這個做法</b>：</p>
+<table>
+<thead><tr><th>它擋掉的</th><th>它沒擋的</th></tr></thead>
+<tbody>
+<tr><td>跨 origin 點連結或載入資源時，<code>Referer</code> 只送 origin，不含 path 與 query</td><td>網址仍然留在瀏覽器歷史紀錄；你自己的伺服器收到完整網址（請求本身就帶著網址），可能寫進日誌；頁面上的 JavaScript（自家或第三方腳本）讀得到 <code>location.href</code>；頁面另外設了 <code>unsafe-url</code> 就失效；token 寫在連結目標網址上時，目標照樣收到</td></tr>
+</tbody>
+</table>
+<p style="margin-left:1.5em">防止這個做法的是 RFC 6750 的建議：token 放 <code>Authorization</code> 標頭或請求本文，不放網址。Referrer-Policy 是事後減災。其中「JavaScript 讀得到 <code>location.href</code>」是一般網頁常識，沒有另外查 MDN。</p>
 </article>
 
 <article class="card">
@@ -328,7 +603,7 @@ model Session {
 <h2 id="s13">13. 自我測驗</h2>
 <ol class="qlist">
 <li><p>(是非)造訪網站一定要登入,伺服器才會發 Set-Cookie。</p>
-<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="true">X 錯誤</button></div>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
 <div class="fb" data-ans="X">光造訪(匿名)伺服器也會發 cookie,例如 GitHub 的 _gh_sess。session ≠ 登入。</div></li>
 
 <li><p>(填空)口訣:<code>Set-Cookie</code> 在 <input class="blank" data-a="response"> 標頭,<code>Cookie</code> 在 <input class="blank" data-a="request"> 標頭。</p>
@@ -336,13 +611,52 @@ model Session {
 <div class="fb">Set-Cookie 是伺服器設定給你(response)、Cookie 是你帶回去(request)。</div></li>
 
 <li><p>(是非)現代 RFC 6265 的 Cookie 標頭還要寫 <code>$Version</code>、<code>$Path</code>。</p>
-<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="true">X 錯誤</button></div>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
 <div class="fb" data-ans="X">$ 語法是 RFC 2109/2965 的老東西,已淘汰。現行只寫 name=value。</div></li>
 
 <li><p>(申論)同樣是「登入→拿憑證→每次帶憑證」,session-based 和 JWT-based 差在哪?</p>
 <div class="btns"><button class="rev2">顯示參考答案</button></div>
 <div class="fb">憑證不同:session_id(短、要查 server)vs JWT(自帶資料、驗簽不查 server);傳輸不同:session 走 Cookie 自動帶,JWT 常走 Authorization: Bearer 手動帶(也可放 cookie)。</div></li>
+
+<li><p>(是非)Refresh Token 被傳送的次數少，是因為它的 cookie 設了 HttpOnly。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">傳送次數少靠的是 Path=/api/auth/refresh 和「只在 401 時才換發」的程式邏輯。HttpOnly 只防 JS 讀取。</div></li>
+
+<li><p>(是非)前端 http://localhost:3000 用 fetch 呼叫 http://localhost:8080，沒寫 credentials 也會帶 cookie，因為 cookie 不分 port。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">Domain 比對確實不分 port，但 fetch 預設 credentials 是 same-origin，port 不同就是不同 origin，要寫 credentials: 'include'。</div></li>
+
+<li><p>(填空)fetch 的 credentials 預設值是 <input class="blank" data-a="same-origin">。RFC 6749 規定 refresh token 只送到 <input class="blank" data-a="token"> endpoint。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">same-origin：同 origin 才附 cookie。token endpoint：換發 access token 的端點，body 寫 grant_type=refresh_token。</div></li>
+
+<li><p>(申論)有做 rotation 時，Access Token 和 Refresh Token 簽發的顆數一樣多，為什麼傳送次數差很多？</p>
+<div class="btns"><button class="rev2">顯示參考答案</button></div>
+<div class="fb">簽發發生在換發的時候，每次換發各發一顆，所以顆數一樣。傳送發生在請求的時候：Access Token 每次呼叫 API 都要送，Refresh Token 的 cookie 設 Path=/api/auth/refresh，只在 Access Token 過期、前端呼叫換發端點的那一次才送。</div></li>
+
+<li><p>(是非)Access Token 只存在 React state 裡，重新整理後它還在，因為 state 也在記憶體裡。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">重新整理會拆掉整個頁面的 JavaScript heap，state 變回初始值。localStorage 與有到期時間的 cookie 寫在硬碟，才會留下來。所以頁面載入時要呼叫換發端點拿回 Access Token。</div></li>
+
 </ol>
+</article>
+
+<article class="card">
+<h2 id="s14">14. 資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">fetch credentials 三個值與預設值</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/credentials" target="_blank" rel="noopener">MDN Request.credentials</a></td><td>頁面最後修改 2025-05-19，2026-12-01 查證</td></tr>
+<tr><th scope="row">Domain、Path、Secure 的比對規則</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie" target="_blank" rel="noopener">MDN Set-Cookie</a></td><td>頁面最後修改 2026-09-01，2026-12-01 查證</td></tr>
+<tr><th scope="row">cookie 不分 port</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6265#section-8.5" target="_blank" rel="noopener">RFC 6265 §8.5</a></td><td>2011，現行 cookie 標準</td></tr>
+<tr><th scope="row">Refresh Token 只送授權伺服器、token endpoint、grant_type=refresh_token</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6749" target="_blank" rel="noopener">RFC 6749 §1.5、§3.2、§6</a></td><td>2012，現行 OAuth 2.0 標準，2026-12-01 查證</td></tr>
+<tr><th scope="row">Bearer 標頭</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a></td><td>2012，現行標準</td></tr>
+<tr><th scope="row">OAuth 安全最佳實務（rotation 等）</th><td><a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a></td><td>2025-01，BCP 240，更新（不取代）6749、6750、6819，2026-12-01 查證</td></tr>
+<tr><th scope="row">token 放網址：§2.3 SHOULD NOT、§5.3 歷史紀錄與伺服器日誌</th><td><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750 §2.3、§5.3</a></td><td>2012-10，逐字讀取於 2026-12-01；RFC 9700 的 MUST NOT 只讀到摘要</td></tr>
+<tr><th scope="row">Referer 標頭內容；Referrer-Policy 預設與各政策送什麼</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy" target="_blank" rel="noopener">MDN Referrer-Policy</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer" target="_blank" rel="noopener">MDN Referer</a></td><td>Referrer-Policy 頁面標示 2026-09-04（讀到約 39.9k／55.9k 字，指令與範例在讀到的部分），Referer 頁面標示 2025-12-03，2026-12-01 查證</td></tr>
+<tr><th scope="row">OAuth 2.1 草案</th><td><a href="https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1" target="_blank" rel="noopener">draft-ietf-oauth-v2-1</a></td><td>2026-10 為 draft-17，標示若通過將取代 6749、6750，2026-12-01 查證</td></tr>
+</tbody>
+</table>
 </article>
 
 <footer>Cookie 與 Session 互動版 · 2026-11-11 · <span class="wikilink">[[00-閱讀順序]]</span></footer>

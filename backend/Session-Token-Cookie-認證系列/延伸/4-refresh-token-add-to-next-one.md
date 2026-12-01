@@ -1,7 +1,7 @@
 # 在 next-one 加入 Refresh Token
 
 本篇重點：步驟 1–7，重點 a–f，共 6 個
-設計日期：2026-11-05，只是設計與範例程式，尚未寫進專案
+設計日期：2026-11-05。2026-11-30 已實作在 next-one 的分支 `feat/refresh-token`（尚未 push、尚未合併），與設計不同的地方：Refresh cookie 的 `path` 是 `/api`（登出路由分散，要讀得到 cookie 才能在資料庫作廢；可評估收緊為 `/api/auth`）、cookie 用 `sameSite: strict`、兩個分頁同時換發回 409 並用 10 秒寬限期。後續問題見 [[2026-11-30-next-one-登入與RefreshToken重要問題]]
 相關筆記：[[3-jwt-session-login-to-verify-walkthrough]]、[[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]、[[6-next-one-jwt-session-review]]、[[6-BLACKLIST_TOKEN_MANAGEMENT_GUIDE]]
 
 ## a. 要改成什麼樣
@@ -246,7 +246,7 @@ export const fetcher = async (url) => {
 | access 壽命 | 5–15 分鐘 | 被偷的最大傷害時間 |
 | refresh 壽命 | 7–30 天 | 使用者多久不來才需重新登入 |
 | 輪替 | 每次 refresh 都換 | 才能偵測盜用 |
-| 清理 | 排程刪 `expiresAt` 已過的列 | 專案已有 cron（commit `crons`），可加一支 |
+| 清理 | 排程刪 `expiresAt` 已過的列；**不要刪**「已作廢但還沒過期」的列 | 每次登入與換發都新增一列，只增不減；已過期的 token 不可能再換發，留著只占空間。已作廢但未過期的列要留著，重用偵測要靠它查到「這顆用過了」。專案已有 cron（commit `crons`），可加一支 |
 
 ## f. 實作順序與影響範圍
 

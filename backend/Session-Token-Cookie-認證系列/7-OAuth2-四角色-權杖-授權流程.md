@@ -21,9 +21,11 @@ updated: 2026-11-21
 | 角色 | 說明 | 在 next-one 的對應 |
 |---|---|---|
 | Resource Owner（資源擁有者） | 通常是使用者，擁有受保護的資料並決定是否授權 | 使用網站的人 |
-| Client（用戶端） | 要求存取資源的應用程式（網站、App、後端服務） | next-one 網站 |
+| Client（用戶端） | 要求存取資源的應用程式（網站、App、後端服務） | next-one 的後端：LINE 登入時，向 LINE 權杖端點 POST 的是後端，不是瀏覽器（見 [[9-授權伺服器-Authorization-Server-互動版]]） |
 | Authorization Server（授權伺服器） | 驗證身分、取得使用者同意、核發權杖 | Google 登入與同意畫面 |
 | Resource Server（資源伺服器） | 儲存並保護資源，驗證 access token 後提供資料 | Google Calendar API |
+
+上表「在 next-one 的對應」指 Google 登入與 Calendar 授權。LINE 登入同理（LINE 是授權伺服器）；next-one 自己的 `/api/auth/*` 是自家的 token 發行者，不是標準授權伺服器。授權伺服器的完整介紹見 [[9-授權伺服器-Authorization-Server-互動版]]。
 
 ## 3. 關鍵權杖與概念
 
@@ -42,6 +44,8 @@ updated: 2026-11-21
 | Device Authorization（裝置授權） | 電視、機上盒等輸入受限的裝置 | 現行 |
 | Implicit | 舊的前端流程 | 安全性較弱，現代實作不建議 |
 | Resource Owner Password Credentials | 直接把帳密交給 Client | 安全性較弱，現代實作不建議 |
+
+> 🔁 複習：授權碼流程有兩次瀏覽器跳轉——Client 把瀏覽器導到授權伺服器、授權伺服器把瀏覽器導回 `redirect_uri`。兩次都是跨站請求，也都是頂層導航的 GET，所以雙方網站上 SameSite=Lax 的 cookie 都會被帶上，Strict 的 cookie 在這兩下都不帶。見 [[2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer]] 第三節。
 
 ## 5. 授權與驗證的關係
 

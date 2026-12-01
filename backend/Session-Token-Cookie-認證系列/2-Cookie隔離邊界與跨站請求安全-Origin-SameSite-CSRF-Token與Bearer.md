@@ -15,19 +15,21 @@ updated: 2026-11-30
 >
 > 這篇要回答的是四個很容易混在一起的問題：<mark style="background: #FFF3A3A6;">不同網站的 Cookie 同名會不會打架</mark>、<mark style="background: #FFF3A3A6;">SameSite 到底在管什麼</mark>、<mark style="background: #FFF3A3A6;">為什麼「藏起 Endpoint」不算防禦</mark>、以及 <mark style="background: #FFF3A3A6;">Cookie 自動夾帶跟 Bearer 手動夾帶的風險為什麼是相反的</mark>。
 
-![CSRF 攻擊流程與兩種攜帶身分方式的風險對照圖：上半說明 evil.com 如何借用受害者瀏覽器自動夾帶的 Cookie 發動請求，下半對照 Cookie 自動夾帶（主要風險 CSRF）與 Authorization Bearer 手動夾帶（主要風險 XSS）](../obsidian-attachment/學習資安_圖解_CSRF流程-Cookie自動夾帶vs-Bearer手動夾帶_2026-09-01.svg)
+![CSRF 攻擊流程與兩種攜帶身分方式的風險對照圖：上半說明 evil.com 如何借用受害者瀏覽器自動夾帶的 Cookie 發動請求，下半對照 Cookie 自動夾帶（主要風險 CSRF）與 Authorization Bearer 手動夾帶（主要風險 XSS）](../../obsidian-attachment/學習資安_圖解_CSRF流程-Cookie自動夾帶vs-Bearer手動夾帶_2026-09-01.svg)
 
 ## 重點整理
 
 ### 一、Cookie 的儲存邊界：Origin 而不是名稱
 
-(a) <mark style="background: #ADCCFFA6;">Origin（來源）</mark>是瀏覽器安全模型的基本單位，由三件事組成：<mark style="background: #ADCCFFA6;">Protocol（協定，如 `https`）＋ Domain（網域）＋ Port（連接埠）</mark>。三者全部相同才算同源。
+(a) <mark style="background: #ADCCFFA6;">Origin（來源）</mark>是瀏覽器安全模型的基本單位，由三項組成：<mark style="background: #ADCCFFA6;">scheme（協定）＋ hostname（完整主機名稱）＋ port（連接埠）</mark>。三項全部相同才算同源（MDN Glossary〈Origin〉）。scheme 是 `://` 前面的整個字（例如 `https`），不是其中的 s。網址結構圖與 scheme、預設 port、子網域順序的說明，見互動版 HTML 的 (a)。
 
 (b) <mark style="background: #BBFABBA6;">不同網站的 Cookie 同名完全不會衝突。</mark>`a.com` 設一支叫 `token` 的 Cookie，`b.com` 也設一支叫 `token`，瀏覽器內部會把它們分別放進各自的 Domain 桶子裡。`a.com` 讀不到也蓋不掉 `b.com` 的那一支。
 
 (c) 決定一支 Cookie「存到哪、要不要送出去」的是它的 <mark style="background: #ADCCFFA6;">`Domain`</mark> 與 <mark style="background: #ADCCFFA6;">`Path`</mark> 兩個屬性，跟名稱撞不撞沒有關係。
 
-(d) <mark style="background: #FF5582A6;">SameSite 不是用來劃分網域、也不是用來解決同名衝突的。</mark>這是最常見的誤解。`SameSite`（`Strict` ／ `Lax` ／ `None`）管的是<mark style="background: #BBFABBA6;">「當這個請求是從別的站發起的時候，瀏覽器要不要幫忙把這支 Cookie 塞進 Header」</mark>，目的是防 CSRF 與保護隱私。
+(d) <mark style="background: #FF5582A6;">SameSite 不是用來劃分網域、也不是用來解決同名衝突的。</mark>這是最常見的誤解。SameSite 是 Set-Cookie 的一個屬性，寫在 cookie 身上，值有 `Strict`、`Lax`、`None` 三種。瀏覽器每次要送出請求時，會比較兩個 site：<mark style="background: #BBFABBA6;">發出這個請求的網頁的 site（發起者），和請求目標網址的 site（目標）</mark>。兩者不同，這個請求就是跨站請求，SameSite 的值決定這支 cookie 在跨站請求裡要不要放進 `Cookie` 標頭。兩者相同（同站請求）時，三個值都會放。目的是防 CSRF 與保護隱私。
+
+(d-1) 「發起者與目標」圖、`Set-Cookie` 與 `Cookie` 標頭的實測對照、哪些 cookie 會放進標頭的流程圖，以及 (d-2) 的 URL 結構圖（hostname、site、origin 各包含網址的哪一段），以同資料夾的互動版 HTML 為主，這份 md 不重複。
 
 (d-2) SameSite 的 <mark style="background: #ADCCFFA6;">site（網站）</mark>不是 hostname，也不是 origin。MDN 定義：site 由<mark style="background: #ADCCFFA6;">可註冊網域（registrable domain）</mark>決定，也就是 Public Suffix List 的一筆，加上它前面那一段（例如 `theguardian.co.uk`、`bookshop.org`）。
 	所以換了 hostname 不一定是跨站：`app.example.com` 呼叫 `api.example.com` 是同 site，SameSite 不會限制。
