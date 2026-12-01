@@ -2,7 +2,6 @@
 title: "useCallback：函式身分與元件掛載卸載"
 tags: [react, hooks, useCallback, mount, unmount]
 ---
-
 # useCallback：要看懂它，得先看懂元件的「掛載」與「卸載」
 
 > 來源情境：2026-10-26，讀 `use-slide-deck.js` 時卡在 `deckRef.current` 一開始是 `null`、`goTo` 為什麼要包 `useCallback`
@@ -10,7 +9,9 @@ tags: [react, hooks, useCallback, mount, unmount]
 
 ---
 
-## 一、結論
+## const cahcedFn = useCallback(fn, deps)
+- const cahcedFn = useCallback(fn, deps)每次都被重新evalute，每每估值一次函式表達式就new一個新的函式物件，而且他還必包closure那一次render的props/state，所以本質上真的是不同物件。
+- arrow function 每次render還是會被new出來，但是useCallback比對依賴陣列沒有變，把上次快取的那個還給我丟掉這次新new的。
 
 `useCallback`：**同一個元件實例**、**依賴沒變**時，拿到**同一個函式物件**。
 

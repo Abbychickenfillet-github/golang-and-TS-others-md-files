@@ -34,7 +34,7 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <table>
 <thead><tr><th>你問的問題</th><th>一句答案</th><th>在哪一節</th></tr></thead>
 <tbody>
-<tr><th scope="row">Promise 解析後會變成 Response？</th><td>Promise 不會「變成」Response。fulfilled 時，Promise 帶著的值是一個 Response 物件</td><td>第 1 節</td></tr>
+<tr><th scope="row">Promise 解析後會變成 Response？</th><td>A Promise that resolves to a Response object（MDN <code>Window.fetch()</code> 的 Return value 原文，意思見第 1 節）</td><td>第 1 節</td></tr>
 <tr><th scope="row">res.ok 為 true 是 2xx～3xx？</th><td>只有 200～299。3xx 不是 ok</td><td>第 2 節</td></tr>
 <tr><th scope="row">網路請求狀態碼有哪些？</th><td>五大類，1xx 到 5xx，常用碼見表</td><td>第 2 節</td></tr>
 <tr><th scope="row">demo 為什麼要寫 /slow、/missing？</th><td>每個路徑都是為了證明 fetch 的一種行為</td><td>第 3 節</td></tr>
@@ -45,6 +45,53 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <h2>1. fetch 的 Promise 解析成什麼</h2>
 <p class="bridge">先從你的第一句話開始：fetch 回傳 Promise，「成功解析」之後手上拿到的東西是什麼？它是在哪個時間點拿到的？</p>
 <p><code>fetch(url)</code> 立刻回傳一個 pending 的 Promise。伺服器的<strong>標頭（header）</strong>一到，這個 Promise 變成 fulfilled，<strong>值是一個 <code>Response</code> 物件</strong>。Response 物件上有 <code>status</code>（狀態碼數字）、<code>ok</code>（布林值）、<code>headers</code>，還有讀內容的方法 <code>json()</code>、<code>text()</code>。</p>
+<p><strong>為什麼可以這樣說（證據）：</strong><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch" target="_blank" rel="noopener">MDN Window.fetch()</a> 的 Return value 寫「A Promise that resolves to a Response object」（頁面最後修改 2025-12-16）。「變成 Response」這個說法容易讓人以為變數 <code>p</code> 從此就是 Response，實際上 <code>p</code> 永遠還是 Promise，只是 <code>await p</code> 拿到的值是 Response。實測（見下方輸出最後一行）：<code>p instanceof Promise</code> 是 true、<code>r instanceof Response</code> 是 true、<code>p === r</code> 是 false。</p>
+
+<h3>resolves to 是什麼意思？await、json() 跟原本的 Promise 有什麼關係</h3>
+<p class="bridge">上面一直說「Promise 帶著一個值」。這一小節先講「帶著值」的英文原話是什麼意思，再接上 <code>await</code> 與 <code>res.json()</code>，把整條鏈串起來。</p>
+<p><strong>resolves to</strong> 是 Promise 的用語，意思是「完成時，結果值是……」。"A Promise that resolves to a Response object" 直譯是「一個最後會以 Response 物件為結果的 Promise」。白話：Promise 像取餐號碼牌，叫到號（完成）時領到的餐（值）是 Response。⚠️ 嚴格說 resolved 與 fulfilled 有細微差別，本篇不展開，當成「完成並帶著值」。</p>
+<p>你問的 <code>parse()</code>，我理解成 <code>res.json()</code>：它把回應的內容讀完，再解析成 JavaScript 物件。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a> 的 Return value 是 "A Promise that resolves to a JavaScript object"，也就是<strong>另一個新的 Promise</strong>，跟 <code>fetch()</code> 回傳的那個不是同一個。整條鏈是這樣：</p>
+
+<figure class="fig">
+<svg viewBox="0 0 820 200" role="img" aria-label="fetch、await、json 的 Promise 鏈" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="ch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub)"/></marker></defs>
+<g style="font-size:14px;text-anchor:middle;fill:var(--ink)">
+<!-- 起點：呼叫 fetch -->
+<rect x="10" y="62" width="100" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="60" y="95">fetch(url)</text>
+<line x1="110" y1="90" x2="140" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/>
+<!-- Promise A：圓角框＝Promise -->
+<rect x="140" y="55" width="140" height="70" rx="16" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="210" y="80">Promise A</text><text x="210" y="99" style="font-size:12px">標頭到達時完成</text><text x="210" y="116" style="font-size:12px">值＝Response</text>
+<line x1="280" y1="90" x2="330" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="305" y="78" style="font-size:12px">await A</text>
+<!-- res：直角框＝一般的值 -->
+<rect x="330" y="62" width="110" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="385" y="85">res</text><text x="385" y="104" style="font-size:12px">Response 物件</text>
+<line x1="440" y1="90" x2="490" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="465" y="78" style="font-size:12px">res.json()</text>
+<!-- Promise B -->
+<rect x="490" y="55" width="140" height="70" rx="16" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="560" y="80">Promise B</text><text x="560" y="99" style="font-size:12px">內容讀完並解析後完成</text><text x="560" y="116" style="font-size:12px">值＝JS 物件</text>
+<line x1="630" y1="90" x2="680" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="655" y="78" style="font-size:12px">await B</text>
+<rect x="680" y="62" width="120" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="740" y="85">data</text><text x="740" y="104" style="font-size:12px">JS 物件</text>
+<!-- 說明 -->
+<text x="410" y="165" style="font-size:13px;fill:var(--sub)">圓角框＝Promise（等待中的承諾），直角框＝已經拿到的值。A 與 B 是兩個不同的 Promise。</text>
+</g></svg>
+<figcaption>await 不產生新的 Promise，只是把 Promise 完成後的值取出來。json() 才會產生新的 Promise B。</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>變數</th><th>是什麼</th><th>什麼時候完成</th><th>值</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>p</code>（Promise A）</th><td><code>fetch(url)</code> 回傳的</td><td>標頭到達</td><td>Response 物件</td></tr>
+<tr><th scope="row"><code>res</code></th><td><code>await p</code> 的結果</td><td>（不是 Promise，已經是值）</td><td>Response 物件，有 <code>status</code>、<code>ok</code>、<code>headers</code></td></tr>
+<tr><th scope="row"><code>q</code>（Promise B）</th><td><code>res.json()</code> 回傳的</td><td>內容全部到齊，且解析成物件</td><td>JS 物件（或陣列、字串、數字）</td></tr>
+<tr><th scope="row"><code>data</code></th><td><code>await q</code> 的結果</td><td>（不是 Promise，已經是值）</td><td>JS 物件</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>問題</th><th>答案</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>await</code> 做了什麼</th><td>等 Promise 完成，取出它的完成值。它不改變原本那個 Promise，<code>await p</code> 之後 <code>p</code> 仍然是 Promise（實測 true）</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a>：「wait for a Promise and get its fulfillment value」</td></tr>
+<tr><th scope="row"><code>res.json()</code> 做了什麼</th><td>讀完內容並解析成 JS 物件，回傳新的 Promise B（實測 <code>pA === pB</code> 是 false）</td><td>MDN Response.json()：「reads it to completion」，回傳 resolves to a JavaScript object</td></tr>
+<tr><th scope="row"><code>res.json()</code> 跟 <code>JSON.parse()</code> 的差別</th><td><code>JSON.parse(字串)</code> 是同步的，直接回傳物件；<code>res.json()</code> 要先等內容讀完，所以是非同步、回傳 Promise</td><td>前者是 JavaScript 內建函式，後者是 Response 的方法</td></tr>
+<tr><th scope="row">可以讀兩次嗎</th><td>不行。內容讀走一次就沒了，第二次讀會丟 <code>TypeError: Body is unusable: Body has already been read</code>（實測，<code>res.bodyUsed</code> 變 true）</td><td>本篇實驗 8</td></tr>
+</tbody></table>
 
 <figure class="fig">
 <svg viewBox="0 0 700 690" role="img" aria-label="fetch 流程圖：從呼叫 fetch 到 res.ok 判斷" style="width:100%;height:auto;display:block;max-width:100%">
@@ -90,7 +137,12 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 不跟轉址：status=302 ok=false
 連不上：Promise rejected，TypeError: fetch failed
 完整網址：http://127.0.0.1:52611/slow
-相對網址：TypeError: Failed to parse URL from flowers.jpg</pre>
+相對網址：TypeError: Failed to parse URL from flowers.jpg
+p 是 Promise：true；r 是 Response：true；p 與 r 是同一個東西：false
+pA 與 pB 是同一個 Promise：false；pB 是 Promise：true；dataB={"name":"Abby","score":100}
+await 之後 pA 仍是 Promise：true；resA.bodyUsed（內容已被讀走）=true
+第二次讀同一個 Response 的內容：TypeError: Body is unusable: Body has already been read
+Date.now()＝1795856727959；轉成日期＝2026-11-28T09:05:27.962Z</pre>
 
 <h2>2. res.ok 與 HTTP 狀態碼</h2>
 <p class="bridge">第 1 節的流程圖有一個菱形「res.ok？」。這一節回答它到底怎麼判斷，以及你問的「狀態碼有哪些」。</p>
@@ -137,6 +189,36 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <tr><th scope="row">3. 開始收請求</th><td><code>server.listen(埠號)</code></td><td>真正占用連接埠，這之後才有人連得進來</td></tr>
 </tbody></table>
 <p>Express、Next.js 自訂伺服器這類框架，底層也是這一套，只是幫你包了路由與中介層。來源：<a href="https://nodejs.org/api/http.html#httpcreateserveroptions-requestlistener" target="_blank" rel="noopener">Node.js http.createServer</a>（查證 2026-11-28，頁面顯示 v26.13.1 文件）。</p>
+
+<h3>demo 逐行補充：listen、new Promise、Date.now</h3>
+<p class="bridge">createServer 只造出伺服器，要接著 <code>listen</code> 才會開始收請求。demo 的第 27 行把 listen 包進 Promise，第 30 行用 <code>Date.now()</code> 計時，這三樣是下面三張表的主題。</p>
+
+<table>
+<thead><tr><th>listen 的位置</th><th>demo 傳的值</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">第 1 個：port（連接埠號）</th><td><code>0</code></td><td>0＝讓作業系統挑一個沒人用的埠。挑到幾號，等開始監聽後用 <code>server.address().port</code> 讀（Node 文件）</td></tr>
+<tr><th scope="row">第 2 個：host（主機位址）</th><td><code>'127.0.0.1'</code></td><td>只接受從這台電腦本身來的連線。省略的話，會聽 <code>::</code> 或 <code>0.0.0.0</code>，其他機器也連得進來</td></tr>
+<tr><th scope="row">第 3 個：callback（回呼函式）</th><td><code>ok</code>（vault 版叫 <code>done</code>）</td><td>開始監聽成功後，Node 呼叫它一次</td></tr>
+</tbody></table>
+<p><code>127.0.0.1</code> 是不是 localhost？可以這樣記：<strong>127.0.0.1 是「位址」（IPv4 的回送位址，loopback，封包不會離開這台電腦），localhost 是「名稱」，通常會被解析成 127.0.0.1</strong>。所以效果上等於 localhost，但一個是數字、一個是名字（⚠️ localhost 的解析方式是一般知識，沒有重讀文件）。</p>
+
+<table>
+<thead><tr><th>寫法的哪一部分</th><th>它是什麼</th><th>為什麼這樣寫</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>new Promise((ok) =&gt; ...)</code> 裡的 <code>ok</code></th><td>只是參數名稱。Promise 的建構函式會把一個「讓這個 Promise 成功」的函式（通常叫 <code>resolve</code>）交給你，<code>ok</code> 就是這個函式</td><td><strong>跟 <code>response.ok</code> 完全無關</strong>。名字可以隨便取，叫 <code>done</code>、<code>resolve</code> 都行；demo 取 <code>ok</code> 容易誤導，vault 版改成 <code>done</code></td></tr>
+<tr><th scope="row"><code>server.listen(0, '127.0.0.1', ok)</code></th><td>listen 是「回呼風格」：開始監聽後，呼叫你給它的函式</td><td>把 <code>ok</code> 當回呼交給 listen；Node 在監聽成功時呼叫 <code>ok()</code>，Promise 就變 fulfilled</td></tr>
+<tr><th scope="row"><code>await new Promise(...)</code></th><td><code>await</code> 只會等 Promise，不會等回呼</td><td>所以先包成 Promise，<code>await</code> 才能等到「開始監聽」才往下走，之後 <code>server.address().port</code> 才讀得到埠號</td></tr>
+</tbody></table>
+<p>這個「把回呼風格包成 Promise」的做法，白話就是：<strong>把「做完會通知我」改成「做完會給我一張取餐號碼牌」</strong>，讓 <code>await</code> 能用。⚠️ Promise 建構函式的細節是一般知識，這次靠 demo 實跑確認行為，沒有重讀 MDN Promise 頁。</p>
+
+<table>
+<thead><tr><th>Date.now() 的項目</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">是什麼</th><td><code>Date</code> 的靜態方法（不用 <code>new</code>，直接 <code>Date.now()</code> 呼叫），回傳「從 1970-01-01 00:00:00 UTC（稱為 epoch，紀元）到現在」經過的毫秒數（MDN）</td></tr>
+<tr><th scope="row">實測</th><td><code>Date.now()</code> 得到 <code>1795856727959</code>，轉成日期是 <code>2026-11-28T09:05:27.962Z</code></td></tr>
+<tr><th scope="row">demo 怎麼用</th><td><code>t0 = Date.now()</code> 記起跑點；<code>ms = () =&gt; Date.now() - t0</code> 每次呼叫都重新取「現在」再減起跑點，就得到經過幾毫秒。寫成函式是因為要每次重算；寫成 <code>const ms = Date.now() - t0</code> 只會算一次，之後永遠不變</td></tr>
+<tr><th scope="row">精度</th><td>一律是整數毫秒，解析度 1ms；瀏覽器為了防止計時攻擊與指紋辨識，可能降低精度。要更精細的計時，MDN 建議用 <code>performance.now()</code></td></tr>
+</tbody></table>
 
 <h3>兩個長得一樣的 req.url</h3>
 <p class="bridge">demo 裡的 <code>req.url</code>，跟你接下來要查的 <code>Request.url</code> 名字相同、東西不同，很容易搞混，先分清楚。</p>
@@ -224,6 +306,11 @@ self.addEventListener('fetch', (event) => {
 <tr><th scope="row">相對網址補成絕對網址</th><td>本篇實測（在 MDN 頁面的瀏覽器環境與 Node 各跑一次）</td><td>實測 2026-11-28</td></tr>
 <tr><th scope="row">Service Worker 概念、生命週期、限制</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN Service Worker API</a></td><td>查證 2026-11-28（頁面長，生命週期之後的段落沒讀完）</td></tr>
 <tr><th scope="row">狀態碼名稱與分類</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">MDN HTTP response status codes</a></td><td>查證 2026-11-28</td></tr>
+<tr><th scope="row">fetch 回傳「resolves to a Response」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch" target="_blank" rel="noopener">MDN Window.fetch()</a></td><td>MDN 頁面最後修改 2025-12-16；查證 2026-11-28</td></tr>
+<tr><th scope="row">res.json() 回傳「resolves to a JavaScript object」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a></td><td>MDN 頁面最後修改 2025-08-19；查證 2026-11-28</td></tr>
+<tr><th scope="row">await 取出 Promise 的完成值</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a></td><td>MDN 頁面最後修改 2026-11-23；查證 2026-11-28</td></tr>
+<tr><th scope="row">Date.now()</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/now" target="_blank" rel="noopener">MDN Date.now()</a></td><td>MDN 頁面最後修改 2026-10-26；查證 2026-11-28</td></tr>
+<tr><th scope="row">server.listen 的參數、埠號 0</th><td><a href="https://nodejs.org/api/net.html#serverlistenport-host-backlog-callback" target="_blank" rel="noopener">Node.js net.Server.listen</a></td><td>頁面顯示 v26.13.1；查證 2026-11-28</td></tr>
 <tr><th scope="row">createServer、message.url</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js HTTP 文件</a></td><td>頁面顯示 v26.13.1；查證 2026-11-28</td></tr>
 <tr><th scope="row">⚠️ 未重讀：Request 其他屬性、manual 轉址在瀏覽器的表現、Service Worker 事件循環</th><td>一般知識</td><td>待查證</td></tr>
 </tbody></table>

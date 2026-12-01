@@ -23,6 +23,9 @@ function makeServer() {
     } else if (req.url === '/redirect') {
       res.writeHead(302, { Location: '/slow' }) // 302＝暫時轉址，Location 標頭告訴 client「請改去 /slow」
       res.end() // 轉址回應不需要內容，直接結束
+    } else if (req.url === '/json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }) // 回 JSON 內容，給實驗 8 用
+      res.end(JSON.stringify({ name: 'Abby', score: 100 })) // 內容是一段 JSON 字串
     } else {
       res.writeHead(404, { 'Content-Type': 'text/plain' }) // 其他路徑一律 404：伺服器有回話，但說找不到
       res.end('not found') // 送出內容並結束
@@ -70,6 +73,27 @@ async function main() {
   } catch (err) {
     console.log(`相對網址：${err.name}: ${err.message}`) // 預期 TypeError: Failed to parse URL（瀏覽器裡則會補成完整網址）
   }
+
+  // 實驗 6：Promise 與 Response 是兩個不同的物件（回答「Promise 會變成 Response 嗎」）
+  const p = fetch(`${base}/missing`) // 還沒 await：p 是 Promise 本身
+  const r = await p // await 之後拿到的是 Promise「帶著的值」，也就是 Response 物件
+  console.log(`p 是 Promise：${p instanceof Promise}；r 是 Response：${r instanceof Response}；p 與 r 是同一個東西：${p === r}`) // 預期 true true false
+
+  // 實驗 8：await 與 json() 各自對應「不同的」Promise（回答「await、parse 跟原本的 Promise 有什麼關係」）
+  const pA = fetch(`${base}/json`) // Promise A：標頭到達時完成，值是 Response 物件
+  const resA = await pA // await 取出 A 的值，也就是 Response；A 本身不會被改變
+  const pB = resA.json() // Promise B：讀完內容並 parse 成 JS 物件後才完成；這是一個新的 Promise，不是 A
+  const dataB = await pB // await 取出 B 的值，也就是 JS 物件
+  console.log(`pA 與 pB 是同一個 Promise：${pA === pB}；pB 是 Promise：${pB instanceof Promise}；dataB＝${JSON.stringify(dataB)}`) // 預期 false true {"name":"Abby","score":100}
+  console.log(`await 之後 pA 仍是 Promise：${pA instanceof Promise}；resA.bodyUsed（內容已被讀走）＝${resA.bodyUsed}`) // 預期 true true
+  try {
+    await resA.json() // 同一個 Response 的內容只能讀一次，第二次讀會失敗
+  } catch (err) {
+    console.log(`第二次讀同一個 Response 的內容：${err.name}: ${err.message}`) // 預期 TypeError: Body is unusable
+  }
+
+  // 實驗 7：Date.now() 是「從 1970-01-01 00:00:00 UTC 到現在」經過的毫秒數
+  console.log(`Date.now()＝${Date.now()}；轉成日期＝${new Date(Date.now()).toISOString()}`) // 一個很大的整數，與對應的 UTC 時間
 
   server.close() // 不再接受新連線
   server.closeAllConnections?.() // 把還連著的連線也關掉，程式才能結束；問號表示「這個方法存在才呼叫」
