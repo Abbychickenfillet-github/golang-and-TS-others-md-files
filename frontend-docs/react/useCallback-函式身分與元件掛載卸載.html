@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>useCallback 函式身分與元件掛載卸載</title>
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#23303b;--muted:#6b7b88;--line:#e4e8ec;--accent:#3f6f8f;--accent-soft:#eaf2f7;
+--hl-core:#FFF3A3;--hl-warn:#FF5582;--hl-ok:#BBFABB;--hl-term:#ADCCFF;--hl-data:#FFB8EB;--hl-note:#D2B3FF}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.75;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",-apple-system,"Segoe UI",sans-serif;font-size:16.5px}
+.wrap{max-width:none;margin:0;padding:26px 30px 80px}
+.layout{display:flex;gap:28px;align-items:flex-start}
+.content{flex:1 1 auto;min-width:0}
+.toc{position:sticky;top:18px;flex:0 0 270px;max-height:calc(100vh - 36px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 14px;font-size:.86rem}
+.toc h4{margin:0 0 10px;font-size:.74rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.toc ol{list-style:none;padding:0;margin:0}
+.toc a{display:block;padding:5px 10px;border-radius:8px;color:var(--ink);text-decoration:none;border-left:2px solid transparent;transition:.15s;line-height:1.35}
+.toc a:hover{background:var(--accent-soft)}
+.toc a.active{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent);font-weight:600}
+header.hero{background:linear-gradient(135deg,#eef4f8,#f8f4ee);border:1px solid var(--line);border-radius:16px;padding:24px 26px;margin-bottom:18px}
+header.hero h1{margin:0 0 10px;font-size:1.5rem;font-family:"Noto Serif TC",Georgia,serif;color:#1d2b36}
+.pills{display:flex;flex-wrap:wrap;gap:7px}
+.pill{background:var(--accent-soft);color:var(--accent);border:1px solid #d5e3ec;border-radius:999px;padding:3px 11px;font-size:.78rem}
+.meta{font-size:.84rem;color:var(--muted);margin-top:10px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.toolbar button{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:.85rem;cursor:pointer;color:var(--ink);font-family:inherit}
+.toolbar button:hover{background:var(--accent-soft)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 20px;font-size:.74rem;color:var(--muted)}
+.legend span{padding:2px 9px;border-radius:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:18px}
+.card>h2:first-child{margin-top:0}
+h2{font-size:1.24rem;margin:30px 0 12px;padding-bottom:9px;border-bottom:2px solid var(--accent-soft);font-family:"Noto Serif TC",Georgia,serif;color:#1d2b36;scroll-margin-top:16px}
+h3{font-size:1.04rem;margin:20px 0 9px;color:#2c4a5e}
+.aside-tag{display:inline-block;font-size:.72rem;background:#f0ece4;color:#6b5c42;border-radius:6px;padding:1px 8px;margin-left:8px;vertical-align:middle}
+p{margin:10px 0}ul,ol{padding-left:1.5em}li{margin:5px 0}
+code{background:#eef1f4;padding:2px 6px;border-radius:5px;font-size:.88em;font-family:"JetBrains Mono",Consolas,monospace}
+pre{background:#1f2933;color:#e6edf3;padding:15px 17px;border-radius:11px;overflow-x:auto;font-size:.85rem;line-height:1.6;margin:13px 0}
+pre code{background:none;color:inherit;padding:0}.cmt{color:#8fa3b0}
+table{border-collapse:collapse;width:100%;margin:15px 0;font-size:.9rem;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft);color:#2c4a5e;font-weight:600;white-space:nowrap}
+tbody tr:nth-child(even){background:#fafbfc}
+blockquote{margin:14px 0;padding:11px 16px;background:#f6f8fa;border-left:4px solid var(--accent);border-radius:0 8px 8px 0;color:#41525f}
+blockquote p{margin:5px 0}
+.plain{color:#5a6b76;font-size:.93em;margin:6px 0 12px;padding-left:12px;border-left:3px solid #d8e2e9}
+.plain b{color:#3d5567}
+.diagram{background:#fcfdfe;border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;text-align:center}
+.diagram svg{max-width:100%;height:auto}
+.cap{font-size:.8rem;color:var(--muted);margin-top:8px}
+mark.hl{padding:1px 3px;border-radius:4px;cursor:pointer;transition:.18s;color:inherit}
+mark.hl-core{background:var(--hl-core)}mark.hl-warn{background:var(--hl-warn);color:#4a0a1c}
+mark.hl-ok{background:var(--hl-ok)}mark.hl-term{background:var(--hl-term)}mark.hl-data{background:var(--hl-data)}mark.hl-note{background:var(--hl-note)}
+mark.hl.masked{color:transparent!important;background:#c9d2d8!important;user-select:none}
+mark.hl.masked::after{content:"?";color:#5c6b76;font-weight:700;position:absolute;margin-left:-.8em}
+.wikilink{background:#f0ece4;border-bottom:1px solid #d8cfbe;padding:1px 6px;border-radius:5px;font-size:.93em;color:#6b5c42}
+.quiz{background:linear-gradient(180deg,#fdfcfa,#f9fbfc)}
+.qlist>li{margin:16px 0;padding-bottom:12px;border-bottom:1px dashed var(--line)}.qlist>li:last-child{border-bottom:none}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.btns button{background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 15px;cursor:pointer;font-size:.85rem;font-family:inherit}
+.btns button.good{background:#d8f5dd;border-color:#9fd8ab}.btns button.bad{background:#ffdde4;border-color:#f3a8b9}
+.fb{display:none;margin-top:9px;padding:10px 14px;background:#eef4f8;border-left:3px solid var(--accent);border-radius:0 7px 7px 0;font-size:.9rem;color:#3d5567}
+.fb.show{display:block}
+footer{text-align:center;color:var(--muted);font-size:.8rem;margin-top:40px;padding-top:18px;border-top:1px solid var(--line)}
+@media(max-width:860px){.wrap{padding:16px 14px 60px}.layout{flex-direction:column}.toc{position:static;flex:none;width:100%;max-height:none}}
+@media print{.toolbar,.toc,.quiz{display:none}mark.hl.masked{color:inherit!important;background:var(--hl-core)!important}}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="layout">
+
+<nav class="toc" id="toc"><h4>大綱</h4><ol>
+<li><a href="#s1">1. useCallback 核心:鎖住同一個函式參考</a></li>
+<li><a href="#s2">2. 為什麼每次 render 都是「新函式」</a></li>
+<li><a href="#s3">3. useCallback(fn, deps):fn 就是 callback</a></li>
+<li><a href="#s4">4. 唯一的用處:身分變了的後續反應</a></li>
+<li><a href="#s5">5. 配角:掛載/卸載與 deckRef</a></li>
+<li><a href="#s6">6. 什麼時候 useCallback 會失效</a></li>
+<li><a href="#s7">7. 實例:use-slide-deck 的 goTo</a></li>
+<li><a href="#s8">8. React Compiler(自動 memo)</a></li>
+<li><a href="#s9">9. 常見誤解整理</a></li>
+<li><a href="#s10">10. 自我測驗</a></li>
+<li><a href="#s11">11. 關聯 + 來源</a></li>
+</ol></nav>
+
+<div class="content">
+<header class="hero">
+<h1>useCallback:函式身分與元件掛載卸載</h1>
+<div class="pills"><span class="pill">#react</span><span class="pill">#useCallback</span><span class="pill">#參考相等</span><span class="pill">#Object.is</span><span class="pill">#ReactCompiler</span></div>
+<div class="meta">互動版 · 更新 2026-11-25 · 來源情境:讀 use-slide-deck.js 的 goTo 為何包 useCallback</div>
+</header>
+
+<div class="toolbar"><button id="maskAll">🙈 全部遮起來</button><button id="showAll">👀 全部顯示</button></div>
+<div class="legend">
+<span style="background:#FFF3A3">核心重點</span><span style="background:#FF5582;color:#4a0a1c">警告陷阱</span>
+<span style="background:#BBFABB">正解建議</span><span style="background:#ADCCFF">術語定義</span>
+<span style="background:#FFB8EB">數據補充</span><span style="background:#D2B3FF">次要備註</span>
+<span>　← 點螢光筆可遮</span>
+</div>
+
+<article class="card">
+<h2 id="s1">1. useCallback 核心:鎖住同一個函式參考</h2>
+<p>一句話:<mark class="hl hl-core" tabindex="0">useCallback 不是「記住函式的內容」,是鎖住同一個函式物件的「參考(記憶體位址)」</mark>,讓 React 的參考相等比較通過。</p>
+<p>它成立要三個限定詞,全部跟「元件實例」綁在一起:</p>
+<table>
+<thead><tr><th>限定詞</th><th>意思</th><th>跟掛載/卸載的關係</th></tr></thead>
+<tbody>
+<tr><td><b>同一個元件實例</b></td><td>快取住在這個實例身上</td><td>實例被卸載就整個消失,重新掛載是全新實例,從頭開始</td></tr>
+<tr><td><b>依賴沒變</b></td><td>用 <code>Object.is</code> 逐項比較</td><td>依賴值的壽命也跟實例綁一起</td></tr>
+<tr><td><b>同一個函式物件</b></td><td><mark class="hl hl-core" tabindex="0">比的是記憶體位址,不是長相</mark></td><td>沒快取時,每次 render 都產生一個「長得一樣、身分不同」的新函式</td></tr>
+</tbody>
+</table>
+<p class="plain"><b>白話:</b>函式身分的壽命 ＝ 元件實例的壽命。不知道實例何時出生、何時消失,就判斷不出 useCallback 何時有效、何時白包。</p>
+</article>
+
+<article class="card">
+<h2 id="s2">2. 為什麼每次 render 都是「新函式」</h2>
+<p>這是 <mark class="hl hl-warn" tabindex="0">JavaScript 的行為,跟 React 無關</mark>:</p>
+<div class="diagram">
+<svg viewBox="0 0 780 170" xmlns="http://www.w3.org/2000/svg" font-family="'Noto Sans TC',sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#7d8a94"/></marker></defs>
+<rect x="20" y="30" width="190" height="50" rx="8" fill="#eaf2f7" stroke="#3f6f8f"/><text x="115" y="52" text-anchor="middle" font-size="13" fill="#1d2b36">元件函式再跑一次</text><text x="115" y="70" text-anchor="middle" font-size="11.5" fill="#41525f">（每次 render）</text>
+<line x1="210" y1="55" x2="256" y2="55" stroke="#7d8a94" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="258" y="30" width="230" height="50" rx="8" fill="#fff" stroke="#3f6f8f"/><text x="373" y="52" text-anchor="middle" font-size="12.5" fill="#1d2b36">const fn = () =&gt; {}</text><text x="373" y="70" text-anchor="middle" font-size="11" fill="#6b7b88">這行被重新 evaluate</text>
+<line x1="488" y1="55" x2="534" y2="55" stroke="#7d8a94" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="536" y="30" width="224" height="50" rx="8" fill="#FFF3A3" stroke="#e0a53a"/><text x="648" y="52" text-anchor="middle" font-size="12.5" fill="#1d2b36">new 一個新函式物件</text><text x="648" y="70" text-anchor="middle" font-size="11" fill="#6b5c42">新的記憶體位址</text>
+<text x="390" y="120" text-anchor="middle" font-size="12" fill="#41525f">而且它還閉包(closure)捕捉「那一次 render 的 props / state」→ 本質上真的是不同物件</text>
+<text x="390" y="146" text-anchor="middle" font-size="12.5" fill="#b23">(() =&gt; {}) === (() =&gt; {})  →  false　（長得一樣,身分不同）</text>
+</svg>
+</div>
+<p class="plain"><b>白話:</b>同一段程式碼,每次 render 都「重新 evaluate 一次 function expression」,JS 每次都 new 一個新函式物件。所以沒包 useCallback 時,<code>goTo</code>／<code>handleCheckAuth</code> 每次 render 都是新參考。</p>
+</article>
+
+<article class="card">
+<h2 id="s3">3. <code>useCallback(fn, deps)</code>:fn 就是 callback</h2>
+<pre><code>const cachedFn = useCallback(fn, dependencies)</code></pre>
+<ul>
+<li><code>useCallback</code> ＝ use <b>callback</b>,<mark class="hl hl-core" tabindex="0">第一個參數 <code>fn</code> 就是你要被記住的那個 callback</mark>,<code>cachedFn</code> 是「參考穩定版」。</li>
+<li>第二個參數 <code>deps</code>(依賴陣列):React 每次 render 用 <mark class="hl hl-term" tabindex="0">參考相等(strict equality,實作是 <code>Object.is</code>,約等於 <code>===</code>)</mark>比「這次 deps」vs「上次 deps」。</li>
+<li><mark class="hl hl-ok" tabindex="0">全一樣 → 丟掉這次新 new 的,回傳上次快取的 fn(同參考);有一個變 → 回傳這次傳入的新 fn</mark>。</li>
+</ul>
+<blockquote><p>官方(react.dev):useCallback <b>不會呼叫</b>你的函式,只決定「要拿哪一個函式物件」。<code>useCallback(fn, deps)</code> 等價於 <code>useMemo(() =&gt; fn, deps)</code>。</p></blockquote>
+<p class="plain"><b>Object.is 怎麼比:</b>原始型別(number／string／boolean)比<b>值</b>(<code>1 === 1</code> → true);物件/陣列/函式比<b>參考</b>(<code>{} === {}</code> → false)。所以函式放進 deps,身分變了就被判「依賴變了」。</p>
+</article>
+
+<article class="card">
+<h2 id="s4">4. 唯一的用處:身分變了造成的後續反應</h2>
+<p>useCallback 其實<mark class="hl hl-warn" tabindex="0">沒省下「建立函式」的成本</mark>(那個 fn 每次 render 還是 new 出來再被丟掉),它省的是「<mark class="hl hl-core" tabindex="0">身分變了所引起的連鎖</mark>」。兩個地方會拿函式身分做比較:</p>
+<table>
+<thead><tr><th>比較的人</th><th>情境</th><th>身分變了會怎樣</th></tr></thead>
+<tbody>
+<tr><td><code>React.memo</code> 包住的子元件</td><td>把函式當 prop 傳下去</td><td>子元件 prop 比較失敗 → <mark class="hl hl-warn" tabindex="0">白白重新渲染</mark></td></tr>
+<tr><td><code>useEffect</code>／<code>useMemo</code>／<code>useCallback</code> 的依賴陣列</td><td>函式放進依賴</td><td>被判「依賴變了」→ 先清理再重跑一次(嚴重時<mark class="hl hl-warn" tabindex="0">無限迴圈</mark>)</td></tr>
+</tbody>
+</table>
+<blockquote><p>這就是你 <span class="wikilink">[[use-auth.js]]</span> 的 <code>handleCheckAuth</code> 要包 useCallback 的原因:它被放進 <code>useEffect</code> 的 deps,參考不穩 → effect 每次 render 都重跑 → 又 setAuth → 又 render → 無限迴圈。</p></blockquote>
+</article>
+
+<article class="card">
+<h2 id="s5">5. 配角:元件掛載/卸載與 deckRef <span class="aside-tag">理解快取壽命用</span></h2>
+<p>(這段是背景,幫你理解「為什麼快取會消失、deckRef 為什麼能當依賴」,不是 useCallback 的主角。)互動圖:<span class="wikilink">[[元件掛載卸載與渲染時間軸-互動版]]</span>。</p>
+<pre><code><span class="cmt">a. 第一次渲染（render 階段）</span>
+   const deckRef = useRef(null)   → { current: null }
+   useCallback 第一次呼叫：記下 [goTo 函式, [deckRef]]；畫面上還沒東西
+
+<span class="cmt">b. 掛載（commit 階段）</span>
+   React 把 &lt;div ref={deckRef}&gt; 放進畫面，同時填 deckRef.current（不再是 null）
+   然後才執行 useEffect 的 setup（量高度、綁事件）
+
+<span class="cmt">c. 更新（之後每次重新渲染）</span>
+   元件函式再執行 → 產生「新的」goTo；useCallback 比 [deckRef] 是否 Object.is 相等
+   相等（deckRef 整個壽命都是同一個盒子）→ 丟掉新的、回傳上次那個
+
+<span class="cmt">d. 卸載（離開頁面）</span>
+   先跑 useEffect 清理函式 → React 把 deckRef.current 設回 null
+   這個實例的所有 hook 資料（含 useCallback 快取）一起被丟掉
+
+<span class="cmt">e. 再次造訪</span>
+   是「新的實例」，從 a 重新開始；goTo 跟上次造訪那個毫無關係</code></pre>
+<h3>為什麼 <code>deckRef.current</code> 在 a 階段是 <code>null</code></h3>
+<ul>
+<li><code>useRef(null)</code> 在<b>渲染時</b>執行,這時畫面還沒建好,盒子是空的。</li>
+<li>盒子在 <b>b 階段(commit)</b>才被填入,所以 <code>useEffect</code>(b 之後才跑)裡讀 <code>deckRef.current</code> 才安全。</li>
+<li><code>deckRef</code> 這個<mark class="hl hl-term" tabindex="0">盒子本身</mark>整個實例壽命都是同一個物件,所以拿它當依賴 → <code>goTo</code> 身分整個壽命都不變。詳見 <span class="wikilink">[[useRef與Vue的ref-value-可變值不觸發渲染的兩種設計]]</span>。</li>
+</ul>
+</article>
+
+<article class="card">
+<h2 id="s6">6. 什麼時候 useCallback 會「失效」(快取消失)</h2>
+<ul>
+<li><b>a. 元件被卸載</b>:實例從樹中移除,state 被銷毀,hook 快取跟 state 住一起 → 一起消失。</li>
+<li><b>b. <code>key</code> 或條件渲染造成「看起來沒變、其實重新掛載」</b>:
+<pre><code>&lt;Chat key={to.id} contact={to} /&gt;   <span class="cmt">// to.id 變 = 卸載舊的、掛載新的</span>
+{open &amp;&amp; &lt;Panel /&gt;}                  <span class="cmt">// true→false→true = 兩個不同實例</span></code></pre>
+<span class="plain"><code>key</code> 是「位置」的一部分,key 一變 React 視為不同位置的不同元件 → state 重置 → <mark class="hl hl-warn" tabindex="0">useCallback 從零開始</mark>。</span></li>
+<li><b>c. 在元件裡面定義元件</b>:每次 render 產生新的元件型別 → React 視為不同元件 → state 重置。這 useCallback 救不了(整個實例被換掉)。</li>
+<li><b>d. StrictMode(開發模式)</b>:刻意做「掛載 → 清理 → 掛載」抓漏寫的清理函式。所以清理(<code>removeEventListener</code>、<code>disconnect</code>)漏寫,開發時會看到事件被綁兩次。<mark class="hl hl-note" tabindex="0">官方:不能把快取當語意保證,只能當效能優化</mark>。</li>
+</ul>
+</article>
+
+<article class="card">
+<h2 id="s7">7. 實例:use-slide-deck 的 goTo(目前其實沒效益)</h2>
+<pre><code>const goTo = useCallback(
+  (i) =&gt; {
+    deckRef.current
+      ?.querySelector(`[data-slide="${i}"]`)
+      ?.scrollIntoView({ behavior: 'smooth' })
+  },
+  [deckRef]
+)</code></pre>
+<ul>
+<li><code>(i) =&gt; {}</code>:點第 <code>i</code> 個圓點要做的事,<code>i</code> 是呼叫時才傳的參數。</li>
+<li><code>deckRef.current</code>:在<b>點擊當下</b>才讀,一定在掛載之後,所以是真實的 <code>&lt;div&gt;</code>。</li>
+<li><code>?.</code>:保險,卸載後盒子被設回 null 也不丟錯。</li>
+<li><code>[deckRef]</code>:依賴只有盒子本身,整個壽命不變 → goTo 身分不變。</li>
+</ul>
+<blockquote><p>⚠️ <b>目前沒效益</b>:<code>goTo</code> 傳給 <code>&lt;SlideDots onSelect={goTo} /&gt;</code> 但 SlideDots <b>沒包 <code>React.memo</code></b>,也沒被放進任何依賴陣列。所以這裡的 useCallback 是<mark class="hl hl-note" tabindex="0">防禦性寫法,不是必要</mark>。要它有用:把 SlideDots 用 React.memo 包,或把 goTo 放進某個依賴陣列。</p></blockquote>
+</article>
+
+<article class="card">
+<h2 id="s8">8. React Compiler(自動 memo)</h2>
+<p>官網說「React Compiler 會自動記憶你的值與函式」,你問它是不是 fiber reconciler——<mark class="hl hl-warn" tabindex="0">不是,兩個是不同階段的東西</mark>:</p>
+<div class="diagram">
+<svg viewBox="0 0 780 160" xmlns="http://www.w3.org/2000/svg" font-family="'Noto Sans TC',sans-serif">
+<rect x="20" y="24" width="350" height="112" rx="10" fill="#eafaf0" stroke="#4a9b5e"/>
+<text x="195" y="48" text-anchor="middle" font-size="13.5" fill="#1d2b36" font-weight="600">React Compiler</text>
+<text x="195" y="72" text-anchor="middle" font-size="12" fill="#2f6b43">編譯時 build time（Babel 外掛）</text>
+<text x="195" y="94" text-anchor="middle" font-size="12" fill="#2f6b43">打包「前」就改寫程式碼</text>
+<text x="195" y="116" text-anchor="middle" font-size="12" fill="#2f6b43">自動插入 memoization</text>
+<rect x="410" y="24" width="350" height="112" rx="10" fill="#eaf2f7" stroke="#3f6f8f"/>
+<text x="585" y="48" text-anchor="middle" font-size="13.5" fill="#1d2b36" font-weight="600">Fiber Reconciler</text>
+<text x="585" y="72" text-anchor="middle" font-size="12" fill="#41525f">執行時 runtime（React 16 起）</text>
+<text x="585" y="94" text-anchor="middle" font-size="12" fill="#41525f">App 跑的時候做事</text>
+<text x="585" y="116" text-anchor="middle" font-size="12" fill="#41525f">diff 虛擬 DOM、排程 render</text>
+</svg>
+</div>
+<ul>
+<li>作用:<mark class="hl hl-ok" tabindex="0">自動幫你記住值與函式,減少手動寫 <code>useCallback</code>／<code>useMemo</code>／<code>React.memo</code></mark>。</li>
+<li>版本:前身代號 React Forget,2024 開源 beta,<mark class="hl hl-data" tabindex="0">2025-10 左右出 1.0</mark>,2026 可用但仍是選用(這是 2026 年初的認知,最新看 <a href="https://react.dev/learn/react-compiler" target="_blank" rel="noopener">官方文件</a>)。</li>
+<li>怎麼確認專案有沒有開:看 <code>next.config.js</code> 有沒有 <code>reactCompiler</code>。</li>
+<li><mark class="hl hl-core" tabindex="0">重點:以後少手動包,但原理(參考相等)還是要懂</mark>,否則出問題看不懂。</li>
+</ul>
+</article>
+
+<article class="card">
+<h2 id="s9">9. 常見誤解整理</h2>
+<table>
+<thead><tr><th>誤解</th><th>實際</th></tr></thead>
+<tbody>
+<tr><td>useCallback 讓函式不會被重新建立</td><td>函式每次 render 都建立,只是被丟掉,改回傳舊的</td></tr>
+<tr><td>包了 useCallback 就一定更快</td><td>比較依賴也要成本,沒 memo 或依賴接收者就沒收益</td></tr>
+<tr><td>卸載再掛載後函式身分還在</td><td>實例是全新的,快取不跨實例</td></tr>
+<tr><td>依賴陣列寫 <code>[]</code> 最省事</td><td>函式裡用到的外部值會停在第一次渲染版本,變過期閉包</td></tr>
+<tr><td>useRef 的盒子換了會觸發重新渲染</td><td><code>.current</code> 改變不會觸發渲染</td></tr>
+</tbody>
+</table>
+</article>
+
+<article class="card quiz">
+<h2 id="s10">10. 自我測驗</h2>
+<ol class="qlist">
+<li><p>(是非)<code>useCallback</code> 會讓那個函式每次 render 不被重新建立。</p>
+<div class="btns"><button class="tf" data-ok="false">O 正確</button><button class="tf" data-ok="true">X 錯誤</button></div>
+<div class="fb" data-ans="X">函式每次 render 都會建立(JS 行為),useCallback 只是比完依賴後丟掉這次的、回傳上次快取的,讓你「拿到的」是同參考。</div></li>
+<li><p>(填空)React 比對依賴用的是 <input class="blank" data-a="Object.is" style="border:none;border-bottom:2px solid var(--accent);background:#fbfdfe;padding:2px 8px;font-family:inherit;min-width:7em;outline:none">(約等於 ===),對函式比的是 <input class="blank" data-a="參考" style="border:none;border-bottom:2px solid var(--accent);background:#fbfdfe;padding:2px 8px;font-family:inherit;min-width:6em;outline:none">。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">Object.is 比較;對物件/函式比的是「參考(記憶體位址)」,不是內容。</div></li>
+<li><p>(是非)把 <code>useCallback</code> 的函式傳給一個<b>沒包 React.memo</b> 的子元件,能減少它重新渲染。</p>
+<div class="btns"><button class="tf" data-ok="false">O 正確</button><button class="tf" data-ok="true">X 錯誤</button></div>
+<div class="fb" data-ans="X">不會。子元件沒 memo,父元件 render 時它一定跟著 render,不管 prop 身分變不變。</div></li>
+<li><p>(申論)React Compiler 跟 fiber reconciler 差在哪?</p>
+<div class="btns"><button class="rev2">顯示參考答案</button></div>
+<div class="fb">React Compiler 是「編譯時(build time)」的 Babel 外掛,打包前自動插入 memoization;fiber reconciler 是「執行時(runtime)」的演算法,App 跑時 diff 虛擬 DOM、排程 render。兩個不同階段。</div></li>
+</ol>
+</article>
+
+<article class="card">
+<h2 id="s11">11. 關聯 + 來源</h2>
+<ul>
+<li><span class="wikilink">[[React兩階段渲染-Render與Commit-Mount-Update-Unmount生命週期]]</span>:什麼時候 render、什麼時候 commit,正是 deckRef.current 一開始 null 的原因。</li>
+<li><span class="wikilink">[[useState底層-Fiber-Tree-memoizedState與過期閉包]]</span>:useCallback 記的 [函式,依賴] 跟 state 住同一個 hook 結構,壽命跟著實例。</li>
+<li><span class="wikilink">[[useRef與Vue的ref-value-可變值不觸發渲染的兩種設計]]</span>:deckRef 為何是穩定的盒子、能當依賴。</li>
+<li><span class="wikilink">[[JIT與useMemo-CPU記憶體取捨]]</span>:<code>useCallback(fn, deps)</code> ＝ <code>useMemo(() =&gt; fn, deps)</code>。</li>
+</ul>
+<p style="font-size:.86rem;color:#666">來源:<a href="https://react.dev/reference/react/useCallback" target="_blank" rel="noopener">react.dev useCallback</a>、<a href="https://react.dev/learn/preserving-and-resetting-state" target="_blank" rel="noopener">Preserving and Resetting State</a>(查閱日 2026-10-26)、<a href="https://react.dev/learn/react-compiler" target="_blank" rel="noopener">React Compiler</a>。</p>
+</article>
+
+<footer>useCallback:函式身分與元件掛載卸載 · 互動版 · 2026-11-25</footer>
+</div></div></div>
+
+<script>
+(function(){
+  document.querySelectorAll('mark.hl').forEach(function(m){
+    var t=function(){m.classList.toggle('masked')};
+    m.addEventListener('click',t);
+    m.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();t()}});
+  });
+  document.getElementById('maskAll').addEventListener('click',function(){document.querySelectorAll('mark.hl').forEach(function(m){m.classList.add('masked')})});
+  document.getElementById('showAll').addEventListener('click',function(){document.querySelectorAll('mark.hl').forEach(function(m){m.classList.remove('masked')})});
+  document.querySelectorAll('button.tf').forEach(function(b){b.addEventListener('click',function(){
+    var li=b.closest('li');li.querySelectorAll('button.tf').forEach(function(x){x.classList.remove('good','bad')});
+    b.classList.add(b.dataset.ok==='true'?'good':'bad');
+    var fb=li.querySelector('.fb');fb.classList.add('show');
+    if(!fb.dataset.done&&fb.dataset.ans){fb.textContent='正解 '+fb.dataset.ans+'　'+fb.textContent;fb.dataset.done='1'}
+  })});
+  var norm=function(s){return (s||'').trim().toLowerCase()};
+  document.querySelectorAll('button.chk').forEach(function(b){b.addEventListener('click',function(){
+    var li=b.closest('li'),ok=true;
+    li.querySelectorAll('input.blank').forEach(function(i){var g=norm(i.value)===norm(i.dataset.a);i.style.borderColor=g?'#4a9b5e':'#d1476a';i.style.background=g?'#f0fbf3':'#fdf1f4';if(!g)ok=false});
+    if(ok)li.querySelector('.fb').classList.add('show');
+  })});
+  document.querySelectorAll('button.rev').forEach(function(b){b.addEventListener('click',function(){
+    var li=b.closest('li');li.querySelectorAll('input.blank').forEach(function(i){i.value=i.dataset.a;i.style.borderColor='#4a9b5e';i.style.background='#f0fbf3'});
+    li.querySelector('.fb').classList.add('show');
+  })});
+  document.querySelectorAll('button.rev2').forEach(function(b){b.addEventListener('click',function(){
+    var fb=b.closest('li').querySelector('.fb');fb.classList.toggle('show');
+    b.textContent=fb.classList.contains('show')?'收起參考答案':'顯示參考答案';
+  })});
+  var links=[].slice.call(document.querySelectorAll('#toc a')),map={};
+  links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a});
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}).filter(Boolean);
+  var spy=function(){var pos=scrollY+120,cur=heads[0];heads.forEach(function(h){if(h.offsetTop<=pos)cur=h});
+    links.forEach(function(a){a.classList.remove('active')});if(cur&&map[cur.id])map[cur.id].classList.add('active')};
+  addEventListener('scroll',spy,{passive:true});spy();
+})();
+</script>
+</body>
+</html>

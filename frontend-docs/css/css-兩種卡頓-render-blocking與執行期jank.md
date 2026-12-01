@@ -86,7 +86,36 @@ preload scanner 是瀏覽器的「預掃描器」，會在主解析器還在忙�
 | 消滅外部 `@import` | 改 `<link>` 或本機安裝 |
 | Critical CSS | 首屏樣式 inline 進 `<style>`，其餘非同步載入 |
 | `media` 屬性 | `<link media="print">` 不阻塞 render；可用 `media="print" onload="this.media='all'"` 做非同步載入 |
+| 非關鍵 JS 加 `defer`／`async` | Chrome 官方寫法：標上 `async` 或 `defer`，這支 script 就不擋住 HTML 解析；兩者的執行時機不同 |
+| preload 非同步載入其餘 CSS | 官方只寫「用 preload link 非同步載入其餘樣式」，沒有給 `onload` 寫法；常見寫法見下方程式碼 |
 | Code splitting | CSS Modules / CSS-in-JS 讓每頁只載自己的樣式 |
+
+`defer` 與 `async` 差在哪，見 [[script載入方式+前因後果]]。preload 非同步載入 CSS 的常見寫法如下（注意 `onload` 裡兩段敘述要用分號隔開，`rel` 的值要有完整的引號）：
+
+```html
+<!-- 先用 preload 下載樣式表：下載時不擋住渲染 -->
+<!-- 下載完成後 onload 才把 rel 改成 stylesheet，這時才套用樣式；先把 onload 設成 null 避免重複觸發 -->
+<link rel="preload" href="styles.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+<!-- 沒開 JavaScript 時 onload 不會執行，退回一般載入，樣式才不會整個消失 -->
+<noscript><link rel="stylesheet" href="styles.css"></noscript>
+```
+
+這段白話：樣式表先在背景下載，下載完才套用；首屏要用的 CSS 另外 inline 進 `<style>`，才不會白畫面。這個 `onload` 寫法是社群常見做法，Chrome 官方那一頁沒有收錄，標為通說、未逐字查證。
+
+### Lighthouse 報告上的名詞，別跟 HTML 規格的 rendering opportunity 搞混
+
+「Rendering opportunity」和 Lighthouse 報告裡的「Opportunities」是兩個不同的東西：
+
+| 名詞 | 出現在哪 | 意思 |
+|---|---|---|
+| rendering opportunity | HTML 規格的事件循環 | 瀏覽器「現在適合更新畫面」的時機，不是優化建議 |
+| Opportunities、Render-blocking requests | Lighthouse 報告（Performance 區） | 擋住第一次繪製的資源清單與建議；Lighthouse 13 起，原本的「Eliminate render-blocking resources」審核併入「Render-blocking requests」insight |
+
+前者的細節見 [[事件循環-Event-Loop-微任務與巨任務]]「完整的事件循環一輪順序（含 rAF）」。
+
+⚠️ 存疑／更正：貼進來的一段說明把「rendering opportunity」寫成出現在 PageSpeed Insights 或 Lighthouse 的報告裡，並翻成「轉譯機會」。Chrome 官方的 Lighthouse 兩個頁面（render-blocking-resources、overview）都沒有出現「rendering opportunity」這個詞，所以這句話是把兩個詞混在一起。另外，paint 在這個 vault 建議寫「繪製」、render 寫「渲染」，因為「轉譯」在這個 vault 專指 transpile（原始碼轉原始碼）。Chrome 官方繁體中文版怎麼翻 render 與 paint，這次沒有抓到，未查證。
+
+要自己確認：在 Chrome DevTools 開 Lighthouse 面板，Mode 選 Navigation、Device 選 Desktop，按「Analyze page load」，到報告 Performance 區找「Render-blocking requests」（新版）或「Eliminate render-blocking resources」（舊版）。這次我沒有實際跑 Lighthouse，只核對了官方文件。
 
 ---
 
@@ -327,3 +356,13 @@ grep -cE "backdrop-filter|filter:\s*blur" styles/*.scss
 2. **再修執行期 jank** —— 屬於體感優化，改善 INP 分數
 
 因為「白畫面 5 秒」比「動畫有點頓」嚴重得多。
+
+---
+
+## 資料來源（含查證時間）
+
+| 主題 | 連結 | 版本／時間 |
+|---|---|---|
+| 解法清單（defer／async、inline 關鍵 CSS、preload 非同步載入、media 屬性）；審核項目於 Lighthouse 13 併入 Render-blocking requests insight；該頁沒有出現 rendering opportunity，也沒有 preload 的 onload 寫法 | https://developer.chrome.com/docs/lighthouse/performance/render-blocking-resources | Chrome for Developers，頁面未顯示更新日期、查證日 2026-11-24 |
+| Lighthouse 概覽（沒有出現 rendering opportunity，也沒有描述報告分類） | https://developer.chrome.com/docs/lighthouse/overview | Chrome for Developers，頁面未顯示更新日期、查證日 2026-11-24 |
+| 事件循環中的 rendering opportunity | https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model | HTML Living Standard，頁面標示 Last Updated 2026-11-23、查證日 2026-11-24 |
