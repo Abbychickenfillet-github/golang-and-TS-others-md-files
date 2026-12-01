@@ -541,6 +541,13 @@ useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
 <h3 id="s10-referer">token 放在網址裡：點連結跳轉會不會被帶出去</h3>
 <p class="bridge">上面說放在網址 query 不建議，這一小節回答一個常見問題：token 在「目前這一頁」的網址裡，使用者點連結跳到別處，token 會不會跟著送出去？</p>
 <p>答案是<b>不一定</b>。帶出網址的是 <code>Referer</code> 標頭（記錄「這個請求是從哪一頁來的」，MDN 說點連結時它帶上一頁的網址，不含 # 之後的片段與帳密），帶多少由 <code>Referrer-Policy</code> 決定。沒設時，瀏覽器的預設是 <code>strict-origin-when-cross-origin</code>（MDN〈Referrer-Policy〉）：</p>
+<p><b>這條規則寫在哪份規範</b>：Referrer-Policy 涉及兩個組織，各管一部分。</p>
+<ul style="list-style:none">
+<li>a. <b>W3C 的〈<a href="https://www.w3.org/TR/referrer-policy/" target="_blank" rel="noopener">Referrer Policy</a>〉</b>（Web Application Security 工作組）定義 <code>Referrer-Policy</code> 標頭，以及每個政策值送什麼。這份文件的正式版本是 2017-01-26 的 Candidate Recommendation，那一版寫的預設值是 <code>no-referrer-when-downgrade</code>（跨 origin 也送完整網址，只有降級時不送）。</li>
+<li>b. <b>WHATWG 的 <a href="https://fetch.spec.whatwg.org/" target="_blank" rel="noopener">Fetch Standard</a></b> 在 2020-11 把預設值改成 <code>strict-origin-when-cross-origin</code>，主流瀏覽器跟著改，所以現在的預設是它。MDN 也記載這次改動，改動之前的預設是 <code>no-referrer-when-downgrade</code>。</li>
+<li>c. 這兩份管的是<b>瀏覽器</b>怎麼送 <code>Referer</code>。RFC 9700 是 IETF 寫給 OAuth Client 與伺服器開發者的規範，管的是「不要把 access token 放進網址」，瀏覽器不會替開發者刪掉網址裡的 token。</li>
+</ul>
+<p class="plain"><b>白話:</b>政策的名稱和規則由 W3C 定義，「沒設就用哪一個」現在由 WHATWG Fetch 決定，2026 年的瀏覽器都是 <code>strict-origin-when-cross-origin</code>。</p>
 <table>
 <thead><tr><th>情況（token 在目前頁面的網址裡）</th><th>token 會不會被帶出去</th><th>原因</th></tr></thead>
 <tbody>
@@ -742,6 +749,8 @@ model Session {
 <tr><th scope="row">Bearer 標頭</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a></td><td>2012，現行標準</td></tr>
 <tr><th scope="row">OAuth 安全最佳實務（rotation 等）</th><td><a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a></td><td>2025-01，BCP 240，更新（不取代）6749、6750、6819，2026-12-01 查證</td></tr>
 <tr><th scope="row">token 放網址：§2.3 SHOULD NOT、§5.3 歷史紀錄與伺服器日誌</th><td><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750 §2.3、§5.3</a></td><td>2012-10，逐字讀取於 2026-12-01；RFC 9700 的 MUST NOT 只讀到摘要</td></tr>
+<tr><th scope="row">Referrer-Policy 標頭與政策值的定義（W3C）</th><td><a href="https://www.w3.org/TR/referrer-policy/" target="_blank" rel="noopener">W3C Referrer Policy</a></td><td>Candidate Recommendation 2017-01-26，舊預設 no-referrer-when-downgrade，2026-12-01 查證</td></tr>
+<tr><th scope="row">預設值改為 strict-origin-when-cross-origin（WHATWG）</th><td><a href="https://fetch.spec.whatwg.org/" target="_blank" rel="noopener">Fetch Standard</a>（whatwg/fetch PR 1066）</td><td>2020-11 修訂，依 MDN Referrer-Policy（2026-09-04 修改）記載，2026-12-01 查證</td></tr>
 <tr><th scope="row">Referer 標頭內容；Referrer-Policy 預設與各政策送什麼</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy" target="_blank" rel="noopener">MDN Referrer-Policy</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer" target="_blank" rel="noopener">MDN Referer</a></td><td>Referrer-Policy 頁面標示 2026-09-04（讀到約 39.9k／55.9k 字，指令與範例在讀到的部分），Referer 頁面標示 2025-12-03，2026-12-01 查證</td></tr>
 <tr><th scope="row">DevTools Network 面板：Provisional headers 警告、Initiator、Disable cache</th><td><a href="https://developer.chrome.com/docs/devtools/network/reference" target="_blank" rel="noopener">Chrome DevTools Network reference</a></td><td>頁面沒有標示修改日期，2026-12-01 查證</td></tr>
 <tr><th scope="row">OAuth 2.1 草案</th><td><a href="https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1" target="_blank" rel="noopener">draft-ietf-oauth-v2-1</a></td><td>2026-10 為 draft-17，標示若通過將取代 6749、6750，2026-12-01 查證</td></tr>
