@@ -562,6 +562,19 @@ useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
 </tbody>
 </table>
 <p style="margin-left:1.5em">防止這個做法的是 RFC 6750 的建議：token 放 <code>Authorization</code> 標頭或請求本文，不放網址。Referrer-Policy 是事後減災。其中「JavaScript 讀得到 <code>location.href</code>」是一般網頁常識，沒有另外查 MDN。</p>
+<h4>為什麼 https 連到 http 不送 Referer</h4>
+<p>MDN〈Referrer-Policy〉對 <code>strict-origin-when-cross-origin</code> 只寫了規則：不要把 Referer 送給安全性較低的目的地（https 到 http），範例結果是沒有 referrer；<b>沒有寫理由</b>。能對照的是它對 <code>unsafe-url</code> 的警告：這個政策會把 https 資源網址裡可能私密的資訊，洩漏給不安全的 origin。據此的推論（不是 MDN 的明文）：http 是明文，路上的人讀得到；如果 https 頁面的網址（含 path 與 query，也可能含 token）被當成 Referer 送到 http，等於把原本加密的內容用明文送出，所以降級時直接不送。這跟 <code>Secure</code> cookie 只走 https 是同一個思路：降到明文的路，就不送敏感資訊。</p>
+<h4>DevTools 看到 Referer 是空的，要怎麼判斷</h4>
+<table>
+<thead><tr><th>你看到的</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">Request Headers 上方有「Provisional headers are shown」</th><td>DevTools 沒拿到真實的請求標頭，顯示的是暫代內容。Chrome 文件列的原因：請求不是走網路，而是從本機快取取得（快取沒存原始請求標頭）；或資源無效（例如 Console 對不存在的網址 fetch）；也可能因安全理由只顯示暫代標頭</td></tr>
+<tr><th scope="row">這時 Referer 欄是空白</th><td>不能當作「沒送 Referer」的證據，只是 DevTools 沒有真實資料</td></tr>
+<tr><th scope="row">想看真正送出的 Referer</th><td>選一個沒有警告的請求；Chrome 文件的做法是勾 Disable cache 再重新整理。截圖裡已勾 Disable cache 卻仍有警告，可能是請求在勾選之前發出，或是上面說的安全理由，無法從截圖判斷</td></tr>
+<tr><th scope="row">網頁載入的同 origin 的 js、css</th><td>預設政策下同 origin 送完整網址，沒有警告的話應該看得到頁面完整網址（依 MDN 的政策表推論）</td></tr>
+<tr><th scope="row">在網址列手打、書籤、或 Live Server 自動開啟的那份 HTML</th><td>Chrome 文件說這類請求的 Initiator 顯示 Other。輸入網址沒有「上一頁」可帶，所以通常沒有 Referer；MDN 兩頁都沒明寫這點，是我的推論</td></tr>
+</tbody>
+</table>
 </article>
 
 <article class="card">
@@ -638,6 +651,82 @@ model Session {
 <div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
 <div class="fb" data-ans="X">重新整理會拆掉整個頁面的 JavaScript heap，state 變回初始值。localStorage 與有到期時間的 cookie 寫在硬碟，才會留下來。所以頁面載入時要呼叫換發端點拿回 Access Token。</div></li>
 
+<!-- Referer 與 Referrer-Policy -->
+<li><p>(是非)預設政策下，從 https://a.com/page?token=1 點連結去 https://b.com，b.com 收到的 Referer 是完整網址，含 token=1。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">預設是 strict-origin-when-cross-origin：跨 origin 只送 origin（https://a.com/），不含 path 與 query。</div></li>
+
+<li><p>(是非)同一個 origin 內，從 https://a.com/page?x=1 點連結去 https://a.com/other，Referer 會帶完整的 path 與 query。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="true">O 正確</button><button class="tf" data-v="false" data-ok="true">X 錯誤</button></div>
+<div class="fb" data-ans="O">預設政策同 origin 送 origin、path、query。收的是自己的伺服器，它載入上一頁時本來就收過這個網址，只是多一筆日誌。</div></li>
+
+<li><p>(是非)https 頁面連到 http 網址時，預設政策仍會送出 origin 當 Referer。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">從 https 降級到 http 時不送 Referer（MDN 範例：https://example.com/page 連到 http://example.com，結果是沒有 referrer）。</div></li>
+
+<li><p>(填空)沒有設定 Referrer-Policy 時，瀏覽器的預設政策是 <input class="blank" data-a="strict-origin-when-cross-origin">。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">跨 origin 只送 origin；同 origin 送完整網址；https 降級到 http 不送。MDN 說前一代預設是 no-referrer-when-downgrade。</div></li>
+
+<li><p>(是非)頁面設了 Referrer-Policy: no-referrer，瀏覽器之後也不會帶這個網站的 cookie。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">Referrer-Policy 只管 Referer 標頭；cookie 由自己的 Domain、Path、Secure、SameSite 決定，兩者互不影響。</div></li>
+
+<li><p>(是非)Referer 標頭會帶上 # 之後的片段（fragment）。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">MDN：Referer 不含 URL 片段與 username:password。</div></li>
+
+<li><p>(是非)DevTools 的 Request Headers 上方出現「Provisional headers are shown」，而 Referer 欄是空白，代表這個請求真的沒帶 Referer。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">這個警告表示 DevTools 沒拿到真實的請求標頭，顯示的是暫代內容。Chrome 文件列的原因：請求是從本機快取取得（快取沒存原始請求標頭），或資源無效；也可能因安全理由。空白不能當證據。</div></li>
+
+<li><p>(申論)就算瀏覽器預設是 strict-origin-when-cross-origin，為什麼還是不建議把 access token 放在網址？</p>
+<div class="btns"><button class="rev2">顯示參考答案</button></div>
+<div class="fb">它只擋掉「跨 origin 的 Referer 帶出 path 與 query」這一個管道。網址仍會留在瀏覽器歷史紀錄；自己的伺服器收到完整網址，可能寫進日誌；頁面上的 JavaScript 讀得到 location.href；頁面也可能另外設 unsafe-url。RFC 6750 §2.3 因此說 SHOULD NOT，token 應放 Authorization 標頭或請求本文。</div></li>
+
+<!-- HttpOnly -->
+<li><p>(是非)cookie 設了 HttpOnly 之後，fetch 發請求時瀏覽器不會帶這顆 cookie。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">照樣會帶。HttpOnly 只是讓頁面上的 JS 用 document.cookie 讀不到。</div></li>
+
+<li><p>(填空)HttpOnly 的 cookie，JS 無法用 <input class="blank" data-a="document.cookie"> 讀取，所以 XSS 偷不走。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">被注入的腳本仍能借瀏覽器代發請求（請求會自動帶 cookie），但拿不到 token 字串本身。</div></li>
+
+<li><p>(是非)cookie 加了 HttpOnly 就能防 CSRF。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">HttpOnly 防的是 JS 讀取（XSS 偷 token）；CSRF 是瀏覽器自動帶 cookie 被利用，要靠 SameSite、CSRF Token、Origin 校驗。</div></li>
+
+<!-- Secure -->
+<li><p>(是非)cookie 設了 Secure，內容就會被加密，路上的人讀不到。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">Secure 只限制「只在 https 請求才送出」，本身不加密。讀不到內容是 https（TLS）的功勞；MDN 也提醒 Secure 不能防止所有存取。</div></li>
+
+<li><p>(填空)Secure 的 cookie 只會在 <input class="blank" data-a="https"> 請求送出。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">例外：MDN 說 localhost 不受 https 限制，所以本機 http 開發也能用 Secure cookie；一般 http 網站不能設定 Secure cookie。</div></li>
+
+<li><p>(是非)用手機連 http://區網IP:3000 測試時，沒有 Secure 的 cookie 會以明文經過區域網路。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="true">O 正確</button><button class="tf" data-v="false" data-ok="true">X 錯誤</button></div>
+<div class="fb" data-ans="O">http 是明文，同一個區域網路收得到封包就讀得到 Cookie 標頭。next-one 的 REFRESH_TOKEN 只在正式站才開 Secure，所以這種測試只適合在自己信任的網路做。</div></li>
+
+<!-- Access Token 與 Refresh Token -->
+<li><p>(是非)next-one 的 Access Token 被偷後，伺服器能立刻讓它失效，因為每次請求都會查資料庫。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">Access Token 是 JWT，驗簽章與 exp，不查資料庫，所以不能撤銷，只能等 15 分鐘過期。能立刻撤銷的是 Refresh Token（資料庫的 revokedAt）。</div></li>
+
+<li><p>(是非)next-one 的 Refresh Token 也是 JWT，用私鑰簽章。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X">它是 32 bytes 的隨機字串，不帶任何資訊；資料庫只存它的 SHA-256 雜湊，驗證時把 cookie 的字串雜湊後查表。</div></li>
+
+<li><p>(填空)每次換發都把舊的 Refresh Token 作廢、發一顆新的，這個機制叫 <input class="blank" data-a="rotation">（中文：輪替）。</p>
+<div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
+<div class="fb">已作廢的 token 又被拿來用（超過寬限時間），代表可能被偷，整組（同一個 familyId）全部作廢。</div></li>
+
+<li><p>(申論)Refresh Token 為什麼一定要存資料表？Access Token 為什麼不用？</p>
+<div class="btns"><button class="rev2">顯示參考答案</button></div>
+<div class="fb">Refresh Token 是隨機字串，本身不帶資訊，伺服器只能拿它去查表；換來撤銷、輪替、偵測被偷三種能力，因此屬於有狀態。Access Token 是自帶資料的 JWT，驗簽章與 exp 就好，不必查表，每個請求都驗也不會增加資料庫負擔；代價是無法立刻撤銷，所以壽命設短（15 分鐘）。</div></li>
+
 </ol>
 </article>
 
@@ -654,6 +743,7 @@ model Session {
 <tr><th scope="row">OAuth 安全最佳實務（rotation 等）</th><td><a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a></td><td>2025-01，BCP 240，更新（不取代）6749、6750、6819，2026-12-01 查證</td></tr>
 <tr><th scope="row">token 放網址：§2.3 SHOULD NOT、§5.3 歷史紀錄與伺服器日誌</th><td><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750 §2.3、§5.3</a></td><td>2012-10，逐字讀取於 2026-12-01；RFC 9700 的 MUST NOT 只讀到摘要</td></tr>
 <tr><th scope="row">Referer 標頭內容；Referrer-Policy 預設與各政策送什麼</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy" target="_blank" rel="noopener">MDN Referrer-Policy</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer" target="_blank" rel="noopener">MDN Referer</a></td><td>Referrer-Policy 頁面標示 2026-09-04（讀到約 39.9k／55.9k 字，指令與範例在讀到的部分），Referer 頁面標示 2025-12-03，2026-12-01 查證</td></tr>
+<tr><th scope="row">DevTools Network 面板：Provisional headers 警告、Initiator、Disable cache</th><td><a href="https://developer.chrome.com/docs/devtools/network/reference" target="_blank" rel="noopener">Chrome DevTools Network reference</a></td><td>頁面沒有標示修改日期，2026-12-01 查證</td></tr>
 <tr><th scope="row">OAuth 2.1 草案</th><td><a href="https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1" target="_blank" rel="noopener">draft-ietf-oauth-v2-1</a></td><td>2026-10 為 draft-17，標示若通過將取代 6749、6750，2026-12-01 查證</td></tr>
 </tbody>
 </table>
