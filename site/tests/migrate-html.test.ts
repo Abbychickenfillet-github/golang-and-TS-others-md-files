@@ -36,6 +36,7 @@ function page(head: string, body = '<p>x</p>\n', eol = '\n'): string {
 }
 
 // 第一組：相對路徑計算；
+// 用describe是為了整齊還有報告分層
 describe('assetsRelPath', () => {
   // 深度 0 到 3；
   it('依檔案所在深度算出 ../ 鏈', () => {
