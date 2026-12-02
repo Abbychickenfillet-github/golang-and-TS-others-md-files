@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>網際網路如何運作：從手機到伺服器的封包旅程</title>
+<link rel="stylesheet" href="../assets/note-theme.css">
+<style>
+/* 本頁專用樣式；共用的 .fine（註解小字）、.term、表格螢光筆都在 ../assets/ 裡 */
+/* ---- 主軸圖：SVG 拓樸 ---- */
+.net-svg{width:100%;height:auto;display:block;max-width:100%} /* SVG 滿寬、等比例縮放 */
+.net-node rect{fill:var(--card);stroke:var(--line);stroke-width:1.6} /* 節點方框：卡片底色加邊線 */
+.net-node text{fill:var(--ink);font-size:14px;text-anchor:middle} /* 節點文字置中 */
+.net-node text.sub{fill:var(--sub);font-size:12px} /* 節點第二行小字 */
+.net-node.on rect{stroke:var(--accent);stroke-width:4} /* 封包目前所在的節點：用強調色粗框 */
+.net-link{stroke:var(--line);stroke-width:2.2} /* 設備之間的連線 */
+.net-link.dash{stroke-dasharray:5 5} /* 虛線代表無線（Wi-Fi） */
+.net-zone{fill:none;stroke:var(--line);stroke-dasharray:7 5;stroke-width:1.6} /* 區域外框（家用盒子、ISP） */
+.net-zonelabel{fill:var(--sub);font-size:12.5px} /* 區域標籤 */
+#pkt circle{fill:var(--accent)} /* 封包小圓點 */
+#pkt text{fill:var(--on-accent);font-size:13px;text-anchor:middle} /* 小圓點上的鎖頭符號 */
+/* ---- 控制列與資訊面板 ---- */
+.stepbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0} /* 按鈕列 */
+.stepbar button,.demo button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 14px;font-size:.88rem;cursor:pointer;color:var(--ink);font-family:inherit} /* 按鈕外觀 */
+.stepbar button:hover,.demo button:hover{background:var(--soft)} /* 滑過變淡底 */
+.stepbar button:disabled{opacity:.45;cursor:default} /* 停用狀態 */
+.stepbar .count{font-size:.88rem;color:var(--sub)} /* 第幾步的文字 */
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px} /* 兩欄資訊面板，窄螢幕自動變一欄 */
+.panel>div{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)} /* 面板卡片 */
+.panel h4{margin:0 0 6px;font-size:.95rem;color:var(--sub)} /* 面板小標題 */
+td.chg{background:color-mix(in srgb,var(--accent) 24%,transparent);font-weight:600} /* 這一步被改掉的欄位：強調色淡底 */
+.say{margin:12px 0 0;padding:10px 14px;border-left:4px solid var(--accent);background:var(--soft);border-radius:0 10px 10px 0} /* 白話說明框 */
+/* ---- 交換器 vs 路由器 ---- */
+.vs-cap{font-size:1.15rem;margin:8px 0 14px;font-weight:600} /* 一句話標語，借鏡 Pinterest 範本：Switch connects devices; Router connects networks */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0} /* 一排小標籤 */
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:.82rem;background:var(--card)} /* 單顆標籤：MAC 或 IP */
+.district{border:1px dashed var(--accent);border-radius:10px;padding:6px 10px;margin:8px 0} /* 一個行政區（子網路）的外框 */
+/* ---- 互動：交換器學 MAC ---- */
+.demo{border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--card);margin:14px 0} /* 互動區外框 */
+.demo select{font-family:inherit;font-size:.9rem;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)} /* 下拉選單 */
+.hostline{stroke:var(--line);stroke-width:3} /* 交換器與主機的連線 */
+.hostline.hit{stroke:var(--accent);stroke-width:6} /* 這次有送到的連線：粗、強調色 */
+.hostbox rect{fill:var(--card);stroke:var(--line);stroke-width:1.6} /* 主機方框 */
+.hostbox text{fill:var(--ink);font-size:13px;text-anchor:middle} /* 主機文字 */
+/* ---- 原子化細節：點開才看 ---- */
+details.atom{border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin:10px 0;background:var(--card)} /* 折疊卡 */
+details.atom>summary{cursor:pointer;font-weight:600} /* 標題列可點 */
+.gq{border-left:4px solid var(--line);padding:6px 14px;background:var(--soft);border-radius:0 8px 8px 0;font-size:.93rem} /* Gemini 原話區塊 */
+.gq .tag{display:inline-block;font-size:.78rem;color:var(--sub);margin-bottom:4px} /* 「Gemini 原話」小標 */
+.warn{border-left:5px solid var(--warn,#c0392b);background:var(--warnbg,var(--soft));padding:8px 14px;border-radius:0 9px 9px 0;margin:12px 0} /* ⚠️ 存疑／更正框 */
+.ext{border:2px dashed var(--accent);border-radius:14px;padding:12px 18px;background:color-mix(in srgb,var(--accent) 7%,var(--card));margin:18px 0} /* 延伸主題卡：虛線強調框 */
+.ext>.tagline{font-size:.8rem;color:var(--accent);font-weight:700;letter-spacing:.08em} /* 「延伸主題」小標 */
+.bridge{color:var(--sub);margin:0 0 10px} /* 章節開頭的承接句 */
+table td,table th{vertical-align:top} /* 表格內容靠上對齊 */
+</style>
+<link rel="stylesheet" href="../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <h1>網際網路如何運作：從手機到伺服器的封包旅程</h1>
+  <p class="fine">（影片是 2009 年的，開頭提醒：請勿把雲端想像成單純的一朵雲。）</p>
+  <div class="pills">
+    <span class="pill">IP 不變、<span class="gl-skip">MAC</span> 每跳重換</span>
+    <span class="pill">交換器查 <span class="gl-skip">MAC</span> 表</span>
+    <span class="pill">路由器看 IP 前綴</span>
+    <span class="pill term" tabindex="0" data-def="NAT：家用路由器把私有 IP 換成對外的公網 IP 加連接埠，並記對照表。">NAT</span>
+    <span class="pill">TLS 保護 Token</span>
+  </div>
+  <div class="meta">
+    <a href="../index.html">← 筆記首頁</a>
+    <span>更新於 2026-12-02</span>
+    <span>來源：MDN、Gemini 對影片的摘要與追問</span>
+    <a href="https://share.gemini.google/m2nuV4bPFfm4" target="_blank" rel="noopener">Gemini 對話：網際網路運作原理統整</a>
+    <a href="https://share.gemini.google/T67RpO20mHp1" target="_blank" rel="noopener">Gemini 對話：電腦網狀連線計算</a>
+  </div>
+</header>
+
+<article class="card">
+<p>本篇共 9 節：結論先看，1–6 有先後順序（先有主軸圖，後面各節都指回圖裡的位置），7 是自我測驗，8 是存疑與更正，9 是來源。<span class="fine">小字是補充說明；點開 ▸ 的卡片是原子化細節，不看也不影響主線。</span></p>
+
+<h2 id="s0">結論（先看）</h2>
+<p class="bridge">下面每一列都是一個問題的最短答案；右欄告訴你在哪一節展開。</p>
+<table data-no-compare>
+<thead><tr><th>問題</th><th>一句話答案</th><th>詳見</th></tr></thead>
+<tbody>
+<tr><th scope="row">網路是不是一朵雲？</th><td>不是。是實體的光纖、銅線，加上偶爾的無線電波與衛星，把一台台路由器連起來。</td><td><a href="#s2">第 2 節</a></td></tr>
+<tr><th scope="row">為什麼路由器要靠實體線連起來？</th><td>路由器只決定「下一跳交給誰」，資料還是要靠線路或無線電波，才走得到下一台。</td><td><a href="#s3">第 3 節</a></td></tr>
+<tr><th scope="row">交換器和路由器差在哪？</th><td>交換器在同一個區域網路裡，依 <span class="gl-skip">MAC</span> 查表轉送；路由器連接不同的網路，依目的 IP 的前綴查路由表。</td><td><a href="#s3">第 3 節</a></td></tr>
+<tr><th scope="row"><span class="gl-skip">MAC</span> 與 IP 為什麼兩個都要？</th><td>IP 管「跨網路往哪走」，全程不變、有階層；<span class="gl-skip">MAC</span> 管「這一段線路交給誰」，每過一台路由器就重換。</td><td><a href="#s1">第 1 節</a>、<a href="#s3">第 3 節</a></td></tr>
+<tr><th scope="row">數據機在哪裡？</th><td>在你家和 ISP 之間，把家裡的網路接上電話線、有線電視線或光纖。</td><td><a href="#s2">第 2 節</a></td></tr>
+<tr><th scope="row">家裡的裝置怎麼共用一個公網 IP？</th><td>路由器用 NAT：對外換成公網 IP 加不同的連接埠，並記一張對照表。</td><td><a href="#s4">第 4 節</a></td></tr>
+<tr><th scope="row">IPv6 有多少個位址？</th><td>2 的 128 次方個。不是 2 的 123 次方。</td><td><a href="#s4">第 4 節</a></td></tr>
+<tr><th scope="row">Refresh Token 在路上會被看到嗎？</th><td>沿途設備只看得到 <span class="gl-skip">MAC</span>、IP、連接埠；內容被 TLS 加密，只有伺服器解得開。</td><td><a href="#s6">第 6 節</a></td></tr>
+</tbody>
+</table>
+
+<h2 id="s1">1. 主軸圖：一個請求怎麼從手機走到伺服器</h2>
+<p class="bridge">結論說「IP 不變、<span class="gl-skip">MAC</span> 每跳重換」，但光看文字很抽象；這張圖讓你一步一步按，看每台設備改了封包的哪個欄位。</p>
+<p>情境：手機要向伺服器送一個 <code>POST /api/auth/refresh</code>（裡面帶 Refresh Token）。圖中虛線框是 MDN 說的「家用的 commercial router」，其實是交換器、路由器、數據機三合一的一個盒子。</p>
+<svg class="net-svg" viewBox="0 0 1120 330" role="img" aria-label="封包從手機經交換器、家用路由器、數據機、ISP 路由器到伺服器的路徑圖" xmlns="http://www.w3.org/2000/svg">
+  <rect class="net-zone" x="160" y="96" width="460" height="148" rx="14"/>
+  <text class="net-zonelabel" x="170" y="262">家用路由器盒子＝交換器＋路由器＋數據機 合一</text>
+  <rect class="net-zone" x="640" y="96" width="300" height="148" rx="14"/>
+  <text class="net-zonelabel" x="650" y="262">ISP 管理的路由器們（互相連線）</text>
+  <line class="net-link dash" x1="130" y1="110" x2="170" y2="160"/>
+  <line class="net-link" x1="130" y1="230" x2="170" y2="180"/>
+  <line class="net-link" x1="290" y1="170" x2="330" y2="170"/>
+  <line class="net-link" x1="450" y1="170" x2="490" y2="170"/>
+  <line class="net-link" x1="610" y1="170" x2="650" y2="170"/>
+  <line class="net-link" x1="770" y1="170" x2="810" y2="170"/>
+  <line class="net-link" x1="930" y1="170" x2="970" y2="170"/>
+  <g class="net-node" id="n-phone"><rect x="10" y="80" width="120" height="60" rx="10"/><text x="70" y="106">手機</text><text class="sub" x="70" y="126">MAC AA:11</text></g>
+  <g class="net-node" id="n-laptop"><rect x="10" y="200" width="120" height="60" rx="10"/><text x="70" y="226">筆電</text><text class="sub" x="70" y="246">MAC BB:22</text></g>
+  <g class="net-node" id="n-sw"><rect x="170" y="140" width="120" height="60" rx="10"/><text x="230" y="166">交換器／AP</text><text class="sub" x="230" y="186">查 MAC 表</text></g>
+  <g class="net-node" id="n-router"><rect x="330" y="140" width="120" height="60" rx="10"/><text x="390" y="166">路由器</text><text class="sub" x="390" y="186">路由表＋NAT</text></g>
+  <g class="net-node" id="n-modem"><rect x="490" y="140" width="120" height="60" rx="10"/><text x="550" y="166">數據機／ONT</text><text class="sub" x="550" y="186">換傳輸媒介</text></g>
+  <g class="net-node" id="n-r1"><rect x="650" y="140" width="120" height="60" rx="10"/><text x="710" y="166">ISP 路由器 R1</text><text class="sub" x="710" y="186">查路由表</text></g>
+  <g class="net-node" id="n-r2"><rect x="810" y="140" width="120" height="60" rx="10"/><text x="870" y="166">ISP 路由器 R2</text><text class="sub" x="870" y="186">查路由表</text></g>
+  <g class="net-node" id="n-server"><rect x="970" y="140" width="120" height="60" rx="10"/><text x="1030" y="166">伺服器</text><text class="sub" x="1030" y="186">203.0.113.50</text></g>
+  <text class="net-zonelabel" x="20" y="300">手機與筆電接在交換器上；手機走 Wi-Fi（虛線），筆電走網路線（實線）</text>
+  <g id="pkt" style="transform:translate(70px,72px);transition:transform .7s ease"><circle r="13"/><text id="lock" y="5">🔒</text></g>
+</svg>
+<div class="stepbar">
+  <button id="prev" type="button">◀ 上一步</button>
+  <button id="next" type="button">下一步 ▶</button>
+  <button id="reset" type="button">↺ 重來</button>
+  <span class="count" id="count"></span>
+</div>
+<div class="panel">
+  <div><h4>這個封包現在的欄位（藍底＝這一步剛被改掉）</h4><table data-no-compare id="fields"><tbody></tbody></table></div>
+  <div><h4 id="tblTitle">這台設備查的表</h4><table data-no-compare id="tbl"><tbody></tbody></table></div>
+</div>
+<p class="say" id="say"></p>
+<p class="fine" id="see"></p>
+<p class="fine">範例位址都是文件專用的假位址（RFC 5737 保留給範例使用的 192.0.2.0／198.51.100.0／203.0.113.0 網段）；<span class="gl-skip">MAC</span> 也縮短成兩碼方便看。簡化：沒有畫 ARP 詢問、TCP 握手與 TLS 握手，也沒有畫 PPPoE 之類的細節。</p>
+
+<h2 id="s2">2. 實體層：線路、數據機與 DSL</h2>
+<p class="bridge">第 1 節的圖從「交換器」畫到「ISP」，但封包最後是靠什麼真正跑過去的？答案是線，以及把家裡的訊號接上那條線的數據機。</p>
+<table>
+<thead><tr><th>傳輸媒介</th><th>傳什麼</th><th>白話</th></tr></thead>
+<tbody>
+<tr><th scope="row">光纖（optical fiber）</th><td>光訊號</td><td>細如髮絲的玻璃線，用光閃爍來傳資料；速度高、衰減低，用在跨區域、跨國的大動脈，也能拉到用戶家</td></tr>
+<tr><th scope="row">銅線（copper）</th><td>電訊號</td><td>傳統電話線、網路線（雙絞線）；距離越長訊號越衰減</td></tr>
+<tr><th scope="row">無線電波</th><td>電磁波</td><td>Wi-Fi、行動網路基地台、衛星</td></tr>
+</tbody>
+</table>
+<p class="fine">影片原句（依 Gemini 對影片的摘要，我沒有看影片）：fiber optics、copper，occasionally beam to satellites。翻成中文：光纖或銅線，偶爾（以無線電波）傳送到衛星。這句只是在說「網路不是雲，是實際的線」，不是重點。</p>
+<div class="warn"><b>⚠️ 存疑／更正：「光纖銅線」不是一個詞，FTTH 也不是光纖的名字</b><br>fiber optics 與 copper 是兩種不同的線，中間是「或」。<strong>FTTH（Fiber To The Home，光纖到府）是布線方式</strong>：光纖拉到用戶家。光纖本身叫 optical fiber；FTTB 是拉到大樓、FTTC 是拉到路邊機櫃，剩下的最後一段才用銅線。</div>
+<h3 id="s2-modem">數據機（modem）接在哪裡</h3>
+<p>你的理解大致對：數據機是「家裡的網路」和「ISP 的線路」之間的轉換設備。MDN 的說法是：這個網路已經很像網際網路，只缺連接所有路由器的實體線路；這套線路早就存在（電話網路），而數據機把網路的資訊轉成電話線能傳的形式，再轉回來。</p>
+<table>
+<thead><tr><th>你家進來的線</th><th>家裡用的設備</th><th>備註</th></tr></thead>
+<tbody>
+<tr><th scope="row">電話銅線（DSL）</th><td>DSL 數據機</td><td>同一條銅線切頻率：低頻給電話、高頻給網路</td></tr>
+<tr><th scope="row">有線電視同軸線</th><td>纜線數據機（cable modem）</td><td>本篇不展開</td></tr>
+<tr><th scope="row">光纖（FTTH）</th><td>光纖終端設備（ONT）</td><td>功能類似數據機，嚴格說不叫 modem</td></tr>
+</tbody>
+</table>
+<details class="atom"><summary>▸ DSL／ADSL／VDSL（Gemini 原話，未改字）</summary>
+<div class="gq"><span class="tag">Gemini 原話 1：問「DSL名詞解釋」</span>
+<p>DSL 的全稱是 Digital Subscriber Line（數位用戶迴路），是一種利用既有的傳統電話銅線，來傳輸高速數位網路資料的寬頻通訊技術。</p>
+<p>在剛才看的《How the Internet Works in 5 Minutes》影片中，講者示範家裡筆電連上網路時，畫面旁就標著 DSL。</p>
+<p>1. DSL 怎麼做到「上網又可以講電話」？<br>傳統電話線原本設計來傳遞人聲的類比語音訊號（頻率較低）。DSL 技術的聰明之處，在於把同一條銅線的頻率切分成不同區間，讓語音訊號與高速數位資料走不同的頻率通道、互不干擾：<br>低頻區間： 留給傳統電話語音使用。<br>高頻區間： 用來傳輸網路資料。<br>家裡通常會在電話線進屋處裝一個 Splitter（分離器 / 微濾波器），把話機接在語音端、數據機接在網路端，這樣打電話時網路不會斷，上網時也不會影響講電話。</p>
+<p>2. 常見的 DSL 類型：ADSL 與 VDSL<br>DSL 其實是一整個家族，實務上最常聽到這兩種：<br>ADSL（Asymmetric DSL，非對稱數位用戶迴路）： 「非對稱」代表下載速度大於上傳速度。因為一般人上網大多是「看網頁、看影片、抓檔案（下載多）」，傳出去的請求比較少（上傳少），把頻寬多留給下載更符合日常使用。<br>VDSL / VDSL2（Very-high-bitrate DSL）： 比 ADSL 更快、頻寬更高的進階版本，常見於光纖到社區大樓機房、再透過最後一段電話線進住家的混合架構中。</p>
+<p>3. 限制與現況<br>距離衰減明顯： 銅線有電阻與訊號衰減問題，用戶離電信機房越遠，網速掉得越快、穩定度也越差。<br>逐步被光纖取代： 隨著 FTTH（光纖到府） 普及，光纖不受銅線距離限制、速度與抗干擾能力都遠勝傳統 DSL，因此許多地區的 ADSL/VDSL 服務已陸續停售或退場，但在早期的網路教學影片與老舊線路環境中仍很常見。</p></div>
+<div class="gq"><span class="tag">Gemini 原話 2：問「VDSL沒有ADSL的性質嗎」</span>
+<p>VDSL 其實「有」不少與 ADSL 相似的性質，但也有明顯的差異，不能說完全沒有。</p>
+<p>簡單來說，兩者都屬於 DSL 家族，底層也都能利用現有電話銅線與頻率切分技術（讓語音與資料並行、不互相干擾），但對稱性、速度與傳輸距離上差很多。</p>
+<p>VDSL 與 ADSL 的比較<br>相同／相似之處（延續 DSL 性質）<br>都是透過電話線（銅線）傳輸數位訊號的寬頻技術。<br>都能將低頻留給傳統電話語音、高頻用來傳送網路資料，因此上網時通常可以同時講電話。<br>都會受到「線路距離」影響，距離機房或設備越遠，訊號衰減越明顯、速度越容易掉。<br>不同之處（VDSL 的特點）<br>上下傳對稱性： ADSL 通常是非對稱（下載遠大於上傳）；VDSL / VDSL2 則支援較高的上傳速度，甚至可以設定為較對稱或彈性分配上下傳頻寬，適合需要傳檔、視訊或雲端同步的情境。<br>速度與傳輸距離： VDSL 速度比 ADSL 快很多，但使用的頻率更高，所以有效傳輸距離比 ADSL 更短。實務上常做成「光纖到社區大樓／機房，最後一段用 VDSL 走電話線進家裡」的混合接法。</p>
+<p>總結來說：VDSL 保留了 DSL 走銅線與語音／數據分頻的基本性質，但在速度、上傳能力與距離特性上已經升級許多，不再像典型 ADSL 那麼偏重「單向大下載、小上傳」。</p></div>
+<p class="fine">上面兩段是原話，我沒有另外查證；「許多地區的 ADSL/VDSL 已停售或退場」這類現況描述，各國各電信業者不同，請當作一般說法。</p>
+</details>
+
+<h2 id="s3">3. 交換器與路由器：差在哪、為什麼都要</h2>
+<p class="bridge">第 1 節的圖裡，封包先過交換器、再過路由器。兩者都在「轉送」，但看的位址、查的表、管的範圍完全不同。</p>
+<p class="vs-cap">Switch connects devices；Router connects networks。<span class="fine">（借鏡 Pinterest 上「Router vs Switch」的雙欄對照：一句話標語加逐列比較。）</span></p>
+<table>
+<thead><tr><th>比較項目</th><th>網路交換器（Switch）</th><th>路由器（Router）</th></tr></thead>
+<tbody>
+<tr><th scope="row">連接什麼</th><td>同一個區域網路（LAN）裡的裝置</td><td>不同的網路；家裡的 LAN 與 ISP 的 WAN</td></tr>
+<tr><th scope="row">看哪個位址</th><td>MAC 位址（只看，不看 IP）</td><td>目的 IP 位址</td></tr>
+<tr><th scope="row">查哪張表</th><td>MAC 位址表：<span class="gl-skip">MAC</span> → 埠口，由自己「偷看來源 <span class="gl-skip">MAC</span>」學來的</td><td>路由表：目的網段（IP 前綴）→ 下一跳，由管理者設定或路由協定學來的</td></tr>
+<tr><th scope="row">位址有階層嗎</th><td>沒有。<span class="gl-skip">MAC</span> 像身分證字號，看編號猜不出住哪</td><td>有。IP 前綴像郵遞區號，整批轉發</td></tr>
+<tr><th scope="row">不知道目的地時</th><td>廣播給其他所有埠口（flood），等對方回應再學</td><td>走預設路由；沒有就丟棄</td></tr>
+<tr><th scope="row">轉送時動封包嗎</th><td>不動</td><td>換 <span class="gl-skip">MAC</span>、TTL 減 1；IP 不變（NAT 除外）</td></tr>
+<tr><th scope="row">範圍</th><td>小：一個房間、一層樓</td><td>大：跨網路，一路到整個網際網路</td></tr>
+<tr><th scope="row">比喻</th><td>信義區內的鄰里互相送信</td><td>信義區寄信到中山區的郵局轉運</td></tr>
+</tbody>
+</table>
+<div class="warn"><b>⚠️ 存疑／更正：「路由器查哪個東西屬於哪個 <span class="gl-skip">MAC</span>」是交換器的工作</b><br>「<span class="gl-skip">MAC</span> → 埠口」這張表是<strong>交換器</strong>的。路由器查的是<strong>路由表（IP 前綴 → 下一跳）</strong>。路由器只在「要把封包交給下一跳」的那一刻，才用 ARP 問出下一跳的 <span class="gl-skip">MAC</span>，填進新的訊框。</div>
+<p>為什麼「IP 位址」在 Gemini 那張圖裡跟路由器畫在一起、不跟交換器畫在一起？因為<strong>用 IP 做決定的是路由器</strong>；一般交換器只看 <span class="gl-skip">MAC</span>，不看 IP。</p>
+<h3 id="s3-flat">為什麼 <span class="gl-skip">MAC</span> 沒階層就不能擴張</h3>
+<div class="panel">
+  <div><h4><span class="gl-skip">MAC</span>：沒有階層</h4>
+    <div class="chips"><span class="chip">AA:11</span><span class="chip">7F:3C</span><span class="chip">02:E9</span><span class="chip">C4:00</span><span class="chip">9B:51</span><span class="chip">3D:A8</span></div>
+    <p class="fine">光看編號猜不出誰在信義區、誰在中山區。交換器只能「一筆一筆記」每個 <span class="gl-skip">MAC</span> 在哪個埠口；記不到就得廣播給所有人。裝置越多，表越大、廣播越多。</p></div>
+  <div><h4>IP：有階層（網路前綴）</h4>
+    <div class="district"><b>信義區 192.168.1.0/24</b><div class="chips"><span class="chip">192.168.1.10</span><span class="chip">192.168.1.11</span><span class="chip">192.168.1.12</span></div></div>
+    <div class="district"><b>中山區 192.168.2.0/24</b><div class="chips"><span class="chip">192.168.2.20</span><span class="chip">192.168.2.21</span></div></div>
+    <p class="fine">路由表只記兩列：192.168.1.0/24 → 往信義區的下一跳；192.168.2.0/24 → 往中山區的下一跳。不用記每一台電腦。</p></div>
+</div>
+<p>所以交換器與 <span class="gl-skip">MAC</span> 管<strong>比較小的區域</strong>（一個區域網路）；IP 與子網路管<strong>比較大的範圍</strong>，能把很多區域網路分層串起來。這和機器的實體大小無關，只和位址有沒有階層有關。</p>
+<h3 id="s3-mac">同名不同物：MAC 位址 vs 訊息鑑別碼</h3>
+<p>本篇的 <span class="gl-skip">MAC</span> 都是網卡的位址。密碼學裡還有一個縮寫也叫 <span class="gl-skip">MAC</span>，兩者只是縮寫撞名。這兩個東西其實會出現在同一個封包上：外層訊框的表頭有 MAC 位址，被 TLS 保護的內容裡有訊息鑑別碼。</p>
+<table>
+<thead><tr><th>比較項目</th><th>MAC 位址（Media Access Control address）</th><th>訊息鑑別碼（Message Authentication Code）</th></tr></thead>
+<tbody>
+<tr><th scope="row">屬於哪個領域</th><td>網路的資料連結層（第 2 層），網卡的位址</td><td>密碼學，驗證資料完整性與來源</td></tr>
+<tr><th scope="row">是什麼</th><td>48 位元的編號，例如 AA:BB:CC:11:22:33；前 24 位元是廠商代碼（OUI）</td><td>用共享金鑰對訊息算出的一段固定長度 tag；例如 HMAC-SHA256 的輸出是 32 bytes</td></tr>
+<tr><th scope="row">回答什麼問題</th><td>這一段線路上的訊框，要交給哪一張網卡</td><td>這份訊息有沒有被改過、是不是出自持有同一把金鑰的人</td></tr>
+<tr><th scope="row">在哪裡看得到</th><td>每個訊框的表頭（來源 <span class="gl-skip">MAC</span>、目的 <span class="gl-skip">MAC</span>）；交換器查它</td><td>JWT 的 HS256 簽章（HMAC）；TLS 保護每筆傳輸內容時用的 AEAD 也包含這個功能</td></tr>
+<tr><th scope="row">會變嗎</th><td>軟體可以改，例如手機的隨機 <span class="gl-skip">MAC</span></td><td>訊息只要有一個位元不同，算出來的 tag 就不同，這正是它的用途</td></tr>
+<tr><th scope="row">縮寫的 M-A-C 各指什麼</th><td>Media Access Control：資料連結層裡一個子層的名稱</td><td>Message Authentication Code：訊息鑑別碼</td></tr>
+</tbody>
+</table>
+<p class="fine">對照第 1 節的主軸圖：「來源 <span class="gl-skip">MAC</span>、目的 <span class="gl-skip">MAC</span>」是前者；「內容」那一列被 🔒 保護的部分才會用到後者。相關筆記：<a href="../backend/Session-Token-Cookie-認證系列/1-Cookie-與-Session-互動版.html">Cookie 與 Session</a> 與 JWT 簽章那幾篇講的 <span class="gl-skip">MAC</span> 是後者。（憑記憶：Wi-Fi 的 IEEE 802.11 標準為了避開這個撞名，把訊息鑑別碼稱為 MIC；我沒有查證。）</p>
+<h3 id="s3-demo">互動：交換器怎麼學 <span class="gl-skip">MAC</span>、什麼時候廣播</h3>
+<div class="demo">
+  <p class="fine" style="margin-top:0">四台主機接在同一台交換器。選來源與目的，按「送出」。交換器一開始什麼都不知道。</p>
+  <div class="stepbar">
+    來源 <select id="dSrc"><option>A</option><option>B</option><option>C</option><option>D</option></select>
+    目的 <select id="dDst"><option>B</option><option>A</option><option>C</option><option>D</option></select>
+    <button id="dSend" type="button">送出訊框</button>
+    <button id="dReset" type="button">清空 <span class="gl-skip">MAC</span> 表</button>
+  </div>
+  <div class="panel">
+    <div><svg class="net-svg" viewBox="0 0 420 220" role="img" aria-label="四台主機接在一台交換器上" xmlns="http://www.w3.org/2000/svg">
+      <line class="hostline" id="ln-A" x1="210" y1="110" x2="60" y2="40"/><line class="hostline" id="ln-B" x1="210" y1="110" x2="360" y2="40"/>
+      <line class="hostline" id="ln-C" x1="210" y1="110" x2="60" y2="180"/><line class="hostline" id="ln-D" x1="210" y1="110" x2="360" y2="180"/>
+      <g class="hostbox"><rect x="170" y="90" width="80" height="40" rx="8"/><text x="210" y="115">交換器</text></g>
+      <g class="hostbox"><rect x="10" y="15" width="100" height="50" rx="8"/><text x="60" y="36">主機 A</text><text x="60" y="54">MAC AA · 埠 1</text></g>
+      <g class="hostbox"><rect x="310" y="15" width="100" height="50" rx="8"/><text x="360" y="36">主機 B</text><text x="360" y="54">MAC BB · 埠 2</text></g>
+      <g class="hostbox"><rect x="10" y="155" width="100" height="50" rx="8"/><text x="60" y="176">主機 C</text><text x="60" y="194">MAC CC · 埠 3</text></g>
+      <g class="hostbox"><rect x="310" y="155" width="100" height="50" rx="8"/><text x="360" y="176">主機 D</text><text x="360" y="194">MAC DD · 埠 4</text></g>
+    </svg></div>
+    <div><h4>交換器的 MAC 位址表</h4><table data-no-compare id="macTbl"><tbody><tr><td class="fine">（空的）</td></tr></tbody></table><p class="say" id="dLog" style="margin-top:10px">還沒送任何訊框。</p></div>
+  </div>
+</div>
+<h3 id="s3-why">為什麼 MDN 說「路由器之間需要實體線路」、又說交換器有好處</h3>
+<table>
+<thead><tr><th>疑問</th><th>答案</th><th>出處</th></tr></thead>
+<tbody>
+<tr><th scope="row">為什麼要用實體媒介連接所有路由器？</th><td>路由器只決定「下一跳是誰」。決定之後，資料仍要變成電、光或無線電波，才走得到下一台。MDN：這個網路已經很接近網際網路，只缺連接所有路由器的實體媒介（線路）。</td><td>MDN「A network of networks」</td></tr>
+<tr><th scope="row">IP 與路由器也能做端到端，為什麼還要交換器與 <span class="gl-skip">MAC</span>？</th><td>MDN 列了兩個好處。第一：在同一個交換式區域網路裡移動時，裝置能保有同一個 IP，因為交換器只要重新學「你的 <span class="gl-skip">MAC</span> 現在接在哪個埠」。第二：路由器自己也需要 MAC 位址，因為要把封包交給下一台設備時，必須指定那條共用線路上的誰來接。</td><td>MDN「A network of networks」</td></tr>
+<tr><th scope="row">是因為這樣就能降低交換器的負擔嗎？</th><td>不是。MDN 的兩個好處都不是「減輕交換器負擔」。另一個常見理由是我自己的整理、不是 MDN 說的：如果沒有交換器，每條線路兩端都得是路由器、各自一個網段，位址設定很麻煩；交換器便宜、簡單，能讓很多裝置共用同一個網段。</td><td>MDN；後半為整理</td></tr>
+</tbody>
+</table>
+<details class="atom"><summary>▸ 「a switched local network」「MAC address is on」是什麼意思</summary>
+<table>
+<thead><tr><th>原文片語</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">a switched local network</th><td>由一台或多台交換器串起來的「區域網路」。switch 是設備，switched local network 是這群設備組成的網路。</td></tr>
+<tr><th scope="row">which connection your MAC address is on</th><td>on 不是「開啟」，是「位於、接在」：你的 MAC 位址目前接在交換器的哪一個連接埠上。</td></tr>
+<tr><th scope="row">any connections already using it keep working</th><td>「已經在用這個 IP 的連線（例如進行中的 TCP 連線）繼續正常運作」。</td></tr>
+<tr><th scope="row">Another is that routers need MAC addresses themselves</th><td>是：路由器的每個介面（每個埠）都有自己的 <span class="gl-skip">MAC</span>。要把封包交給下一跳，就得在訊框裡寫下一跳的 <span class="gl-skip">MAC</span>。</td></tr>
+</tbody>
+</table>
+</details>
+<details class="atom"><summary>▸ 補充：乙太網路交叉線（crossover cable）現在還有人用嗎</summary>
+<p>交叉線是用來<strong>直接連接兩台同類設備</strong>（例如電腦對電腦、交換器對交換器）的網路線，不是用來「連上網路」的。以前收發線對要對調，所以需要特別的線。現在很多設備支援 Auto MDI-X（1998 年起出現），設備自己調整收送線對，一般網路線就夠了。1000BASE-T 的標準把 Auto MDI-X 列為<strong>可選</strong>功能，但實務上大多數介面都有做。所以現代架構裡幾乎用不到，只會在舊設備、或沒有 Auto MDI-X 的設備之間遇到。</p>
+<p class="fine">來源：Wikipedia「Ethernet crossover cable」（頁面標示 2026-10-05 最後編輯；查證日 2026-12-02）。頁面沒有說「更高速度強制要求自動交叉」，那是我原本的猜測，已更正為「可選但普遍實作」。</p>
+</details>
+
+<h2 id="s4">4. 位址：IP、私有 IP、NAT 與 IPv6</h2>
+<p class="bridge">第 1 節的圖在家用路由器那一步，來源 IP 從 192.168.1.10 變成了 198.51.100.7。這一節講為什麼，以及位址夠不夠用。</p>
+<table>
+<thead><tr><th>問題</th><th>答案</th></tr></thead>
+<tbody>
+<tr><th scope="row">每個裝置一定同時有 <span class="gl-skip">MAC</span> 和 IP 嗎？</th><td>有網路介面（網卡）的裝置，每個介面各有一個 <span class="gl-skip">MAC</span>；接上 IP 網路後，每個介面再拿到 IP。<span class="gl-skip">MAC</span> 是網卡的、IP 是「目前在這個網路裡的住址」。單純的交換器埠口有 <span class="gl-skip">MAC</span> 但通常沒有 IP（有管理功能的才會有）。</td></tr>
+<tr><th scope="row">藍牙滑鼠有 IP 嗎？</th><td>沒有。藍牙滑鼠有自己的藍牙位址（也是 48 位元，像 <span class="gl-skip">MAC</span>），但它用藍牙協定跟電腦溝通，不走 IP。電腦才有 IP。（憑一般知識，沒有另外查證。）</td></tr>
+<tr><th scope="row">IP 位址是誰給的？看什麼給？</th><td>通常是區域網路裡的 DHCP 伺服器（家用路由器兼任）。它從自己的位址池租一個 IP 給你，記錄你的 <span class="gl-skip">MAC</span> 與租期。換網路就會拿到不同的 IP。</td></tr>
+<tr><th scope="row">手機的 <span class="gl-skip">MAC</span> 不是獨一無二嗎？</th><td>網卡出廠時是。但 MDN 說軟體可以指派或更改 <span class="gl-skip">MAC</span>，常見原因是隱私。現代手機連 Wi-Fi 時常使用「隨機 <span class="gl-skip">MAC</span>」，每個 Wi-Fi 網路用不同的 <span class="gl-skip">MAC</span>。</td></tr>
+<tr><th scope="row">同一個區域網路裡，IP 可以重複嗎？</th><td>同一時間不行（會 IP 衝突）。MDN 說的「換 Wi-Fi 基地台仍保有同一個 IP」，是因為還在同一個區域網路、租約還有效；交換器只是重新學你的 <span class="gl-skip">MAC</span> 接在哪個埠。</td></tr>
+<tr><th scope="row">Wi-Fi 基地台（access point）是「一戶」嗎？</th><td>不是。基地台是把無線裝置接進有線網路的點，一個家可以有好幾個，都接在同一個區域網路上。一戶的邊界是家用路由器。</td></tr>
+</tbody>
+</table>
+<h3 id="s4-ip">公網 IP、私有 IP 與 NAT</h3>
+<table>
+<thead><tr><th>種類</th><th>範圍</th><th>能重複嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">公網 IP</th><td>整個網際網路上唯一</td><td>同一瞬間不能重複</td></tr>
+<tr><th scope="row">私有 IP</th><td>10.0.0.0/8、172.16.0.0/12、192.168.0.0/16（RFC 1918）</td><td>各區域網路內可以重複，所以全台灣很多家庭都有 192.168.1.105</td></tr>
+<tr><th scope="row">NAT</th><td>家用路由器把私有 IP＋埠，換成自己的公網 IP＋另一個埠，並記對照表</td><td>讓重複的私有 IP 不會撞在一起</td></tr>
+</tbody>
+</table>
+<p>Intranet 與私有 IP 的關係：Intranet 是「只給某組織用的私有網路」這個概念，常常用私有 IP 範圍來實作，但兩者不是同一件事。</p>
+<details class="atom"><summary>▸ IPv4 總數、CGNAT 與 IPv6（含更正）</summary>
+<table>
+<thead><tr><th>項目</th><th>數字或說法</th></tr></thead>
+<tbody>
+<tr><th scope="row">IPv4</th><td>32 位元，2 的 32 次方＝4,294,967,296 個，約 42.9 億；扣除保留位址後可用更少，遠少於全球連網裝置數。</td></tr>
+<tr><th scope="row">IPv6</th><td>128 位元，2 的 128 次方（約 3.4×10 的 38 次方）個。幾乎不會用完。</td></tr>
+<tr><th scope="row">省著用 IPv4 的做法</th><td>家用 NAT（一個家共用一個公網 IP）；ISP 端的 CGNAT（很多用戶共用一個公網 IP）；動態分配（不同時間輪流用）。</td></tr>
+</tbody>
+</table>
+<div class="warn"><b>⚠️ 存疑／更正（兩處）</b><br>1. IPv6 是 2 的 <strong>128</strong> 次方，不是 2 的 123 次方。<br>2. Gemini 說「同一個 IP 在同一瞬間必須唯一」，這對「動態分配」成立；但 <strong>CGNAT 是同一瞬間有很多用戶共用同一個公網 IP</strong>，靠來源連接埠區分，所以唯一的是（IP＋埠）。「輪流使用」指的是動態分配，不是 CGNAT。</div>
+</details>
+<details class="atom"><summary>▸ Gemini 原話（全抄）：問「IP位址的重疊性有多高？」</summary>
+<div class="gq"><span class="tag">Gemini 原話 3（原文 IPv6 的 2^128 在分享頁以數學格式顯示）</span>
+<p>IP 位址「重疊性」有多高，取決於你說的是公開網路上的公網 IP（Public IP），還是區域網路內的私有 IP（Private IP），以及使用的是 IPv4 還是 IPv6。簡單來說：公網 IP 理論上不能重疊，但私有 IP 幾乎天天、處處都在重疊。</p>
+<p>1. 公網 IP（Public IP）：網際網路上「不該重疊」<br>公網 IP 是用來在整個網際網路上識別身分的，就像真實世界的門牌地址。<br>IPv4： 總數約 42.9 億個（扣除保留位址後實際可用更少），但全球連網裝置遠超這個數量。為了省著用，ISP（如中華電信）常透過 CGNAT 或動態分配（DHCP）讓不同用戶在不同時間輪流使用同一個公網 IP。所以同一個 IP 在「不同時間點」可能屬於不同的人，但在「同一瞬間」的公開網路上必須唯一，否則封包會不知道要送給誰。<br>IPv6： 位址空間高達 2^128 個，數量極度龐大，幾乎不會有枯竭或刻意重複分配的問題。</p>
+<p>2. 私有 IP（Private IP）：重疊性「極高」<br>你家裡、咖啡廳、公司或學校的 Wi-Fi 底下，裝置拿到的通常是 RFC 1918 定義的私有 IP 區段，例如：<br>192.168.0.x、192.168.1.x（家用路由器最常見）<br>10.x.x.x（企業或大型網路常見）<br>172.16.x.x ～ 172.31.x.x<br>這些位址只在各自的區域網路（LAN）內有效。你家的手機可能是 192.168.1.105，隔壁鄰居家、路易莎咖啡廳，甚至全台灣成千上萬個家庭的裝置，也都在用 192.168.1.105。</p>
+<p>3. 為什麼私有 IP 重疊了，網路卻不會大亂？<br>靠的是 NAT（Network Address Translation，網路位址轉譯） 與 路由器的配合：<br>你家裡的路由器把內部裝置的私有 IP，對應到路由器對外的公網 IP（以及不同的 Port 連接埠）。<br>封包離開家裡時，路由器會把來源位址換成自己的公網 IP 並記下對應表；資料回來時，路由器再對照這張表把封包轉交回你家裡正確的那台裝置。<br>因為兩個不同的區域網路彼此隔離，各自內部的 192.168.1.105 不會直接撞在一起，除非你把兩個本來 IP 區段相同的網路硬接在一起（例如 VPN 網段衝突），才會出現路由混亂。</p></div>
+</details>
+<div class="ext"><div class="tagline">🔗 延伸主題</div>
+<h3 style="margin:4px 0 8px">網路警察怎麼抓網路犯人？</h3>
+<p class="fine" style="margin-top:0">這是一般性的概念說明，不是法律意見；各國法律程序與 ISP 的紀錄保存期限不同，我沒有逐一查證。</p>
+<table>
+<thead><tr><th>情況</th><th>要查什麼</th><th>難在哪</th></tr></thead>
+<tbody>
+<tr><th scope="row">用戶是動態公網 IP</th><td>事發的對外 IP＋精確時間 → 向 ISP 查那個時間點這個 IP 租給誰</td><td>IP 會換，沒有精確時間就查不出是誰</td></tr>
+<tr><th scope="row">ISP 做 CGNAT</th><td>對外 IP＋來源連接埠＋精確時間 → ISP 的 NAT 紀錄</td><td>同一瞬間很多人共用同一個 IP；ISP 沒有保存 NAT 紀錄就查不到</td></tr>
+<tr><th scope="row">用了 VPN、代理或匿名網路</th><td>先查到的是 VPN／代理的出口 IP</td><td>要再向那一層取得紀錄，常常查不到</td></tr>
+<tr><th scope="row">用公共 Wi-Fi</th><td>先查到店家的對外 IP，再看店家有沒有紀錄是哪台裝置</td><td>店家通常不留紀錄</td></tr>
+</tbody>
+</table>
+<p>所以這串線索的共通點是：<strong>IP＋時間（＋埠）</strong>。這也是為什麼第 1 節圖中的 NAT 對照表，在 ISP 與警方的眼中很重要。</p></div>
+
+<h2 id="s5">5. ISP、Internet 與 Web、內網與外網、歷史</h2>
+<p class="bridge">第 1 節圖右半邊「ISP 管理的路由器們」，這一節說明它是什麼；以及常被混在一起的幾個詞：Internet、Web、Intranet、Extranet。</p>
+<table>
+<thead><tr><th>詞</th><th>意思</th><th>備註</th></tr></thead>
+<tbody>
+<tr><th scope="row">ISP</th><td>管理一批互相連線的特殊路由器，且能連到其他 ISP 的路由器的公司（MDN）。例如中華電信。</td><td>你的封包靠這個「網路的網路」走到目的地</td></tr>
+<tr><th scope="row">Internet</th><td>連接數十億台電腦的整個基礎設施</td><td>是「路」</td></tr>
+<tr><th scope="row">Web</th><td>建在 Internet 上的一種服務</td><td>是「路上跑的一種車」</td></tr>
+<tr><th scope="row">Email、IRC</th><td>也是建在 Internet 上的服務</td><td>與 Web 並列，不在 Web 之上</td></tr>
+<tr><th scope="row">Intranet</th><td>私有網路：organization # private networks</td><td>共用文件、團隊網頁、協作工具</td></tr>
+<tr><th scope="row">Extranet</th><td>把私有網路的一部分，開給客戶、供應商等外部夥伴</td><td>要驗證身分才能進</td></tr>
+</tbody>
+</table>
+<div class="warn"><b>⚠️ 存疑／更正：Email 與 IRC 不是「在 Web 之上」</b><br>MDN 的說法是：Web 是建在 Internet 上的一種服務，其他服務還有 email、IRC。它們和 Web 是<strong>並列</strong>，各自跑在 Internet 上。</div>
+<h3 id="s5-q">逐句翻譯與你的疑問</h3>
+<table>
+<thead><tr><th>原句或疑問</th><th>精確翻譯與回答</th></tr></thead>
+<tbody>
+<tr><th scope="row">Among those computers, some computers (called Web servers) can send messages intelligible to web browsers.</th><td>「在這些電腦當中，有一些電腦（稱為 Web 伺服器）能夠送出『網頁瀏覽器看得懂』的訊息。」intelligible＝可被理解的。意思是：Internet 上的電腦很多，只有其中一部分是 Web 伺服器，會用瀏覽器看得懂的格式回應。</td></tr>
+<tr><th scope="row">aol.com 又是什麼？</th><td>MDN 那頁沒有提到 AOL，是 Gemini 對影片的摘要出現的。依該摘要，影片圖裡 aol.com 被畫在「伺服器」那一端，但 Gemini 另一處又把 AOL 當成 ISP 的例子，兩處不一致，我沒看影片無法判斷。（憑記憶：AOL＝America Online，1990～2000 年代是美國很大的撥接上網 ISP，也是入口網站。）</td></tr>
+<tr><th scope="row">commercial router 跟前面的 router 差在哪？</th><td>前面講的 router 是「只做路由」的設備（如 ISP 機房裡的）。MDN 說家裡市售的那台，多半是交換器、路由器、數據機三合一的盒子（第 1 節圖的虛線框）。中華電信提供的設備是哪一種要看型號，我沒查證。</td></tr>
+<tr><th scope="row">intranet 的共享硬碟是同一個區域網路的技術嗎？</th><td>是。檔案共享走的是區域網路內的檔案共享協定；Intranet 是把這件事擴大成「整個組織」的私有網路，用的是與網際網路相同的技術。</td></tr>
+<tr><th scope="row">extranet 在台灣的常見例子？</th><td>一般性舉例（我沒有逐一查證）：廠商或經銷商登入的訂單與庫存系統；醫療院所連線到健保署系統；銀行對企業客戶的企業網路銀行。重點是「對外部夥伴開放、要驗證身分」。</td></tr>
+<tr><th scope="row">extranet 跟公網 IP 有關係嗎？</th><td>沒有直接關係。Extranet 是「誰能進」的存取政策；實作上可能走公網 IP 加驗證、VPN 或專線。</td></tr>
+</tbody>
+</table>
+<h3 id="s5-his">歷史</h3>
+<table>
+<thead><tr><th>年代</th><th>事件</th><th>來源</th></tr></thead>
+<tbody>
+<tr><th scope="row">1960 年代</th><td>網際網路始於美國軍方出資的研究計畫</td><td>MDN</td></tr>
+<tr><th scope="row">1980 年代</th><td>演變成公共基礎設施，有許多公立大學與私人公司支持</td><td>MDN</td></tr>
+<tr><th scope="row">1876</th><td>貝爾的電話專利（美國專利 No. 174,465，3 月 7 日）</td><td>Wikipedia「History of the telephone」</td></tr>
+<tr><th scope="row">1915</th><td>美國第一通東西岸長途電話</td><td>同上</td></tr>
+<tr><th scope="row">1927</th><td>第一通跨大西洋（美國到英國）電話</td><td>同上</td></tr>
+<tr><th scope="row">1956</th><td>TAT-1 跨大西洋電話電纜啟用（只讀到頁面摘要，未逐字確認）</td><td>同上</td></tr>
+</tbody>
+</table>
+<p>「電話網路何時完成」沒有單一答案：它是從 1876 年之後一路擴建的，所以只能列出里程碑。MDN 說的重點是：網路需要的實體線路，早就有電話網路這套基礎設施可以借用。</p>
+
+<h2 id="s6">6. Refresh Token 在這張圖裡走過哪裡</h2>
+<p class="bridge">前面五節講封包怎麼走；這一節把第 1 節圖上那個「🔒」打開，看 Refresh Token 這份內容，經過每台設備時各被看到多少。</p>
+<p>Refresh Token 是應用層（HTTP）的東西：前端在 Access Token 過期後，向 <code>/api/auth/refresh</code> 發請求，Refresh Token 通常放在 HttpOnly Cookie 或請求內容裡。這個請求和任何網頁請求一樣，會被拆成封包，走第 1 節的整條路。</p>
+<table>
+<thead><tr><th>經過的設備</th><th>讀得到</th><th>讀不到（HTTPS 時）</th></tr></thead>
+<tbody>
+<tr><th scope="row">交換器</th><td>來源與目的 <span class="gl-skip">MAC</span></td><td>IP 以上的一切內容（它也不看 IP）</td></tr>
+<tr><th scope="row">家用路由器（NAT）</th><td>IP、連接埠；要做 NAT 就會改來源 IP 與埠</td><td>被 TLS 加密的 HTTP 內容，包含 Refresh Token</td></tr>
+<tr><th scope="row">數據機／ONT</th><td>只處理訊號，不看 IP</td><td>同上</td></tr>
+<tr><th scope="row">ISP 路由器</th><td>IP、埠；通常也看得到你連哪個網域（TLS 握手的 SNI，除非用 ECH；憑一般知識）</td><td>被 TLS 加密的 HTTP 內容</td></tr>
+<tr><th scope="row">伺服器</th><td>全部：用 TLS 私鑰解開後，看到 <code>/refresh</code> 請求與 Refresh Token</td><td>—</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Gemini 對話裡的追問</th><th>整理後的答案</th></tr></thead>
+<tbody>
+<tr><th scope="row">每一個封包上都有 token 的簽名嗎？</th><td>沒有。IP 封包本身沒有「身分簽名」。HTTPS 的 TLS 會把傳輸內容加密，並加上完整性驗證，中間節點讀不到也改不了而不被發現；Token 是放在應用層請求裡的。</td></tr>
+<tr><th scope="row">加密是 TLS 做的，還是 Cookie 的 Secure 屬性做的？</th><td>加密是 TLS。Cookie 的 Secure 屬性只是告訴瀏覽器「這顆 Cookie 只能在 HTTPS 連線下送出」，避免它經由明文 HTTP 外洩。</td></tr>
+<tr><th scope="row">換網路（Wi-Fi 換 4G）IP 變了，Refresh Token 還能用嗎？</th><td>能。伺服器靠請求裡的 Token 認人，不是靠 IP；IP 不等於登入者。（同一間咖啡廳的很多人共用同一個對外 IP，所以更不能用 IP 認人。）</td></tr>
+</tbody>
+</table>
+<p>要深入 Refresh Token 本身（雙 Token、輪替、HttpOnly Cookie），看：<a href="../backend/Session-Token-Cookie-認證系列/5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係-互動版.html">5-Refresh Token 與 Token Endpoint</a>。Cookie 的 Secure、SameSite 看：<a href="../backend/Session-Token-Cookie-認證系列/2-Cookie隔離邊界與跨站請求安全-Origin-SameSite-CSRF-Token與Bearer-互動版.html">2-Cookie 隔離邊界與跨站請求安全</a>。DNS、TCP 握手、TLS 握手的延遲看：<a href="../backend/DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-互動版.html">DNS 查詢、TCP 與 TLS 握手 RTT</a>。專案實作可再對照 <code>backend/Session-Token-Cookie-認證系列/延伸/4-refresh-token-add-to-next-one.md</code>。</p>
+<div class="warn"><b>⚠️ 存疑：Gemini 影片摘要的「糖果紙」比喻不精確</b><br>摘要說「封包每過一台路由器就加上一層該路由器的 IP 紀錄，回傳時再一層層剝開」。實際上 IP 封包的來源與目的 IP 全程不變（NAT 除外），每一跳被重新製作的是 <strong><span class="gl-skip">MAC</span>（訊框）</strong>，路由器也不會在回傳時「剝層」。這個比喻只適合用來想像「一路有人接力」，不要當成運作機制。</div>
+
+<h2 id="s7">7. 自我測驗（點開看答案）</h2>
+<p class="bridge">把前六節濃縮成五題，先自己答，再點開對照。</p>
+<details class="atom"><summary>是非：路由器查的是 MAC 位址表。</summary><p>錯。那是交換器的表。路由器查路由表（IP 前綴 → 下一跳）。</p></details>
+<details class="atom"><summary>封包過一台路由器，IP 與 <span class="gl-skip">MAC</span> 哪個會變？</summary><p><span class="gl-skip">MAC</span> 會重換（來源與目的都換成這一段線路的）；IP 不變，NAT 時來源 IP 例外。TTL 會減 1。</p></details>
+<details class="atom"><summary>IPv6 有幾個位址？</summary><p>2 的 128 次方個，約 3.4×10 的 38 次方。</p></details>
+<details class="atom"><summary>是非：FTTH 是光纖的另一個名字。</summary><p>錯。FTTH 是「光纖拉到用戶家」的布線方式；光纖拉到大樓是 FTTB、到路邊機櫃是 FTTC。</p></details>
+<details class="atom"><summary>家用路由器、ISP 路由器能看到 Refresh Token 嗎？</summary><p>用 HTTPS 時看不到內容（TLS 加密）；看得到 IP、連接埠，以及通常看得到你連哪個網域。只有伺服器能解開內容。</p></details>
+
+<h2 id="s8">8. ⚠️ 存疑／更正彙整</h2>
+<p class="bridge">前面每節已就地標示，這裡只列一張總表方便複習。</p>
+<table>
+<thead><tr><th>原說法</th><th>更正</th><th>位置</th></tr></thead>
+<tbody>
+<tr><th scope="row">路由器查哪個東西屬於哪個 <span class="gl-skip">MAC</span></th><td>那是交換器；路由器查路由表</td><td>第 3 節</td></tr>
+<tr><th scope="row">光纖銅線／FTTH 是光纖的名字</th><td>是兩種線；FTTH 是布線方式</td><td>第 2 節</td></tr>
+<tr><th scope="row">IPv6 是 2 的 123 次方</th><td>2 的 128 次方</td><td>第 4 節</td></tr>
+<tr><th scope="row">Gemini：同一瞬間 IP 必須唯一（含 CGNAT）</th><td>CGNAT 是多人同時共用一個 IP，靠埠區分</td><td>第 4 節</td></tr>
+<tr><th scope="row">Email、IRC 在 Web 之上</th><td>與 Web 並列，都跑在 Internet 上</td><td>第 5 節</td></tr>
+<tr><th scope="row">糖果紙：路由器層層加 IP 紀錄</th><td>IP 不變、<span class="gl-skip">MAC</span> 每跳重換</td><td>第 6 節</td></tr>
+<tr><th scope="row">1000BASE-T 強制要自動交叉</th><td>可選功能，但普遍實作</td><td>第 3 節</td></tr>
+</tbody>
+</table>
+
+<h2 id="s9">9. 資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">MDN：How does the Internet work?（交換器、<span class="gl-skip">MAC</span>、路由器、ISP、Web、Intranet／Extranet、歷史）</th><td><a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/How_does_the_Internet_work">developer.mozilla.org</a></td><td>頁面標示最後修改 2026-09-04；整頁已讀，查證日 2026-12-02；授權為 Creative Commons（頁面未寫版本）</td></tr>
+<tr><th scope="row">Gemini 對話：網際網路運作原理統整（影片摘要、DSL、IP 重疊、Refresh Token 串接）</th><td><a href="https://share.gemini.google/m2nuV4bPFfm4">share.gemini.google/m2nuV4bPFfm4</a></td><td>分享頁標示發布 2026-12-02；已逐段讀完；內容有上方標示的存疑處</td></tr>
+<tr><th scope="row">Gemini 對話：電腦網狀連線計算（交換器 vs 路由器、<span class="gl-skip">MAC</span> vs IP、Next Hop、封包接力、對照圖）</th><td><a href="https://share.gemini.google/T67RpO20mHp1">share.gemini.google/T67RpO20mHp1</a></td><td>分享頁標示發布 2026-12-02；已讀文字與對照圖</td></tr>
+<tr><th scope="row">影片《How the Internet Works in 5 Minutes》（Aaron Titus，2009）</th><td><a href="https://www.youtube.com/watch?v=7_LPdttKXPc">youtube.com/watch?v=7_LPdttKXPc</a></td><td><strong>我沒有看到影片</strong>：抓取失敗（Parse Error: Header overflow）。影片內容全部來自 Gemini 的摘要，片名與作者對照 MDN 頁面的影片連結說明</td></tr>
+<tr><th scope="row">Wikipedia：Ethernet crossover cable</th><td><a href="https://en.wikipedia.org/wiki/Ethernet_crossover_cable">en.wikipedia.org</a></td><td>頁面標示 2026-10-05 最後編輯；全文已讀；查證日 2026-12-02</td></tr>
+<tr><th scope="row">Wikipedia：History of the telephone</th><td><a href="https://en.wikipedia.org/wiki/History_of_the_telephone">en.wikipedia.org</a></td><td>只有前段逐字讀到（1876、1915、1927）；TAT-1 為頁面摘要；查證日 2026-12-02</td></tr>
+<tr><th scope="row">範例 IP 位址（192.0.2.0、198.51.100.0、203.0.113.0 為文件專用）</th><td>RFC 5737</td><td>憑一般知識，未重新抓取</td></tr>
+<tr><th scope="row">註解小字 .fine 的字級（8／9／10／11／12px 並排比較）</th><td>本機 A/B 測試</td><td>2026-12-02：8px 中文糊成一團、9px 勉強、10px 吃力、11px 清楚、12px 舒適，所以取 11px</td></tr>
+<tr><th scope="row">視覺範本</th><td>Pinterest 搜尋「network switch vs router infographic」</td><td>頁面被登入視窗擋住，只看得到縮圖；借鏡「Router vs Switch」的雙欄對照與一句話標語</td></tr>
+</tbody>
+</table>
+</article>
+</div>
+
+<script>
+/* ============================================================
+   主軸圖：封包旅程步進器
+   每一行都有註解：說明變數意義、函式參數意義與這樣寫的原因
+   ============================================================ */
+(function () { // 立即執行函式：把變數關在裡面，不污染全域
+  'use strict'; // 嚴格模式：寫錯變數名會直接報錯，比較好除錯
+
+  // POS：每個節點在 SVG 裡的中心座標 [x, y]，封包小圓點會移動到那裡
+  var POS = { phone: [70, 110], sw: [230, 170], router: [390, 170], modem: [550, 170], r1: [710, 170], r2: [870, 170], server: [1030, 170] }; // 7 個位置
+
+  // FIELDS：封包欄位的顯示順序，每項是 [資料鍵, 中文名稱]
+  var FIELDS = [['srcIP', '來源 IP'], ['dstIP', '目的 IP'], ['srcMAC', '來源 MAC'], ['dstMAC', '目的 MAC'], ['ttl', 'TTL（剩餘跳數）']]; // 5 個欄位
+
+  // STEPS：7 個步驟。at＝封包目前在哪個節點；t＝標題；f＝封包欄位值；c＝封包內容；
+  //   tt＝右邊表格的標題；rows＝右邊表格的列（[名稱, 內容]）；say＝白話說明；see＝這台設備讀得到什麼
+  var STEPS = [
+    { // 步驟 0：手機建立封包
+      at: 'phone', // 封包在手機
+      f: { srcIP: '192.168.1.10', dstIP: '203.0.113.50', srcMAC: 'AA:11', dstMAC: 'R0:01', ttl: '64' }, // 目的 MAC 是家用路由器內側（預設閘道），不是伺服器
+      c: '🔒 TLS 加密的 HTTP 請求（POST /api/auth/refresh，內含 Refresh Token）', // 內容
+      tt: '手機自己判斷：目的地在不在我的網段？', // 右表標題
+      rows: [['我的網段', '192.168.1.0/24'], ['目的 IP', '203.0.113.50（不在我的網段）'], ['所以先交給', '預設閘道 192.168.1.1，用 ARP 問到它的 MAC 是 R0:01']], // 右表內容
+      say: '1. 手機要送給 203.0.113.50。它發現對方不在自己的網段，所以不能把目的 MAC 寫成伺服器，而是寫成「預設閘道」（家用路由器內側）的 MAC。IP 寫的才是最終目的地。', // 白話說明
+      see: '手機是起點，什麼都看得到。' // 可見性
+    },
+    { // 步驟 1：交換器
+      at: 'sw', // 封包在交換器
+      f: { srcIP: '192.168.1.10', dstIP: '203.0.113.50', srcMAC: 'AA:11', dstMAC: 'R0:01', ttl: '64' }, // 交換器不改封包
+      c: '🔒 TLS 加密的 HTTP 請求', // 內容仍加密
+      tt: '交換器的 MAC 位址表', // 右表標題
+      rows: [['AA:11', '埠口 1（剛偷看來源學到）'], ['R0:01', '埠口 3（先前學過）'], ['動作', '目的 MAC 查得到 → 只轉送到埠口 3，不廣播']], // 右表內容
+      say: '2. 交換器只看 MAC：先把來源 AA:11 記成「在埠口 1」，再查目的 R0:01 在埠口 3，就只從埠口 3 送出去。它完全不動封包。', // 白話說明
+      see: '交換器讀得到：來源與目的 MAC。讀不到：IP 以上的內容。' // 可見性
+    },
+    { // 步驟 2：家用路由器（NAT）
+      at: 'router', // 封包在家用路由器
+      f: { srcIP: '198.51.100.7', dstIP: '203.0.113.50', srcMAC: 'R0:02', dstMAC: 'R1:01', ttl: '63' }, // 來源 IP 被 NAT 改掉；MAC 與 TTL 也換了
+      c: '🔒 TLS 加密的 HTTP 請求', // 內容仍加密
+      tt: '家用路由器查的表', // 右表標題
+      rows: [['NAT 表（新增）', '192.168.1.10:51000 ⇄ 198.51.100.7:40001'], ['路由表', '預設路由 → 下一跳 R1（走 WAN 埠）'], ['ARP', 'R1 的 MAC＝R1:01']], // 右表內容
+      say: '3. 路由器看目的 IP：不在家裡，走預設路由交給 ISP 的 R1（下一跳）。它做三件事：把來源私有 IP 換成公網 IP（NAT，並記對照表）、MAC 換成這一段新線路的、TTL 減 1。目的 IP 不變。', // 白話說明
+      see: '路由器讀得到：IP、連接埠。讀不到：加密的內容。' // 可見性
+    },
+    { // 步驟 3：數據機／ONT
+      at: 'modem', // 封包在數據機
+      f: { srcIP: '198.51.100.7', dstIP: '203.0.113.50', srcMAC: 'R0:02', dstMAC: 'R1:01', ttl: '63' }, // 欄位沒變，只是換傳輸媒介
+      c: '🔒 TLS 加密的 HTTP 請求', // 內容仍加密
+      tt: '數據機／ONT 做的事', // 右表標題
+      rows: [['處理', '把位元轉成這條線路用的訊號（電、光），送進 ISP 的線路'], ['看 IP 嗎', '不看。沒有路由表，也沒有 MAC 表'], ['這一格的重點', '光纖／銅線在這裡才真正出場']], // 右表內容
+      say: '4. 數據機（光纖用的是 ONT）只換傳輸媒介：同一份位元，在家裡是網路線上的電訊號，進了 ISP 的線路就是電話線或光纖上的訊號。封包欄位沒有變。', // 白話說明
+      see: '數據機只處理訊號，不解讀封包。' // 可見性
+    },
+    { // 步驟 4：ISP 路由器 R1
+      at: 'r1', // 封包在 R1
+      f: { srcIP: '198.51.100.7', dstIP: '203.0.113.50', srcMAC: 'R1:02', dstMAC: 'R2:01', ttl: '62' }, // MAC 重換、TTL 減 1，IP 不變
+      c: '🔒 TLS 加密的 HTTP 請求', // 內容仍加密
+      tt: 'ISP 路由器 R1 的路由表', // 右表標題
+      rows: [['203.0.113.0/24', '下一跳 R2'], ['動作', 'MAC 重換、TTL−1'], ['IP', '不變']], // 右表內容
+      say: '5. R1 只看目的 IP 的前綴：203.0.113.0/24 要往 R2。它不記伺服器的細節，只記「這個前綴往哪走」，這就是整批轉發。每過一站，MAC 重換、TTL 減 1。', // 白話說明
+      see: 'R1 讀得到：IP、連接埠。讀不到：加密的內容。' // 可見性
+    },
+    { // 步驟 5：ISP 路由器 R2
+      at: 'r2', // 封包在 R2
+      f: { srcIP: '198.51.100.7', dstIP: '203.0.113.50', srcMAC: 'R2:02', dstMAC: 'S:01', ttl: '61' }, // 這一段是伺服器所在的區域網路，目的 MAC 換成伺服器的
+      c: '🔒 TLS 加密的 HTTP 請求', // 內容仍加密
+      tt: 'ISP 路由器 R2 的路由表', // 右表標題
+      rows: [['203.0.113.0/24', '直連：伺服器就在這個網段'], ['ARP', '203.0.113.50 的 MAC＝S:01'], ['動作', '目的 MAC 換成伺服器的，最後一哩交給區域網路與交換器']], // 右表內容
+      say: '6. R2 發現目的網段就接在自己身上（直連），不用再找下一跳。它用 ARP 問出伺服器的 MAC，把目的 MAC 換成 S:01，最後一哩交給伺服器那邊的區域網路。', // 白話說明
+      see: 'R2 讀得到：IP、連接埠。讀不到：加密的內容。' // 可見性
+    },
+    { // 步驟 6：伺服器
+      at: 'server', // 封包在伺服器
+      f: { srcIP: '198.51.100.7', dstIP: '203.0.113.50', srcMAC: 'R2:02', dstMAC: 'S:01', ttl: '61' }, // 抵達時的欄位
+      c: '🔓 伺服器用 TLS 金鑰解開後：POST /api/auth/refresh＋Refresh Token', // 只有伺服器看得到內容
+      tt: '伺服器收到之後', // 右表標題
+      rows: [['檢查', '目的 IP 是我 → 收下'], ['TLS', '完成握手後用金鑰解開內容'], ['驗證', '檢查 Refresh Token 有沒有效，核發新的 Access Token'], ['回程', '回應走原路；家用路由器查 NAT 表，送回 192.168.1.10:51000']], // 右表內容
+      say: '7. 只有伺服器能解開內容，讀到 Refresh Token。伺服器用請求裡的 Token 認人，不是用 IP 認人。回應沿原路回來，家用路由器靠 NAT 表把它交回手機。', // 白話說明
+      see: '伺服器看得到全部。' // 可見性
+    }
+  ]; // STEPS 結束
+
+  var idx = 0; // idx：目前在第幾步（從 0 開始）
+
+  // el：用 id 取得頁面元素的小工具；id 是元素的 id 字串，回傳該元素
+  function el(id) { return document.getElementById(id); } // 包一層，少寫很多 document.getElementById
+
+  // render：依目前的 idx 重畫畫面（節點高亮、封包位置、兩張表、說明文字、按鈕狀態）
+  function render() { // 無參數，直接讀外層的 idx
+    var s = STEPS[idx]; // s：目前這一步的資料物件
+    var prev = idx > 0 ? STEPS[idx - 1].f : null; // prev：上一步的封包欄位，第一步沒有上一步所以是 null
+    Object.keys(POS).forEach(function (k) { // 逐一處理每個節點的 key（phone、sw、router…）
+      var g = el('n-' + k); // g：該節點的 <g> 元素，id 規則是 n- 加 key
+      if (g) { g.classList.toggle('on', k === s.at); } // 只有封包所在的節點有 on 樣式（第二個參數為 true 才加）
+    }); // 節點高亮完成
+    var p = POS[s.at]; // p：封包要移到的座標 [x, y]
+    el('pkt').style.transform = 'translate(' + p[0] + 'px,' + (p[1] - 38) + 'px)'; // 用 CSS transform 移動小圓點；y 減 38 讓它停在節點上緣，才不會蓋住節點的文字
+    el('lock').textContent = idx === STEPS.length - 1 ? '🔓' : '🔒'; // 到伺服器才解鎖，其餘時候都是鎖著
+    var rows = FIELDS.map(function (pair) { // 把每個欄位轉成一列表格 HTML；pair 是 [鍵, 名稱]
+      var changed = prev !== null && prev[pair[0]] !== s.f[pair[0]]; // changed：和上一步的值不同就算被改掉
+      return '<tr><th scope="row">' + pair[1] + '</th><td class="' + (changed ? 'chg' : '') + '">' + s.f[pair[0]] + '</td></tr>'; // 被改掉的格子加 chg 樣式
+    }).join(''); // 串成一整段字串
+    rows += '<tr><th scope="row">內容</th><td>' + s.c + '</td></tr>'; // 最後多一列顯示封包內容
+    el('fields').querySelector('tbody').innerHTML = rows; // 把欄位列塞進左邊表格
+    el('tblTitle').textContent = s.tt; // 設定右邊面板的小標題
+    el('tbl').querySelector('tbody').innerHTML = s.rows.map(function (r) { // 把右邊表格每一列轉成 HTML；r 是 [名稱, 內容]
+      return '<tr><th scope="row">' + r[0] + '</th><td>' + r[1] + '</td></tr>'; // 一列兩格
+    }).join(''); // 串成字串後塞進表格
+    el('say').textContent = s.say; // 白話說明
+    el('see').textContent = '這台設備的視角：' + s.see; // 可見性說明，用小字顯示
+    el('count').textContent = '步驟 ' + (idx + 1) + '／' + STEPS.length; // 顯示目前第幾步
+    el('prev').disabled = idx === 0; // 第一步時「上一步」停用
+    el('next').disabled = idx === STEPS.length - 1; // 最後一步時「下一步」停用
+  } // render 結束
+
+  el('prev').addEventListener('click', function () { idx = Math.max(0, idx - 1); render(); }); // 上一步：idx 減 1 但不低於 0，再重畫
+  el('next').addEventListener('click', function () { idx = Math.min(STEPS.length - 1, idx + 1); render(); }); // 下一步：idx 加 1 但不超過最後一步，再重畫
+  el('reset').addEventListener('click', function () { idx = 0; render(); }); // 重來：回到第 0 步
+  render(); // 頁面載入時先畫出第一步
+})(); // 步進器結束
+
+/* ============================================================
+   互動：交換器怎麼學 MAC、什麼時候廣播
+   ============================================================ */
+(function () { // 另一個獨立的立即執行函式，變數不會和上面的互相干擾
+  'use strict'; // 嚴格模式
+
+  // HOSTS：四台主機的 MAC 與所接的埠口；鍵是主機代號
+  var HOSTS = { A: { mac: 'AA', port: 1 }, B: { mac: 'BB', port: 2 }, C: { mac: 'CC', port: 3 }, D: { mac: 'DD', port: 4 } }; // 每台主機接固定的埠口
+
+  var table = {}; // table：交換器的 MAC 位址表，鍵是 MAC、值是埠口；一開始是空的
+
+  // el：用 id 取得元素；id 是字串，回傳元素
+  function el(id) { return document.getElementById(id); } // 小工具
+
+  // drawTable：把 MAC 位址表畫進頁面；沒有參數，直接讀外層的 table
+  function drawTable() { // 重畫表格
+    var keys = Object.keys(table); // keys：表裡目前有的 MAC 清單
+    var body = el('macTbl').querySelector('tbody'); // body：表格的 tbody 元素
+    if (keys.length === 0) { body.innerHTML = '<tr><td class="fine">（空的）</td></tr>'; return; } // 空表就顯示「空的」並結束
+    body.innerHTML = keys.map(function (m) { return '<tr><th scope="row">MAC ' + m + '</th><td>埠口 ' + table[m] + '</td></tr>'; }).join(''); // 每個 MAC 一列
+  } // drawTable 結束
+
+  // light：讓指定主機的連線亮起來（表示訊框有送到那裡）；names 是主機代號陣列
+  function light(names) { // 參數 names，例如 ['B'] 或 ['B','C','D']
+    Object.keys(HOSTS).forEach(function (h) { el('ln-' + h).classList.remove('hit'); }); // 先把所有連線的亮起狀態清掉
+    names.forEach(function (h) { el('ln-' + h).classList.add('hit'); }); // 再把這次有送到的連線加上 hit
+  } // light 結束
+
+  // send：處理「送出訊框」：先學來源、再查目的、決定轉送或廣播
+  function send() { // 無參數，從下拉選單讀來源與目的
+    var s = el('dSrc').value; // s：來源主機代號
+    var d = el('dDst').value; // d：目的主機代號
+    if (s === d) { el('dLog').textContent = '來源與目的是同一台，請選不同的主機。'; return; } // 選到同一台就提示並結束
+    var learned = table[HOSTS[s].mac] === undefined; // learned：來源 MAC 是不是這次才第一次學到
+    table[HOSTS[s].mac] = HOSTS[s].port; // 偷看來源 MAC：記住它在哪個埠口（學習）
+    var known = table[HOSTS[d].mac] !== undefined; // known：目的 MAC 在表裡查不查得到
+    var msg = '來源 MAC ' + HOSTS[s].mac + (learned ? ' 是新的，已記成埠口 ' : ' 已經在表裡（埠口 ') + HOSTS[s].port + (learned ? '。' : ' ）。'); // 說明學習結果
+    if (known) { // 查得到：只轉送給目的所在的埠口
+      light([d]); // 只讓目的那條線亮起
+      msg += ' 目的 MAC ' + HOSTS[d].mac + ' 查得到 → 只轉送到埠口 ' + table[HOSTS[d].mac] + '。'; // 說明單點轉送
+    } else { // 查不到：廣播給除了來源以外的所有埠口
+      var others = Object.keys(HOSTS).filter(function (h) { return h !== s; }); // others：除了來源以外的所有主機
+      light(others); // 這些連線全部亮起，代表廣播
+      msg += ' 目的 MAC ' + HOSTS[d].mac + ' 查不到 → 廣播給其他所有埠口（flood），等對方回應時才會學到它。'; // 說明廣播
+    } // 分支結束
+    el('dLog').textContent = msg; // 把結果寫進說明框
+    drawTable(); // 重畫 MAC 位址表
+  } // send 結束
+
+  el('dSend').addEventListener('click', send); // 按「送出訊框」就執行 send
+  el('dReset').addEventListener('click', function () { // 按「清空 MAC 表」
+    table = {}; // 把表清成空物件
+    light([]); // 熄掉所有連線
+    el('dLog').textContent = '已清空。交換器又什麼都不知道了。'; // 提示
+    drawTable(); // 重畫表格
+  }); // 事件綁定結束
+  drawTable(); // 載入時先畫一次空表
+})(); // 交換器互動結束
+</script>
+<script src="../assets/notes.js" defer></script>
+</body>
+</html>
