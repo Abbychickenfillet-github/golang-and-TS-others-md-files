@@ -108,6 +108,18 @@ Abby 的批評：「你一直沒有照著我說的去找圖片」。她說要附
 | 圖說能寫什麼 | 只寫圖上看得到的文字與數字；圖的用途、規格、適用範圍沒有查證就不寫 |
 | push 之前 | 永久連結還打不開，要在回報時明說「需要先 push」，不要擅自 push |
 
+### 📌 名詞解釋要標明參照的 RFC，並附 `<a>` 連結（2026-12-03 Abby 指示）
+每個名詞（頁首 pill、`glossary.js` 的 `DICT`、內文 `.term`）的解釋，只要有對應的 RFC，就要寫出是哪一份 RFC，並把該 RFC 的連結一起帶上去。
+
+| 位置 | 怎麼帶連結 |
+|---|---|
+| `glossary.js` 的 `DICT` 條目 | 填 `link`（`https://www.rfc-editor.org/rfc/rfcNNNN`）與 `linkText`（RFC 編號、狀態、年月、被誰取代） |
+| 頁首 pill 或內文的 `.term` | 在 `<span class="term">` 加 `data-link` 與 `data-link-text` |
+| 文末來源表 | 每份 RFC 一列，寫 Status、日期、Updated by／Obsoleted by，並寫明讀了哪些章節 |
+| 名詞全名 | 縮寫第一次出現就寫全名（例如 NAT＝Network Address Translation），全名要有出處，不憑記憶 |
+
+做法細節：先到 rfc-editor.org 資訊頁查 Status 與是否被取代，再連到現行那一份（例如 TLS 1.3 的 RFC 8446 已被 RFC 9846 取代，連結要指向 RFC 9846）。沒有 RFC 定義的名詞（例如 MAC 位址的「Media Access Control」全名）不要硬配 RFC：連結指向最相關的 RFC 並寫明它只涵蓋哪一部分，全名另標來源。
+
 ### 📌 個人偏好（從 Claude Desktop 設定同步過來，方便版本控管、也讓排程／各 session 都讀得到）
 > 注意：Claude Desktop「設定裡的記憶」是**全域、app 層級**的偏好，跟這個 vault 的 CLAUDE.md **不會自動同步**；以下是手動鏡射，兩邊若有衝突以 Abby 當下指示為準。
 你是那个这个有时候上次- **回應精簡直接**：少廢話、能刪的字就刪。
