@@ -97,6 +97,17 @@ Abby 的判斷：Wikipedia 任何人都能編輯，不夠權威；她說資訊�
 
 引 RFC 的規矩：到 rfc-editor.org 的資訊頁看 Status，以及 Updated by／Obsoleted by，並把狀態寫進文末來源表（例如 RFC 1812 是 Proposed Standard，被 RFC 2644、RFC 6633 更新）。RFC 只管協定，不管設備與電信業者怎麼部署，PON、DSL 這類要找 ITU-T、IEEE 或業者文件。
 
+### 📌 圖片規則：要真的去找圖並放進筆記；使用者給的圖要 commit 並附 repo 與 commit hash（2026-12-03 Abby 指示）
+Abby 的批評：「你一直沒有照著我說的去找圖片」。她說要附圖（例如 OLT、PON）時，不能只用示意圖示或文字帶過。
+
+| 情況 | 一定要做的事 |
+|---|---|
+| Abby 說某個設備或概念要附圖 | 先用網頁搜尋與 Wikimedia Commons 實際找真的照片或示意圖，放進筆記；找不到可確認授權的圖時，在筆記裡明說「沒有找到」，並請 Abby 提供，不能默默改用圖示 |
+| Abby 自己提供圖片（貼圖或檔案） | 複製進 `obsidian-attachment/`，檔名寫成「主題-內容-日期」；先用一個只含這些圖的 commit 提交，取得 commit hash，再把 hash 寫進筆記 |
+| 筆記裡怎麼寫出處 | 圖說寫：圖上實際看得到的文字、誰提供、授權不明就明說；圖說最後用 `<span class="fine">` 寫 repo、commit（短 hash，連到 commit 頁）、圖片永久連結 `https://github.com/<帳號>/<repo>/blob/<完整 hash>/obsidian-attachment/<檔名>`，檔名要百分比編碼 |
+| 圖說能寫什麼 | 只寫圖上看得到的文字與數字；圖的用途、規格、適用範圍沒有查證就不寫 |
+| push 之前 | 永久連結還打不開，要在回報時明說「需要先 push」，不要擅自 push |
+
 ### 📌 個人偏好（從 Claude Desktop 設定同步過來，方便版本控管、也讓排程／各 session 都讀得到）
 > 注意：Claude Desktop「設定裡的記憶」是**全域、app 層級**的偏好，跟這個 vault 的 CLAUDE.md **不會自動同步**；以下是手動鏡射，兩邊若有衝突以 Abby 當下指示為準。
 你是那个这个有时候上次- **回應精簡直接**：少廢話、能刪的字就刪。
