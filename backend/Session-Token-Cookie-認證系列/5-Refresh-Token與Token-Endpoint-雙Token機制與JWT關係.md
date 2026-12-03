@@ -107,6 +107,7 @@ l. <mark style="background: #D2B3FF;">面試可延伸的一句話</mark>：Refre
 - [[5-LOGOUT_AND_LOGIN_EXPLANATION]] — 登出流程要不要一併作廢 Refresh Token，是本篇雙 token 機制的直接後果。
 - [[13-OAuth與RESTful-Firebase登入-彈窗vs重定向]] — OAuth 標準的 `/oauth/token` 就是本篇 (c) 說的 Token Endpoint，那篇是同一個端點在第三方登入情境下的用法。
 - [[1-Cookie-與-Session]] — 本篇 (d) 建議把 Refresh Token 放 HttpOnly Cookie，那篇解釋 Cookie 的屬性與 Session 的差別。
+- [[網際網路如何運作-從手機到伺服器的封包旅程-互動版]] — 本篇的 Refresh Token 請求，在網路上怎麼被拆成封包、經過交換器、路由器與 ISP 到伺服器，沿途誰讀得到內容，那篇第 6 節有逐站說明。
 
 ## 各對話來源（原文）
 

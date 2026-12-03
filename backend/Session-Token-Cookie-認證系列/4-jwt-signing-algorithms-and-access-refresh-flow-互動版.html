@@ -381,7 +381,7 @@ clip-path:inset(0 0 0 100%);display:flex;align-items:center;border-top:2px solid
 <g font-size="14" text-anchor="middle" fill="oklch(0.25 0.04 240)">
 <text x="300" y="215" font-weight="700">一樣的輸入</text><text x="300" y="235" font-weight="700">一樣的輸出</text>
 <text x="300" y="265" font-size="12.5">算幾次、在哪台電腦算</text><text x="300" y="283" font-size="12.5">結果都相同</text>
-<text x="705" y="215" font-weight="700">推不回原文</text><text x="705" y="240" font-size="12.5">抗原像性</text><text x="705" y="258" font-size="12.5">（preimage resistance）</text><text x="705" y="285" font-size="12.5">輸出固定 256 bits</text>
+<text x="705" y="215" font-weight="700">推不回原文</text><text x="705" y="240" font-size="12.5">抗原像性</text><text x="705" y="258" font-size="12.5" data-gl="preimage">（preimage resistance）</text><text x="705" y="285" font-size="12.5">輸出固定 256 bits</text>
 <text x="500" y="560" font-weight="700">Merkle–Damgård</text><text x="500" y="578" font-size="12.5">SHA-256 用這種</text><text x="500" y="606" font-weight="700">海綿結構</text><text x="500" y="624" font-size="12.5">SHA-3 用這種</text>
 <text x="500" y="200" font-size="12.5" font-weight="700">存密碼只存雜湊值</text><text x="500" y="218" font-size="12">登入時重算比對</text>
 <text x="400" y="435" font-size="12.5" font-weight="700">固定規則</text><text x="400" y="453" font-size="12">沒有亂數</text>
@@ -417,13 +417,33 @@ clip-path:inset(0 0 0 100%);display:flex;align-items:center;border-top:2px solid
 </div>
 <div class="hf-row">
 <div class="hf-text"><div class="hf-no">#02</div><div class="hf-sub">One-way</div>
-<div class="hf-band"><b>有去無回：攪碎成固定長度，無法反推</b><p>不管輸入是 3 個字元還是一整本書，SHA-256 都輸出 256 bits。<br>拿到雜湊值也推不回原文，這叫抗原像性（preimage resistance）。</p></div></div>
+<div class="hf-band"><b>有去無回：攪碎成固定長度，無法反推</b><p>不管輸入是 3 個字元還是一整本書，SHA-256 都輸出 256 bits。<br>拿到雜湊值也推不回原文，這叫抗原像性（preimage resistance，名詞由來看下方展開）。</p></div></div>
 <div class="hf-panel hf-oneway">
 <div class="hf-io"><code>abc</code><span>→</span><code>ba7816bf…15ad</code></div>
 <div class="hf-io"><code>一整本書</code><span>→</span><code>64 個字元</code></div>
 <div class="hf-io hf-back"><code>ba7816bf…15ad</code><span>✕ →</span><code>？</code></div>
 <p class="hf-hint">加密有金鑰可以解回來，雜湊沒有「解雜湊」這個動作。</p></div>
 </div>
+<details class="hf-more" id="preimage-origin"><summary>名詞由來：為什麼叫 Preimage（原像）？（點開）</summary>
+<p class="bridge">上面說「推不回原文」是口語。密碼學要精確描述它，借用了數學「函數」的詞：先把雜湊函式 f 看成函數 f(x) ＝ y，才看得懂 preimage 在指誰。</p>
+<table class="compare-table">
+<thead><tr><th></th><th>數學函數 f(x) ＝ y 裡</th><th>雜湊函式（例如 SHA-256）裡</th></tr></thead>
+<tbody>
+<tr><th scope="row">x</th><td>輸入</td><td>原文（message）</td></tr>
+<tr><th scope="row">y</th><td>輸出，數學叫「像」（image）</td><td>雜湊值（digest）</td></tr>
+<tr><th scope="row">preimage（原像）</th><td>所有經過 f 對應到 y 的 x。pre＝之前，image＝像，合起來是「變成這個像之前的東西」</td><td>算出這個雜湊值之前的原文</td></tr>
+</tbody></table>
+<p>注意 preimage 是「滿足條件的 x 的集合」，不是只有一個。SHA-256 的輸入可以無限長，輸出只有 2<sup>256</sup> 種，所以同一個雜湊值一定對應到很多個 x。攻擊者只要找到其中任何一個 x，就算破解。</p>
+<p>所以「單向」是口語，<b>原像阻抗性</b>是嚴謹版：順向算 y ＝ f(x) 很快，逆向由 y 找出任何一個 preimage 在計算上做不到。中文也翻成「預像」，指的是同一件事。</p>
+<table class="compare-table">
+<thead><tr><th>性質</th><th>攻擊者手上有什麼</th><th>攻擊者要找什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">原像阻抗性（preimage resistance）</th><td>只有雜湊值 y</td><td>任何一個 x，使 f(x) ＝ y</td></tr>
+<tr><th scope="row">第二原像阻抗性（second-preimage resistance）</th><td>一份原文 x₁（和它的雜湊值 y）</td><td>另一份不同的 x₂，使 f(x₂) ＝ y</td></tr>
+<tr><th scope="row">抗碰撞性（collision resistance）</th><td>什麼都沒有</td><td>任意一對 x₁ ≠ x₂，使 f(x₁) ＝ f(x₂)</td></tr>
+</tbody></table>
+<p class="plain">📖 來源：<a href="https://csrc.nist.gov/glossary/term/hash_function" target="_blank" rel="noopener">NIST CSRC Glossary：hash function</a>、<a href="https://csrc.nist.gov/glossary/term/second_preimage_resistance" target="_blank" rel="noopener">NIST CSRC Glossary：second preimage resistance</a>，2026-12-02 查證；「由來」的函數語境整理自使用者貼入的 AI 對話，NIST 只定義性質、沒有解釋字源，字源屬數學慣用語。</p>
+</details>
 <div class="hf-row">
 <div class="hf-text"><div class="hf-no">#03</div><div class="hf-sub">Iterated structure</div>
 <div class="hf-band"><b>不是一條公式，而是迭代的結構</b><p>SHA-256 用 Merkle–Damgård 結構：把資料切成 512-bit 區塊，一塊一塊丟進壓縮函式，每塊跑 64 輪位元運算。<br>SHA-3 用海綿結構：先「吸收」資料，再「擠出」結果。</p></div></div>
