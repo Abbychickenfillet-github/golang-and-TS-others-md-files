@@ -71,11 +71,13 @@ export async function issueRefreshToken(userId, { familyId, userAgent } = {}) {
   const token = crypto.randomBytes(32).toString('base64url')
   const expiresAt = new Date(Date.now() + REFRESH_DAYS * 24 * 60 * 60 * 1000)
 
+// await不是非同步的等待，而是程式會暫停在該行。等待後面返回的Promise解析完成(等待Prisma的執行結果成功寫入並給予回應後)，在此期間，執行緒會被釋放去處理其他任務，不會阻塞主線程。
   await prisma.refreshToken.create({
     data: {
       userId,
       tokenHash: hashToken(token),
       familyId: familyId ?? crypto.randomUUID(),
+      // randomUUID()方法就是用來create refresh token?
       expiresAt,
       userAgent,
     },
