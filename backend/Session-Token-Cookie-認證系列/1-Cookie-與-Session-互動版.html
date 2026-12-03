@@ -38,7 +38,8 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 <nav class="toc" id="toc">
 <h4>大綱</h4>
 <ol>
-<li><a href="#s1">1. 為什麼需要 Cookie / Session</a></li>
+<li><a href="#s1">1. 為什麼需要 Cookie / Session 差異</a></li>
+<li style="padding-left:1em"><a href="#s1-how">1-1 Cookie 怎麼關聯前後請求</a></li>
 <li><a href="#s2">2. Cookie vs Session(存哪裡)</a></li>
 <li><a href="#s3">3. acme 購物流程逐步(RFC 2109)</a></li>
 <li><a href="#s4">4. Set-Cookie / Cookie 對齊(互動)</a></li>
@@ -61,7 +62,7 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 <div class="content">
 <header class="hero">
 <h1>Cookie 與 Session</h1>
-<div class="pills"><span class="pill">#cookie</span><span class="pill">stateful session</span><span class="pill">#RFC2109</span><span class="pill">http協定</span><span class="pill">#auth</span><span class="pill">跨請求記住狀態</span></div>
+<div class="pills"><span class="pill term" tabindex="0" data-def="HTTP 不替你記住前一個請求。登入、購物車、偏好設定這類功能，要靠 Cookie 這類機制把狀態補回來。">Cross-request state（跨請求記住狀態）</span><span class="pill term" tabindex="0" data-def="HTTP 的設計：每個請求訊息的語意可以單獨理解。伺服器不能假設同一條連線上的兩個請求來自同一個 user agent，除非那條連線有保護、而且專屬那個 agent。" data-link="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" data-link-text="RFC 9110 §3.3（Internet Standard，STD 97，2022-06）">Stateless protocol（無狀態協定）</span><span class="pill term" tabindex="0" data-def="RFC 6265 的標題。它定義伺服器怎麼用 Set-Cookie 交給瀏覽器一小段狀態，瀏覽器之後怎麼用 Cookie 標頭送回。" data-link="https://www.rfc-editor.org/rfc/rfc6265" data-link-text="RFC 6265（Proposed Standard，2011-04，取代 RFC 2965）">HTTP State Management（HTTP 狀態管理）</span><span class="pill term" tabindex="0" data-def="伺服器放在回應裡的標頭，內容是 name=value 加上屬性。瀏覽器收到後，依儲存模型決定存不存。" data-link="https://www.rfc-editor.org/rfc/rfc6265#section-4.1" data-link-text="RFC 6265 §4.1 Set-Cookie">Set-Cookie header（Set-Cookie 標頭）</span><span class="pill term" tabindex="0" data-def="瀏覽器放在請求裡的標頭，只有 name=value，用「; 」串接，不含屬性。伺服器從這裡讀到之前存的值。" data-link="https://www.rfc-editor.org/rfc/rfc6265#section-4.2" data-link-text="RFC 6265 §4.2 Cookie">Cookie header（Cookie 標頭）</span><span class="pill term" tabindex="0" data-def="Expires、Max-Age、Domain、Path、Secure、HttpOnly。這些屬性由瀏覽器解析並保管，決定這顆 cookie 存多久、送給誰、能不能被腳本讀到，不會被送回伺服器。" data-link="https://www.rfc-editor.org/rfc/rfc6265#section-4.1.2" data-link-text="RFC 6265 §4.1.2 Semantics">Cookie attributes（Cookie 屬性）</span><span class="pill term" tabindex="0" data-def="瀏覽器收到 cookie 後的處理流程：依屬性決定忽略或存下，存成一筆含 name、value、expiry-time、domain、path 與四個旗標的紀錄。" data-link="https://www.rfc-editor.org/rfc/rfc6265#section-5.3" data-link-text="RFC 6265 §5.3 Storage Model">Storage model（儲存模型）</span><span class="pill term" tabindex="0" data-def="RFC 的用語，指發出 HTTP 請求的客戶端程式。瀏覽器是最常見的一種。Cookie 的存與帶，都是 user agent 的決定。" data-link="https://www.rfc-editor.org/rfc/rfc9110#section-3.5" data-link-text="RFC 9110 §3.5 User Agents（Internet Standard，STD 97，2022-06）">User agent（使用者代理）</span><span class="pill term" tabindex="0" data-def="RFC 6265 §3.1 的範例：伺服器用 Set-Cookie: SID=31d4d96e407aad42 發出一串識別碼，瀏覽器之後的請求都帶回這串識別碼。" data-link="https://www.rfc-editor.org/rfc/rfc6265#section-3.1" data-link-text="RFC 6265 §3.1 Examples">Session identifier（session 識別碼）</span><span class="pill term" tabindex="0" data-def="本篇的用語：蓋在 Cookie 傳遞機制上的一段有狀態期間。Cookie 負責傳，session 負責記。">Stateful session（有狀態的 session）</span><span class="pill term" tabindex="0" data-def="Cookie 規格的第一代，已被 RFC 2965 取代，狀態是 Historic。它的 $Version、$Path 寫法現在已淘汰。" data-link="https://www.rfc-editor.org/rfc/rfc2109" data-link-text="RFC 2109（Historic，被 RFC 2965 取代）">RFC 2109 Historic（歷史文件）</span><span class="pill term" tabindex="0" data-def="Cookie 規格的第二代，已被 RFC 6265 取代，狀態是 Historic。" data-link="https://www.rfc-editor.org/rfc/rfc2965" data-link-text="RFC 2965（Historic，被 RFC 6265 取代）">RFC 2965 Historic（歷史文件）</span><span class="pill term" tabindex="0" data-def="RFC 6749，定義 authorization endpoint 與 token endpoint，以及 refresh token 該送去哪裡。" data-link="https://www.rfc-editor.org/rfc/rfc6749" data-link-text="RFC 6749（Proposed Standard，2012-10）">OAuth 2.0 Authorization Framework（OAuth 2.0 授權框架）</span><span class="pill term" tabindex="0" data-def="RFC 6750，定義 Authorization: Bearer 標頭，以及 token 不該放在網址裡的原因。" data-link="https://www.rfc-editor.org/rfc/rfc6750" data-link-text="RFC 6750（Proposed Standard，2012-10）">Bearer Token Usage（Bearer 權杖用法）</span><span class="pill term" tabindex="0" data-def="RFC 9700，更新（不取代）RFC 6749、6750、6819，在上面加上新的安全要求。" data-link="https://www.rfc-editor.org/rfc/rfc9700" data-link-text="RFC 9700（Best Current Practice，BCP 240，2025-01）">OAuth 2.0 Security BCP（OAuth 2.0 安全最佳實務）</span><span class="pill term" tabindex="0" data-def="全名 OAuth 2.0 Demonstrating Proof of Possession，RFC 9449。用 Authorization: DPoP 標頭，把 token 綁在持有者身上。" data-link="https://www.rfc-editor.org/rfc/rfc9449" data-link-text="RFC 9449（Proposed Standard，2023-09）">DPoP（持有證明）</span></div>
 <div class="meta"><a href="../../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-01 · 系列入口 <span class="wikilink">[[00-閱讀順序]]</span></div>
 </header>
 
@@ -78,9 +79,79 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 
 <article class="card">
 <h2 id="s1">1. 為什麼需要 Cookie / Session</h2>
-<p>HTTP 協定本身是<mark class="hl hl-term" tabindex="0">無狀態的(Stateless)</mark>:伺服器<mark class="hl hl-core" tabindex="0">把每個請求都當成獨立事件,沒有內建機制把「同一個客戶端的前後兩個請求」關聯起來</mark>(這比「伺服器不記得你是誰」精確)。</p>
-<p>所以任何要「跨請求記住狀態」的功能——登入、購物車、偏好設定、多步驟表單——都需要額外的狀態管理,<mark class="hl hl-core" tabindex="0">Cookie 就是 RFC 2109 為此設計的機制</mark>。</p>
-<blockquote><p><b>一句話分層</b>:<mark class="hl hl-ok" tabindex="0">Cookie 是「傳遞機制」(RFC 定義的兩個 header),Session 是蓋在它上面的「有狀態的一段期間」</mark>,兩者不同層,不是同類並列。</p></blockquote>
+<a href="https://youtu.be/fyTxwIa-1U0?si=oI-i65x1njwa2D9N">cookie vs session</a>
+<p>HTTP 協定本身是<mark class="hl hl-term" tabindex="0">無狀態的(Stateless)</mark>：<br>伺服器<mark class="hl hl-core" tabindex="0">把每個請求都當成獨立事件，沒有內建機制把「同一個客戶端的前後兩個請求」關聯起來</mark>(這比「伺服器不記得你是誰」精確)。</p>
+<p>所以任何要「跨請求記住狀態」的功能——登入、購物車、偏好設定、多步驟表單——都需要額外的狀態管理,<mark class="hl hl-core" tabindex="0">Cookie 就是 <a href="https://www.rfc-editor.org/info/rfc2109/">RFC 2109</a> 為此設計的機制</mark>。<br>
+2109現已過時，由<a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">RFC 2965</a>接替，現行主流標準是<a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a>
+</p>
+<h3 id="s1-how">Cookie 怎麼把前後兩個請求關聯起來：瀏覽器先依屬性決定存不存，再逐個請求決定帶不帶</h3>
+<p class="bridge">上面說 HTTP 本身不關聯前後兩個請求，所以關聯只能由 HTTP 以外的角色補上。補上的角色是瀏覽器，而且它在兩個時間點各判斷一次：收到 <code>Set-Cookie</code> 時判斷存不存，之後每個請求判斷帶不帶。</p>
+<p>中間還有瀏覽器解析 <code>Set-Cookie</code> 屬性的這一層，Cookie 要靠這一層才運作得起來。因果鏈有三步，前一步的產物是後一步的輸入：</p>
+<ol>
+<li><b>HTTP 不能靠連線認人</b>：<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">RFC 9110 §3.3</a> 把 HTTP 定義成無狀態協定，每個請求訊息的語意可以單獨理解。它還規定伺服器不能假設同一條連線上的兩個請求來自同一個 user agent，除非那條連線有保護、而且專屬那個 agent。所以「同一個客戶端」只能靠請求裡額外帶的一個識別值來認。
+  <ul>
+  <li>Cookie 把這個識別值放在請求的 <code>Cookie</code> 標頭，格式是 <code>名稱=值</code>，例如 <code>SID=31d4d96e407aad42</code>。</li>
+  <li>它不是網址。請求網址的 path 只是瀏覽器拿來比對 <code>Path</code> 屬性、決定「這顆 cookie 要不要附上去」的輸入，本身不是識別值。<code>Set-Cookie</code> 是回應的標頭，也不是回應的網址。</li>
+  <li>識別值也可以放在網址 query，但 <a href="https://www.rfc-editor.org/rfc/rfc6750#section-2.3" target="_blank" rel="noopener">RFC 6750 §2.3</a> 對 token 這樣做的建議是 SHOULD NOT，見 <a href="#s10-referer">token 放在網址裡</a>。</li>
+  </ul></li>
+<li><b>Cookie 把「之後要帶回來的內容」交給瀏覽器保管</b>：伺服器在回應裡用 <code>Set-Cookie</code> 交出 <code>名稱=值</code> 和一串屬性，例如 <a href="https://www.rfc-editor.org/rfc/rfc6265#section-3.1" target="_blank" rel="noopener">RFC 6265 §3.1</a> 的範例 <code>Set-Cookie: SID=31d4d96e407aad42</code>。瀏覽器依 <a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.3" target="_blank" rel="noopener">RFC 6265 §5.3</a> 解析屬性，存成一筆紀錄，或整顆忽略。</li>
+<li><b>之後每個請求，瀏覽器再用屬性篩一次</b>：<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.4" target="_blank" rel="noopener">RFC 6265 §5.4</a> 要求瀏覽器逐顆檢查有沒有過期，以及主機、路徑、Secure、HttpOnly 符不符合。符合的 <code>名稱=值</code> 用「; 」串成 <code>Cookie</code> 標頭送出。伺服器讀到相同的值，才把這個請求和之前的請求連起來。</li>
+</ol>
+<svg viewBox="0 0 900 770" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cookie 的兩個階段流程圖：收到 Set-Cookie 時瀏覽器決定存不存，之後每個請求決定帶不帶" style="width:100%;height:auto;display:block;max-width:100%;font-family:inherit">
+<defs><marker id="arHow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" style="fill:var(--sub)"/></marker></defs>
+<g font-size="12" style="fill:var(--sub)"><text x="560" y="30">階段一：收到 Set-Cookie 時（§5.3）</text><text x="560" y="417">階段二：之後每個請求（§5.4）</text></g>
+<ellipse cx="300" cy="40" rx="240" ry="24" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="45" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">伺服器回應：Set-Cookie: SID=31d4d96e407aad42; Path=/; Secure; HttpOnly</text>
+<polygon points="300,92 500,138 300,184 100,138" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="133" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">瀏覽器要收下這顆 cookie 嗎？</text>
+<text x="300" y="152" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">§5.3 步驟 1、5、6、10</text>
+<rect x="560" y="104" width="320" height="68" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="720" y="127" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">整顆忽略，不存</text>
+<text x="720" y="145" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">例：瀏覽器設定封鎖、Domain 不涵蓋本機、</text>
+<text x="720" y="161" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">Domain 是 public suffix、腳本想寫 HttpOnly</text>
+<rect x="60" y="226" width="480" height="82" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="300" y="251" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="700">解析屬性，存成 cookie store 裡的一筆紀錄</text>
+<text x="300" y="272" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">name、value、expiry-time、domain、path</text>
+<text x="300" y="291" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">persistent、host-only、secure-only、http-only 四個旗標</text>
+<circle cx="300" cy="350" r="18" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="355" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">A</text>
+<ellipse cx="300" cy="412" rx="230" ry="24" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="417" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">之後，瀏覽器每送出一個請求給這個網站</text>
+<polygon points="300,456 500,504 300,552 100,504" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="499" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">逐顆檢查：這顆符合條件嗎？</text>
+<text x="300" y="518" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">未過期、主機、路徑、Secure、HttpOnly</text>
+<rect x="560" y="474" width="320" height="60" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6"/>
+<text x="720" y="499" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">這顆不放進標頭</text>
+<text x="720" y="518" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">請求照樣送出，只是少了這顆</text>
+<rect x="50" y="596" width="500" height="66" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.8"/>
+<text x="300" y="621" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="700">把符合的 name=value 用「; 」串成 Cookie 標頭</text>
+<text x="300" y="643" text-anchor="middle" font-size="11.5" style="fill:var(--sub)">只送 name=value，Domain、Path、Secure 等屬性都不會送回</text>
+<ellipse cx="300" cy="716" rx="260" ry="22" style="fill:var(--soft);stroke:var(--accent);stroke-width:1.6"/>
+<text x="300" y="721" text-anchor="middle" font-size="13" style="fill:var(--ink)" font-weight="600">伺服器讀到相同的值，依應用程式自己的規則認出是誰</text>
+<g style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#arHow)">
+<line x1="300" y1="64" x2="300" y2="90"/><line x1="300" y1="184" x2="300" y2="224"/><line x1="300" y1="308" x2="300" y2="330"/>
+<line x1="300" y1="368" x2="300" y2="386"/><line x1="300" y1="436" x2="300" y2="454"/><line x1="300" y1="552" x2="300" y2="594"/>
+<line x1="300" y1="662" x2="300" y2="692"/><line x1="500" y1="138" x2="558" y2="138"/><line x1="500" y1="504" x2="558" y2="504"/>
+</g>
+<g font-size="11.5" style="fill:var(--sub)"><text x="308" y="208">是</text><text x="510" y="132">否</text><text x="308" y="578">是</text><text x="510" y="498">否</text></g>
+<text x="450" y="762" text-anchor="middle" font-size="11" style="fill:var(--sub)">形狀（ISO 5807）：橢圓＝起止　菱形＝判斷　直角矩形＝處理　圓形＝連接點</text>
+</svg>
+<p>流程圖裡每個判斷用到哪個屬性，整理在下表。左欄的屬性是伺服器在 <code>Set-Cookie</code> 裡寫的，中欄是瀏覽器收到時存成什麼，右欄是之後送請求時拿它做什麼判斷。</p>
+<table>
+<thead><tr><th style="white-space:normal">Set-Cookie 裡的項目</th><th style="white-space:normal">① 收到時，瀏覽器存成什麼（<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.3" target="_blank" rel="noopener">RFC 6265 §5.3</a>）</th><th style="white-space:normal">② 之後送請求時，拿它判斷什麼（<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.4" target="_blank" rel="noopener">RFC 6265 §5.4</a>）</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>名稱=值</code></th><td>存成 name 與 value 兩個欄位。已存的 cookie 若 name、domain、path 都相同，舊的被新的取代。</td><td>通過檢查的才輸出成 <code>名稱=值</code>，這是唯一送回伺服器的部分。</td></tr>
+<tr><th scope="row"><code>Expires</code>、<code>Max-Age</code></th><td><code>Expires</code> 寫「幾月幾號幾點到期」的絕對日期，<code>Max-Age</code> 寫「從收到起算幾秒後到期」。兩個都寫時，到期時間以 Max-Age 為準，Expires 不再使用（§5.3 步驟 3：只有沒寫 Max-Age 時才讀 Expires）。決定好的到期時間存成 expiry-time（到期時間），persistent 旗標為真，代表這是有到期時間的持久 cookie。兩個都沒寫就是 session cookie，保留到瀏覽器定義的「目前 session 結束」。</td><td>已過期的不送。瀏覽器不保證留到期限，常因記憶體壓力或隱私考量提早清掉（§4.1.2.1）。</td></tr>
+<tr><th scope="row"><code>Domain</code></th><td>有寫：目前主機必須 domain-match 這個值，否則整顆忽略；瀏覽器若有設定拒絕 public suffix，值是 public suffix（例如 com）也會被拒絕。通過後 domain 存屬性值，host-only 旗標為假。沒寫：domain 存目前主機，host-only 旗標為真。</td><td>host-only 為真：請求主機要和 domain 完全相同。host-only 為假：請求主機要 domain-match。</td></tr>
+<tr><th scope="row"><code>Path</code></th><td>有寫就存屬性值。沒寫就用請求網址的「目錄」當預設值（default-path，§5.1.4）。</td><td>請求網址的 path 要 path-match：和 cookie 的 path 相同，或在它底下（以「/」為分界，§5.1.4）。</td></tr>
+<tr><th scope="row"><code>Secure</code></th><td>secure-only 旗標為真。</td><td>請求的 scheme 必須是瀏覽器認定的安全協定，多數瀏覽器把 https 當成安全協定，否則不送。</td></tr>
+<tr><th scope="row"><code>HttpOnly</code></th><td>http-only 旗標為真。若這顆 cookie 是由「非 HTTP API」（例如網頁腳本）寫入、又帶 HttpOnly，整顆忽略（§5.3 步驟 10）。</td><td>一般 HTTP 請求照常帶。只有替「非 HTTP API」（例如讓腳本讀 cookie 的介面）產生清單時才排除它。</td></tr>
+<tr><th scope="row"><code>SameSite</code></th><td><a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a> 沒有這個屬性（全文搜尋 0 筆）。</td><td>同左。它寫在草案 <a href="https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/" target="_blank" rel="noopener">draft-ietf-httpbis-rfc6265bis</a>（§5.6.7、§8.8），完整六關見 <a href="#s10-send">10-1 節</a>。</td></tr>
+</tbody>
+</table>
+<p><a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a> 只規定這個「存與帶」的傳遞機制，沒有規定伺服器怎麼用那個值。§3 說伺服器可以忽略 <code>Cookie</code> 標頭，或把內容用在應用程式自訂的用途；§4.2.2 說 cookie 的語意由伺服器自己賦予。所以「這個值代表某位登入中的使用者」是應用程式（例如下一節的 session store）的決定，不是 Cookie 規格的一部分。§4.2.2 還明說屬性不會被送回：伺服器從 <code>Cookie</code> 標頭看不出這顆 cookie 何時過期、屬於哪個 Domain 與 Path、有沒有設 Secure 或 HttpOnly。</p>
+<p class="fine">（出處：<a href="https://www.rfc-editor.org/rfc/rfc6265#section-3" target="_blank" rel="noopener">RFC 6265 §3</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-3.1" target="_blank" rel="noopener">§3.1</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-4.1.2" target="_blank" rel="noopener">§4.1.2</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-4.2.2" target="_blank" rel="noopener">§4.2.2</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.1.3" target="_blank" rel="noopener">§5.1.3</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.1.4" target="_blank" rel="noopener">§5.1.4</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.3" target="_blank" rel="noopener">§5.3</a>、<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.4" target="_blank" rel="noopener">§5.4</a>；<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">RFC 9110 §3.3</a>；draft-ietf-httpbis-rfc6265bis-22。2026-12-03 逐字讀取，細節見文末來源表。）</p>
+<blockquote><p><b>一句話分層</b>:<mark class="hl hl-ok" tabindex="0">Cookie 是「傳遞機制」(RFC 定義的兩個 header),Session 是蓋在它上面的「有狀態的一段期間」</mark>。不同層、非同類並列。</p></blockquote>
 
 <h3>小圖示:HTTP 請求與回應 →(create)→ stateful session</h3>
 <svg viewBox="0 0 780 195" xmlns="http://www.w3.org/2000/svg" font-family="'Noto Sans TC',sans-serif" style="max-width:100%">
@@ -116,8 +187,8 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 </article>
 
 <article class="card">
-<h2 id="s3">3. acme 購物流程逐步(RFC 2109 經典例子)</h2>
-<p>RFC 2109 用「買火箭發射器」示範:伺服器一路用 <code>Set-Cookie</code> 存狀態,瀏覽器一路用 <code>Cookie</code> 帶回、<b>累加</b>。</p>
+<h2 id="s3">3. acme 購物流程逐步(<a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a> 經典例子)</h2>
+<p><a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a> 用「買火箭發射器」示範:伺服器一路用 <code>Set-Cookie</code> 存狀態,瀏覽器一路用 <code>Cookie</code> 帶回、<b>累加</b>。</p>
 <pre><code><span class="cmt"># 步驟 1  瀏覽器→伺服器:登入(送表單)</span>
 POST /acme/login HTTP/1.1
 
@@ -133,7 +204,7 @@ Cookie: $Version="1"; Customer="WILE_E_COYOTE"; $Path="/acme"
 Set-Cookie: Part_Number="Rocket_Launcher_0001"; Version="1"; Path="/acme"
 
 <span class="cmt"># 步驟 5+ 之後每次請求,瀏覽器把累加的 cookie 全帶回…</span></code></pre>
-<p class="plain"><b>白話:</b>每一步「伺服器發 <code>Set-Cookie</code> → 瀏覽器下次用 <code>Cookie</code> 帶回」。注意 <mark class="hl hl-warn" tabindex="0">這是 RFC 2109 的老示範:它把「商品、運送方式」等<b>實際資料</b>直接塞進 cookie</mark>。</p>
+<p class="plain"><b>白話:</b>每一步「伺服器發 <code>Set-Cookie</code> → 瀏覽器下次用 <code>Cookie</code> 帶回」。注意 <mark class="hl hl-warn" tabindex="0">這是 <a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a> 的老示範:它把「商品、運送方式」等<b>實際資料</b>直接塞進 cookie</mark>。</p>
 <blockquote><p>⚠️ <b>實作時別學這點</b>:現代做法是 <mark class="hl hl-ok" tabindex="0">cookie 只放 <code>session_id</code>,購物車/商品資料存在伺服器 DB</mark>(用 id 查回)。把 Part_Number 塞 cookie 是過時的。</p></blockquote>
 </article>
 
@@ -158,7 +229,7 @@ Set-Cookie: Part_Number="Rocket_Launcher_0001"; Version="1"; Path="/acme"
 <li>你的 <code>curl -I https://github.com</code> 就是<mark class="hl hl-term" tabindex="0">步驟 1(造訪)＋步驟 2(回 Set-Cookie)</mark>,只是步驟 1 是「造訪首頁」不是「登入」。</li>
 <li><mark class="hl hl-ok" tabindex="0">沒錯——步驟 2 伺服器回 Set-Cookie 的那一刻,就已經建立了一個「最小的 cookie-based session」</mark>。GitHub 連登入都不用、光造訪就發 <code>_gh_sess</code>(匿名 session),印證 <b>session ≠ 登入</b>。</li>
 </ul>
-<blockquote><p>呼應 RFC 2109:session 是「<mark class="hl hl-core" tabindex="0">有狀態的一段期間</mark>」,跟有沒有登入無關。</p></blockquote>
+<blockquote><p>呼應 <a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>:session 是「<mark class="hl hl-core" tabindex="0">有狀態的一段期間</mark>」,跟有沒有登入無關。</p></blockquote>
 </article>
 
 <article class="card">
@@ -178,9 +249,9 @@ Set-Cookie: Part_Number="Rocket_Launcher_0001"; Version="1"; Path="/acme"
 <article class="card">
 <h2 id="s7">7. 為何帶回去要加 $(<code>$Version</code>、<code>$Path</code>)</h2>
 <ul>
-<li><code>$</code> 是 <mark class="hl hl-term" tabindex="0">RFC 2109／2965 的「保留屬性標記」</mark>:帶 <code>$</code> 的<b>不是 cookie 本身,是關於 cookie 的 metadata(屬性)</b>,用 <code>$</code> 跟真正的 <code>名=值</code> 區分。</li>
+<li><code>$</code> 是 <mark class="hl hl-term" tabindex="0"><a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>／<a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">2965</a> 的「保留屬性標記」</mark>:帶 <code>$</code> 的<b>不是 cookie 本身,是關於 cookie 的 metadata(屬性)</b>,用 <code>$</code> 跟真正的 <code>名=值</code> 區分。</li>
 <li><code>$Version</code> ＝ 用哪版 cookie 規格;<code>$Path</code> ＝ 這顆 cookie 的作用路徑(<mark class="hl hl-term" tabindex="0">Path 就是 cookie 的生效範圍</mark>)。</li>
-<li><mark class="hl hl-warn" tabindex="0">重點:這個 <code>$</code> 語法早就淘汰了</mark>。現行 <b>RFC 6265</b> 的 Cookie 標頭<b>沒有 <code>$</code></b>,就是 <code>Cookie: name1=value1; name2=value2</code>。你 curl 抓到的現代 cookie 也沒有 <code>$</code>——它只在這份老 RFC 看得到。</li>
+<li><mark class="hl hl-warn" tabindex="0">重點:這個 <code>$</code> 語法早就淘汰了</mark>。現行 <b><a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a></b> 的 Cookie 標頭<b>沒有 <code>$</code></b>,就是 <code>Cookie: name1=value1; name2=value2</code>。你 curl 抓到的現代 cookie 也沒有 <code>$</code>——它只在這份老 RFC 看得到。</li>
 </ul>
 </article>
 
@@ -345,7 +416,7 @@ fetch('/api/auth/verify')      <span class="cmt">// → 仍然成功,因為 ③ 
   <ul>
   <li>Set-Cookie 沒寫 <code>Domain</code>：這顆是 host-only cookie，只送回設定它的那台主機，子網域不送。</li>
   <li>寫了 <code>Domain=example.com</code>：example.com 和它所有子網域（例如 api.example.com）都送。</li>
-  <li><mark class="hl hl-term" tabindex="0">cookie 不分 port</mark>（RFC 6265 §8.5）：localhost:3000 設的 cookie，對 localhost:8080 的請求在這一關也算符合。</li>
+  <li><mark class="hl hl-term" tabindex="0">cookie 不分 port</mark>（<a href="https://www.rfc-editor.org/rfc/rfc6265#section-8.5" target="_blank" rel="noopener">RFC 6265 §8.5</a>）：localhost:3000 設的 cookie，對 localhost:8080 的請求在這一關也算符合。</li>
   </ul></li>
 <li><b>第 4 關 Path 用「以 / 分段的前綴」比對</b>：<code>Path=/docs</code> 符合 <code>/docs</code>、<code>/docs/Web</code>，不符合 <code>/docsets</code>、<code>/</code>。所以 <code>Path=/api/auth/refresh</code> 的 cookie 只在打這個換發端點時才送。</li>
 <li><b>第 5 關 Secure 看目標的 scheme</b>：有設 Secure 的 cookie 只在 <code>https:</code> 時送出，localhost 例外。</li>
@@ -427,7 +498,7 @@ function shouldAttachCookie(cookie, req) {
   <li style="padding-left:1.5em">存在記憶體只說明 token 放在哪裡。送出時寫進哪裡，要看後端讀哪裡：
     <ul>
     <li>OAuth 標準 API 用 <code>Authorization: Bearer</code>（<a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a>），這是最常見的寫法。</li>
-    <li>RFC 6750 另外列了「放在表單 body」和「放在網址 query」兩種。<b>放在網址 query 不建議</b>：RFC 6750 §2.3 的用字是 SHOULD NOT，原因是含 token 的網址很可能被記進日誌；§5.3 補充瀏覽器歷史紀錄與伺服器日誌不一定保護得好網址。RFC 9700 的摘要說它把這點收緊成 MUST NOT，這句本次沒有逐字核對。點連結跳轉會不會經 Referer 標頭帶出去，見本節最後的小節。</li>
+    <li><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750</a> 另外列了「放在表單 body」和「放在網址 query」兩種。<b>放在網址 query 不建議</b>：<a href="https://www.rfc-editor.org/rfc/rfc6750#section-2.3" target="_blank" rel="noopener">RFC 6750 §2.3</a> 的用字是 SHOULD NOT，原因是含 token 的網址很可能被記進日誌；§5.3 補充瀏覽器歷史紀錄與伺服器日誌不一定保護得好網址。<a href="https://www.rfc-editor.org/rfc/rfc9700" target="_blank" rel="noopener">RFC 9700</a> 的摘要說它把這點收緊成 MUST NOT，這句本次沒有逐字核對。點連結跳轉會不會經 Referer 標頭帶出去，見本節最後的小節。</li>
     <li>有綁定 token 的做法會改用 <code>Authorization: DPoP</code>（<a href="https://datatracker.ietf.org/doc/html/rfc9449" target="_blank" rel="noopener">RFC 9449</a>）。自建 API 也可以讀自訂標頭，前後端約定好就行。</li>
     </ul></li>
   </ul></li>
@@ -528,13 +599,13 @@ useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
 <p class="plain"><b>白話:</b>頁面一打開就先打 <code>/api/auth/refresh</code>。瀏覽器自動帶上還留在硬碟的 Refresh Token cookie，後端回一顆新的 Access Token，程式把它放回 state。只有換發失敗，才把使用者當成沒登入。</p>
 <p>判斷「有沒有登入」也不能用 <code>document.cookie</code> 讀 token cookie，因為 HttpOnly 的 cookie 讀不到，結果永遠是「沒有」（見上面 <a href="#s10-httponly">HttpOnly 擋的是誰</a>）。改成問後端。next-one 的 GitHub issue 記錄的「重新整理會登出」就是這一類問題（依 glossary 記錄是 #20，本次沒有讀到 issue 原文）。</p>
 <p>OAuth 2.0 對兩顆 token 的去處有明確規範（<a href="https://datatracker.ietf.org/doc/html/rfc6749" target="_blank" rel="noopener">RFC 6749</a>，2012 年發布，到 2026-12 仍是現行標準，值得學）。
-<br>　<a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a>（2025-01，BCP 240）是「更新」RFC 6749、6750、6819，不是「取代」：6749 照樣有效，9700 在上面加上新的安全要求，兩份要一起讀。
+<br>　<a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a>（2025-01，BCP 240）是「更新」<a href="https://www.rfc-editor.org/rfc/rfc6749" target="_blank" rel="noopener">RFC 6749</a>、<a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">6750</a>、<a href="https://www.rfc-editor.org/rfc/rfc6819" target="_blank" rel="noopener">6819</a>，不是「取代」：6749 照樣有效，9700 在上面加上新的安全要求，兩份要一起讀。
 <br>　真正打算取代 6749 與 6750 的是 OAuth 2.1，到 2026-10 還是草案（draft-ietf-oauth-v2-1-17），正式發布後才算取代：</p>
 <ol>
-<li><b>RFC 6749 定義兩個端點角色</b>：authorization endpoint 讓使用者的瀏覽器登入、按同意。token endpoint 讓 Client 的後端 POST 進來換 token。</li>
+<li><b><a href="https://www.rfc-editor.org/rfc/rfc6749" target="_blank" rel="noopener">RFC 6749</a> 定義兩個端點角色</b>：authorization endpoint 讓使用者的瀏覽器登入、按同意。token endpoint 讓 Client 的後端 POST 進來換 token。</li>
 <li><b>Refresh Token 只送 token endpoint</b>：§1.5 寫明 refresh token 只給授權伺服器使用，永遠不送給資源伺服器。換發時 POST 到 token endpoint，body 寫 <code>grant_type=refresh_token</code>。授權伺服器可以選擇同時發一顆新的 Refresh Token。</li>
 <li><b>Access Token 送給資源伺服器（一般 API）</b>：常見寫法是 <code>Authorization: Bearer</code>（<a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a>）。</li>
-<li><b>RFC 6749 不規定網址路徑</b>，範例用 <code>/token</code>。常見名稱有 <code>/oauth/token</code>、<code>/token</code>（Google 是 <code>https://oauth2.googleapis.com/token</code>）。自建 cookie 登入常用 <code>/api/auth/refresh</code> 或 <code>/auth/refresh</code>。</li>
+<li><b><a href="https://www.rfc-editor.org/rfc/rfc6749" target="_blank" rel="noopener">RFC 6749</a> 不規定網址路徑</b>，範例用 <code>/token</code>。常見名稱有 <code>/oauth/token</code>、<code>/token</code>（Google 是 <code>https://oauth2.googleapis.com/token</code>）。自建 cookie 登入常用 <code>/api/auth/refresh</code> 或 <code>/auth/refresh</code>。</li>
 <li><b>自建 cookie 版借用的是 OAuth「Refresh Token 只送換發端點」這個原則</b>：OAuth 的 Refresh Token 放在 POST body 裡由程式送出，自建版放在 cookie 由瀏覽器依 Path 帶上。</li>
 </ol>
 <p>雙 token 的完整設計與撤銷流程見 <span class="wikilink">[[5-Refresh-Token與Token-Endpoint-雙Token機制與JWT關係]]</span> 與 <span class="wikilink">[[4-jwt-signing-algorithms-and-access-refresh-flow]]</span>，OAuth 四個角色見 <span class="wikilink">[[7-OAuth2-四角色-權杖-授權流程]]</span>。</p>
@@ -545,7 +616,7 @@ useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
 <ul style="list-style:none">
 <li>a. <b>W3C 的〈<a href="https://www.w3.org/TR/referrer-policy/" target="_blank" rel="noopener">Referrer Policy</a>〉</b>（Web Application Security 工作組）定義 <code>Referrer-Policy</code> 標頭，以及每個政策值送什麼。這份文件的正式版本是 2017-01-26 的 Candidate Recommendation，那一版寫的預設值是 <code>no-referrer-when-downgrade</code>（跨 origin 也送完整網址，只有降級時不送）。</li>
 <li>b. <b>WHATWG 的 <a href="https://fetch.spec.whatwg.org/" target="_blank" rel="noopener">Fetch Standard</a></b> 在 2020-11 把預設值改成 <code>strict-origin-when-cross-origin</code>，主流瀏覽器跟著改，所以現在的預設是它。MDN 也記載這次改動，改動之前的預設是 <code>no-referrer-when-downgrade</code>。</li>
-<li>c. 這兩份管的是<b>瀏覽器</b>怎麼送 <code>Referer</code>。RFC 9700 是 IETF 寫給 OAuth Client 與伺服器開發者的規範，管的是「不要把 access token 放進網址」，瀏覽器不會替開發者刪掉網址裡的 token。</li>
+<li>c. 這兩份管的是<b>瀏覽器</b>怎麼送 <code>Referer</code>。<a href="https://www.rfc-editor.org/rfc/rfc9700" target="_blank" rel="noopener">RFC 9700</a> 是 IETF 寫給 OAuth Client 與伺服器開發者的規範，管的是「不要把 access token 放進網址」，瀏覽器不會替開發者刪掉網址裡的 token。</li>
 </ul>
 <p class="plain"><b>白話:</b>政策的名稱和規則由 W3C 定義，「沒設就用哪一個」現在由 WHATWG Fetch 決定，2026 年的瀏覽器都是 <code>strict-origin-when-cross-origin</code>。</p>
 <table>
@@ -568,7 +639,7 @@ useEffect(() =&gt; { restoreSession(setAccessToken) }, [])</code></pre>
 <tr><td>跨 origin 點連結或載入資源時，<code>Referer</code> 只送 origin，不含 path 與 query</td><td>網址仍然留在瀏覽器歷史紀錄；你自己的伺服器收到完整網址（請求本身就帶著網址），可能寫進日誌；頁面上的 JavaScript（自家或第三方腳本）讀得到 <code>location.href</code>；頁面另外設了 <code>unsafe-url</code> 就失效；token 寫在連結目標網址上時，目標照樣收到</td></tr>
 </tbody>
 </table>
-<p style="margin-left:1.5em">防止這個做法的是 RFC 6750 的建議：token 放 <code>Authorization</code> 標頭或請求本文，不放網址。Referrer-Policy 是事後減災。其中「JavaScript 讀得到 <code>location.href</code>」是一般網頁常識，沒有另外查 MDN。</p>
+<p style="margin-left:1.5em">防止這個做法的是 <a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750</a> 的建議：token 放 <code>Authorization</code> 標頭或請求本文，不放網址。Referrer-Policy 是事後減災。其中「JavaScript 讀得到 <code>location.href</code>」是一般網頁常識，沒有另外查 MDN。</p>
 <h4>為什麼 https 連到 http 不送 Referer</h4>
 <p>MDN〈Referrer-Policy〉對 <code>strict-origin-when-cross-origin</code> 只寫了規則：不要把 Referer 送給安全性較低的目的地（https 到 http），範例結果是沒有 referrer；<b>沒有寫理由</b>。能對照的是它對 <code>unsafe-url</code> 的警告：這個政策會把 https 資源網址裡可能私密的資訊，洩漏給不安全的 origin。據此的推論（不是 MDN 的明文）：http 是明文，路上的人讀得到；如果 https 頁面的網址（含 path 與 query，也可能含 token）被當成 Referer 送到 http，等於把原本加密的內容用明文送出，所以降級時直接不送。這跟 <code>Secure</code> cookie 只走 https 是同一個思路：降到明文的路，就不送敏感資訊。</p>
 <h4>DevTools 看到 Referer 是空的，要怎麼判斷</h4>
@@ -613,9 +684,9 @@ model Session {
 <h3>RFC ＝ Request for Comments(名字是歷史遺留)</h3>
 <ul>
 <li>1969 ARPANET 時真的是「徵求評論」的草稿,名字沿用至今;<mark class="hl hl-warn" tabindex="0">不是每個 RFC 都是標準</mark>(看狀態:Standards Track / BCP / Informational…)。</li>
-<li>標準會被取代:cookie 的 <mark class="hl hl-core" tabindex="0">RFC 2109(1997)→ 2965 → 現行 6265</mark>,前兩個是 Historic。</li>
-<li>歷史:RFC 2109(1997-02)比 Ajax(2005 命名)早八年;當時主流瀏覽器是 Netscape Navigator(cookie 是 Netscape 1994 發明的)。</li>
-<li><b>ECMAScript 跟 RFC 無直接關係</b>:它由 Ecma International(TC39)維護(ECMA-262),跟 IETF 不同組織;但 JSON 同時被 ECMA-404 與 RFC 8259 定義、保持相容。</li>
+<li>標準會被取代:cookie 的 <mark class="hl hl-core" tabindex="0"><a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>(1997)→ <a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">2965</a> → 現行 <a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">6265</a></mark>,前兩個是 Historic。</li>
+<li>歷史:<a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>(1997-02)比 Ajax(2005 命名)早八年;當時主流瀏覽器是 Netscape Navigator(cookie 是 Netscape 1994 發明的)。</li>
+<li><b>ECMAScript 跟 RFC 無直接關係</b>:它由 Ecma International(TC39)維護(ECMA-262),跟 IETF 不同組織;但 JSON 同時被 ECMA-404 與 <a href="https://www.rfc-editor.org/rfc/rfc8259" target="_blank" rel="noopener">RFC 8259</a> 定義、保持相容。</li>
 </ul>
 </article>
 
@@ -630,9 +701,17 @@ model Session {
 <div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
 <div class="fb">Set-Cookie 是伺服器設定給你(response)、Cookie 是你帶回去(request)。</div></li>
 
-<li><p>(是非)現代 RFC 6265 的 Cookie 標頭還要寫 <code>$Version</code>、<code>$Path</code>。</p>
+<li><p>(是非)現代 <a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a> 的 Cookie 標頭還要寫 <code>$Version</code>、<code>$Path</code>。</p>
 <div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
-<div class="fb" data-ans="X">$ 語法是 RFC 2109/2965 的老東西,已淘汰。現行只寫 name=value。</div></li>
+<div class="fb" data-ans="X">$ 語法是 <a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>/<a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">2965</a> 的老東西,已淘汰。現行只寫 name=value。</div></li>
+
+<li><p>(是非)瀏覽器送出的 Cookie 標頭，會連 Domain、Path、HttpOnly 這些屬性一起送回，所以伺服器看得出這顆 cookie 何時過期。</p>
+<div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
+<div class="fb" data-ans="X"><a href="https://www.rfc-editor.org/rfc/rfc6265#section-4.2.2" target="_blank" rel="noopener">RFC 6265 §4.2.2</a>：Cookie 標頭只有 name=value，屬性不會被送回，伺服器從標頭看不出過期時間、Domain、Path，也看不出有沒有 Secure 或 HttpOnly。</div></li>
+
+<li><p>(申論)Set-Cookie 的屬性在哪兩個時間點被瀏覽器用到？各用來決定什麼？</p>
+<div class="btns"><button class="rev2">顯示參考答案</button></div>
+<div class="fb">第一次是收到 Set-Cookie 時（<a href="https://www.rfc-editor.org/rfc/rfc6265#section-5.3" target="_blank" rel="noopener">RFC 6265 §5.3</a>）：依屬性決定整顆忽略或存成一筆紀錄，並算出 expiry-time、domain、path 與四個旗標。第二次是之後每個請求（§5.4）：逐顆檢查有沒有過期，以及 host、path、Secure、HttpOnly 符不符合，符合的 name=value 才放進 Cookie 標頭。</div></li>
 
 <li><p>(申論)同樣是「登入→拿憑證→每次帶憑證」,session-based 和 JWT-based 差在哪?</p>
 <div class="btns"><button class="rev2">顯示參考答案</button></div>
@@ -646,7 +725,7 @@ model Session {
 <div class="btns"><button class="tf" data-v="true" data-ok="false">O 正確</button><button class="tf" data-v="false" data-ok="false">X 錯誤</button></div>
 <div class="fb" data-ans="X">Domain 比對確實不分 port，但 fetch 預設 credentials 是 same-origin，port 不同就是不同 origin，要寫 credentials: 'include'。</div></li>
 
-<li><p>(填空)fetch 的 credentials 預設值是 <input class="blank" data-a="same-origin">。RFC 6749 規定 refresh token 只送到 <input class="blank" data-a="token"> endpoint。</p>
+<li><p>(填空)fetch 的 credentials 預設值是 <input class="blank" data-a="same-origin">。<a href="https://www.rfc-editor.org/rfc/rfc6749" target="_blank" rel="noopener">RFC 6749</a> 規定 refresh token 只送到 <input class="blank" data-a="token"> endpoint。</p>
 <div class="btns"><button class="chk">檢查</button><button class="rev">看答案</button></div>
 <div class="fb">same-origin：同 origin 才附 cookie。token endpoint：換發 access token 的端點，body 寫 grant_type=refresh_token。</div></li>
 
@@ -689,7 +768,7 @@ model Session {
 
 <li><p>(申論)就算瀏覽器預設是 strict-origin-when-cross-origin，為什麼還是不建議把 access token 放在網址？</p>
 <div class="btns"><button class="rev2">顯示參考答案</button></div>
-<div class="fb">它只擋掉「跨 origin 的 Referer 帶出 path 與 query」這一個管道。網址仍會留在瀏覽器歷史紀錄；自己的伺服器收到完整網址，可能寫進日誌；頁面上的 JavaScript 讀得到 location.href；頁面也可能另外設 unsafe-url。RFC 6750 §2.3 因此說 SHOULD NOT，token 應放 Authorization 標頭或請求本文。</div></li>
+<div class="fb">它只擋掉「跨 origin 的 Referer 帶出 path 與 query」這一個管道。網址仍會留在瀏覽器歷史紀錄；自己的伺服器收到完整網址，可能寫進日誌；頁面上的 JavaScript 讀得到 location.href；頁面也可能另外設 unsafe-url。<a href="https://www.rfc-editor.org/rfc/rfc6750#section-2.3" target="_blank" rel="noopener">RFC 6750 §2.3</a> 因此說 SHOULD NOT，token 應放 Authorization 標頭或請求本文。</div></li>
 
 <!-- HttpOnly -->
 <li><p>(是非)cookie 設了 HttpOnly 之後，fetch 發請求時瀏覽器不會帶這顆 cookie。</p>
@@ -748,7 +827,12 @@ model Session {
 <tr><th scope="row">Refresh Token 只送授權伺服器、token endpoint、grant_type=refresh_token</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6749" target="_blank" rel="noopener">RFC 6749 §1.5、§3.2、§6</a></td><td>2012，現行 OAuth 2.0 標準，2026-12-01 查證</td></tr>
 <tr><th scope="row">Bearer 標頭</th><td><a href="https://datatracker.ietf.org/doc/html/rfc6750" target="_blank" rel="noopener">RFC 6750</a></td><td>2012，現行標準</td></tr>
 <tr><th scope="row">OAuth 安全最佳實務（rotation 等）</th><td><a href="https://datatracker.ietf.org/doc/html/rfc9700" target="_blank" rel="noopener">RFC 9700</a></td><td>2025-01，BCP 240，更新（不取代）6749、6750、6819，2026-12-01 查證</td></tr>
-<tr><th scope="row">token 放網址：§2.3 SHOULD NOT、§5.3 歷史紀錄與伺服器日誌</th><td><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750 §2.3、§5.3</a></td><td>2012-10，逐字讀取於 2026-12-01；RFC 9700 的 MUST NOT 只讀到摘要</td></tr>
+<tr><th scope="row">token 放網址：§2.3 SHOULD NOT、§5.3 歷史紀錄與伺服器日誌</th><td><a href="https://www.rfc-editor.org/rfc/rfc6750" target="_blank" rel="noopener">RFC 6750 §2.3、§5.3</a></td><td>2012-10，逐字讀取於 2026-12-01；<a href="https://www.rfc-editor.org/rfc/rfc9700" target="_blank" rel="noopener">RFC 9700</a> 的 MUST NOT 只讀到摘要</td></tr>
+<tr><th scope="row">Cookie 怎麼存、怎麼帶（§3、§4.1.2、§4.2.2、§5.1.3、§5.1.4、§5.3、§5.4）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a></td><td>2011-04，Proposed Standard，取代 <a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">RFC 2965</a>。2026-12-03 查證時，資訊頁沒有列 Obsoleted by 或 Updated by。上列章節逐字讀取</td></tr>
+<tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc2109" target="_blank" rel="noopener">RFC 2109</a>、<a href="https://www.rfc-editor.org/rfc/rfc2965" target="_blank" rel="noopener">RFC 2965</a> 的狀態</th><td><a href="https://www.rfc-editor.org/info/rfc2109" target="_blank" rel="noopener">RFC 2109 資訊頁</a>、<a href="https://www.rfc-editor.org/info/rfc2965" target="_blank" rel="noopener">RFC 2965 資訊頁</a></td><td>兩份都是 Historic。2109 被 2965 取代，2965 被 6265 取代。2026-12-03 查證</td></tr>
+<tr><th scope="row">HTTP 是無狀態協定（§3.3）、user agent 的定義（§3.5）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">RFC 9110 §3.3、§3.5</a></td><td>2022-06，Internet Standard（STD 97）。2026-12-03 逐字讀取</td></tr>
+<tr><th scope="row">SameSite 不在 <a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a>，寫在草案</th><td><a href="https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/" target="_blank" rel="noopener">draft-ietf-httpbis-rfc6265bis</a></td><td>讀取的是 draft-22（檔頭日期 2025-12-01，標示 Obsoletes: 6265 (if approved)，§5.6.7、§8.8）。datatracker 文件頁沒有顯示已發布為 RFC。<a href="https://www.rfc-editor.org/rfc/rfc6265" target="_blank" rel="noopener">RFC 6265</a> 全文 SameSite 出現 0 次。2026-12-03</td></tr>
+<tr><th scope="row">DPoP 與 Authorization: DPoP</th><td><a href="https://www.rfc-editor.org/rfc/rfc9449" target="_blank" rel="noopener">RFC 9449</a></td><td>2023-09，Proposed Standard。2026-12-03 查證資訊頁的標題與狀態</td></tr>
 <tr><th scope="row">Referrer-Policy 標頭與政策值的定義（W3C）</th><td><a href="https://www.w3.org/TR/referrer-policy/" target="_blank" rel="noopener">W3C Referrer Policy</a></td><td>Candidate Recommendation 2017-01-26，舊預設 no-referrer-when-downgrade，2026-12-01 查證</td></tr>
 <tr><th scope="row">預設值改為 strict-origin-when-cross-origin（WHATWG）</th><td><a href="https://fetch.spec.whatwg.org/" target="_blank" rel="noopener">Fetch Standard</a>（whatwg/fetch PR 1066）</td><td>2020-11 修訂，依 MDN Referrer-Policy（2026-09-04 修改）記載，2026-12-01 查證</td></tr>
 <tr><th scope="row">Referer 標頭內容；Referrer-Policy 預設與各政策送什麼</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy" target="_blank" rel="noopener">MDN Referrer-Policy</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer" target="_blank" rel="noopener">MDN Referer</a></td><td>Referrer-Policy 頁面標示 2026-09-04（讀到約 39.9k／55.9k 字，指令與範例在讀到的部分），Referer 頁面標示 2025-12-03，2026-12-01 查證</td></tr>
