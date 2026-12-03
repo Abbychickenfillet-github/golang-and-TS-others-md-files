@@ -119,7 +119,7 @@ eatBreakfast(); // 程式從這裡開始
 </tbody>
 </table>
 <p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">常見迷思澄清</mark>：「非同步是不是一次能執行多個任務？」<mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">不是。</mark> 任何一微秒裡 JS 的 Call Stack <mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">永遠只有一行程式碼在跑</mark>。非同步的真相是：JS 本人（廚師）永遠單執行緒，是<mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">瀏覽器環境（Web APIs，多執行緒）</mark>在旁邊幫忙等待與計時；等外包做完，JS 再找空檔處理結果。所以「同時燒水又切菜」是<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">整個網頁系統</mark>看起來的樣子，不是 JS 引擎本人。</p>
-<p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Web Worker 的定義</mark>：讓網頁內容在「背景執行緒」裡執行腳本的簡單方式（MDN：Web Workers are a simple means for web content to run scripts in background threads）。用 <code>new Worker('檔案.js')</code> 建立一個 Worker 物件，那個檔案會在另一條執行緒、另一個全域環境（不是 <code>window</code>）裡跑，所以<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">不能直接操作 DOM</mark>；它和主執行緒只靠 <code>postMessage</code> 與 <code>onmessage</code> 傳訊息，資料是複製、不是共用。Worker 裡仍然能用一部分 Web APIs，例如 <code>fetch()</code>、<code>XMLHttpRequest</code>、<code>setTimeout</code>／<code>setInterval</code>、WebSockets、IndexedDB，這些的 callback 會回到「這個 Worker 自己的」Event Loop，不是主執行緒的。</p>
+<p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Web Worker 的定義</mark>：讓網頁內容在「背景執行緒」裡執行腳本的簡單方式<span class="fine">（MDN：Web Workers are a simple means for web content to run scripts in background threads）</span>。用 <code>new Worker('檔案.js')</code> 建立一個 Worker 物件，那個檔案會在另一條執行緒、另一個全域環境（不是 <code>window</code>）裡跑，所以<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">不能直接操作 DOM</mark>；它和主執行緒只靠 <code>postMessage</code> 與 <code>onmessage</code> 傳訊息，資料是複製、不是共用。Worker 裡仍然能用一部分 Web APIs，例如 <code>fetch()</code>、<code>XMLHttpRequest</code>、<code>setTimeout</code>／<code>setInterval</code>、WebSockets、IndexedDB，這些的 callback 會回到「這個 Worker 自己的」Event Loop，不是主執行緒的。</p>
 <p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">每個執行緒都有自己的 Call Stack</mark>（作業系統替每條執行緒各配一塊 stack 記憶體）。所以「JS 單執行緒」＝「只有一個 Call Stack」；多開一條執行緒，就多一個獨立的 Call Stack，而且 JS 的執行緒各自還有自己的 Event Loop：</p>
 <table>
 <thead>
@@ -152,8 +152,8 @@ eatBreakfast(); // 程式從這裡開始
 </tbody>
 </table>
 <p><img src="../../../obsidian-attachment/事件循環_一條執行緒含一個CallStack與一個EventLoop_2026-10-13.svg" alt="一條執行緒＝一個 Call Stack＋一個 Event Loop" style="max-width:100%;height:auto"></p>
-<p>主執行緒和 Worker 靠 <code>postMessage</code> 傳訊息：對方收到的訊息，會變成它自己 Event Loop 裡的一個巨任務。因為不共用 Call Stack，<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">Worker 裡的死迴圈不會讓主執行緒的畫面凍結</mark>，這也是重運算丟給 Worker 的原因。每條執行緒（agent）也各有自己的 Heap（裝物件的記憶體），所以 <code>postMessage</code> 傳資料是複製、不是共用；例外是 <code>SharedArrayBuffer</code>：兩邊各有自己的物件，但背後那塊記憶體是同一塊（MDN Execution model）。上面「Web APIs（多執行緒）在旁邊幫忙等待」的那些執行緒不跑你的 JS，所以沒有 JS 的 Call Stack。</p>
-<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">Service Worker 和 Dedicated Worker 不是同一個東西</mark>。「Web Worker」有兩種用法：廣義是三種 Worker 的總稱（MDN：Service workers are a type of web worker），狹義就是 Dedicated Worker，所以寫成 Dedicated Worker / Web Worker：</p>
+<p>主執行緒和 Worker 靠 <code>postMessage</code> 傳訊息：對方收到的訊息，會變成它自己 Event Loop 裡的一個巨任務。因為不共用 Call Stack，<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">Worker 裡的死迴圈不會讓主執行緒的畫面凍結</mark>，這也是重運算丟給 Worker 的原因。每條執行緒（agent）也各有自己的 Heap（裝物件的記憶體），所以 <code>postMessage</code> 傳資料是複製、不是共用；例外是 <code>SharedArrayBuffer</code>：兩邊各有自己的物件，但背後那塊記憶體是同一塊<span class="fine">（MDN Execution model）</span>。上面「Web APIs（多執行緒）在旁邊幫忙等待」的那些執行緒不跑你的 JS，所以沒有 JS 的 Call Stack。</p>
+<p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">Service Worker 和 Dedicated Worker 不是同一個東西</mark>。「Web Worker」有兩種用法：廣義是三種 Worker 的總稱<span class="fine">（MDN：Service workers are a type of web worker）</span>，狹義就是 Dedicated Worker，所以寫成 Dedicated Worker / Web Worker：</p>
 <table>
 <thead>
 <tr><th>種類</th><th>誰能用</th><th>拿來做什麼</th></tr>
@@ -258,7 +258,7 @@ eatBreakfast(); // 程式從這裡開始
 <tr><th scope="row">連不上</th><td>連線根本沒建立（斷線、DNS 失敗、埠沒人聽）</td><td>p rejected，錯誤是 <code>TypeError</code>，進 <code>catch</code></td><td><code>TypeError: fetch failed</code></td></tr>
 </tbody>
 </table>
-<p>用「標頭到達」當 p 的完成點，所以 <code>await fetch(...)</code> 那一行跑完，只代表伺服器開始回覆了，不代表內容收完。示範檔 <code>fetch標頭與內容-Promise何時fulfilled示範.mjs</code>（在這個資料夾，用 <code>node</code> 執行；Node v24.14.0 實測，2026-11-28）。⚠️ 這個實測跑在 Node 的 fetch，不是瀏覽器；瀏覽器的行為我依 MDN 的一般說明寫，沒有重新抓頁面核對，標為待查證。想在瀏覽器自己看：在 <code>localhost</code> 的頁面按 F12，Console 執行 <code>await fetch('/不存在的路徑')</code>，會看到 404 但沒有 reject；Network 面板點該請求的 Timing，「Waiting for server response」結束處約等於標頭到達，「Content Download」是內容傳輸（Chrome DevTools 的一般說明，未逐項核對）。</p>
+<p>用「標頭到達」當 p 的完成點，所以 <code>await fetch(...)</code> 那一行跑完，只代表伺服器開始回覆了，不代表內容收完。示範檔 <code>fetch標頭與內容-Promise何時fulfilled示範.mjs</code>（在這個資料夾，用 <code>node</code> 執行；Node v24.14.0 實測，2026-11-28）。這個實測跑在 Node 的 fetch，不是瀏覽器；瀏覽器端的規則另外查了規格：<code>fetch()</code> 在 processResponse 這一步 resolve p，而 processResponse 是「回應標頭收到」時才被呼叫<span class="fine">（Fetch Standard，頁首 Last Updated 2026-11-30，2026-12-03 查證）</span>；伺服器回 404、504 這類錯誤狀態碼時，promise 不會 reject，要在 then 裡檢查 <code>Response.ok</code> 或 <code>Response.status</code><span class="fine">（MDN「Window: fetch()」，2026-12-03 查證）</span>。想在瀏覽器自己看：在 <code>localhost</code> 的頁面按 F12，Console 執行 <code>await fetch('/不存在的路徑')</code>，會看到 404 但沒有 reject；Network 面板點該請求的 Timing 分頁，「Waiting (TTFB)」是等回應第一個位元組的時間，「Content Download」是讀完回應主體花的時間<span class="fine">（Chrome DevTools「網路功能參考資料」，2026-12-03 查證；該頁中文版是 Google 機器翻譯，階段名稱以該頁為準）</span>。</p>
 <h3>追加：完整的事件循環一輪順序（含 rAF）</h3>
 <p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><code>requestAnimationFrame</code>（rAF）</mark>是<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">專為渲染而生</mark>的非同步：不屬宏也不屬微，有自己的隊伍，嚴格綁在<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">渲染流水線最前端</mark>（下次重繪前執行），最適合做動畫位移計算，保證不掉影格。一個影格（16.6ms）內的嚴格順序：</p>
 <ol>
@@ -352,7 +352,7 @@ eatBreakfast(); // 程式從這裡開始
 <text x="56" y="785" font-size="13" fill="currentColor">藍框＝會寫入或讀取 oldestTask、taskStartTime 的步驟；其餘是一般步驟</text>
 </svg>
 <p>（上圖：規格主流程第 1～4 步，一輪裡 oldestTask 與 taskStartTime 的變化。左邊是有任務可拿的路，右邊是沒有任務的路。）</p>
-<p>微任務檢查點做什麼：每個巨任務跑完（2.6）之後，主流程在 2.8 呼叫它，它做三件事。第一，第 3 步用 While 把微任務一個一個取出來跑，直到佇列真的空了，這就是「徹底清空」的出處。第二，第 4 步通知「被拒絕卻沒人接住的 promise」（瀏覽器上的 unhandledrejection 事件屬於這一類；這句是我憑記憶補的，這次沒有翻到該演算法）。第三，第 5～6 步是收尾雜務（清理 IndexedDB 交易、清除 WeakRef 暫時保留的物件），和你寫 Promise 的順序無關，初學可以略過。</p>
+<p>微任務檢查點做什麼：每個巨任務跑完（2.6）之後，主流程在 2.8 呼叫它，它做三件事。第一，第 3 步用 While 把微任務一個一個取出來跑，直到佇列真的空了，這就是「徹底清空」的出處。第二，第 4 步通知「被拒絕卻沒人接住的 promise」（規格的 notify about rejected promises 會排一個全域任務，對每個還沒被處理的 promise，在全域物件上觸發可取消的 <code>unhandledrejection</code> 事件）<span class="fine">（HTML Standard 8.1.7.3 之後的 notify about rejected promises 演算法，頁首 Last Updated 2026-12-02，2026-12-03 查證）</span>。第三，第 5～6 步是收尾雜務（清理 IndexedDB 交易、清除 WeakRef 暫時保留的物件），和你寫 Promise 的順序無關，初學可以略過。</p>
 <p>所以 Promise.then 不會等到下一個巨任務才跑：只要目前這個巨任務跑完，檢查點就會立刻把它們清掉（比喻見本篇「為什麼微任務要優先？（銀行櫃檯比喻）」：櫃員辦完一位客人，先把這位客人當場補充的事項全辦完，才叫下一號）。檢查點另有一個旗標，白話是「已經有人在清場了」：微任務執行中如果又觸發檢查點，第二次會直接 return，免得兩層迴圈同時清同一條佇列。</p>
 <p>翻譯來源是規格頁 2026-11-24 的內容（頁首標示 Last Updated 24 November 2026），非官方翻譯，英文專有名詞保留在括號裡方便對照；規格裡的方括號標記（如 [HRT]）是它引用的其他規格。這一整節只翻 8.1.7.3，不含 8.1.7.4 之後的內容；兩個「旋轉事件循環」的展開範例（用 Do something 當佔位文字）只是把上面 spin the event loop 的 1～7 套進去示範，這裡省略沒翻。</p>
 
@@ -464,7 +464,7 @@ eatBreakfast(); // 程式從這裡開始
 
 <p class="bridge">上面 B 組的 3.3 有一句註記：這裡要再檢查一次渲染機會，因為共用同一個事件循環的文件，不一定在同一時間都有渲染機會。下面用一個例子說明這句話。</p>
 <p>先對一下名詞：<strong>文件（Document）</strong>是一份網頁；<strong>navigable</strong> 是顯示文件的容器（分頁的最上層視窗，或頁面裡的 iframe）；<strong>渲染機會</strong>是「這個 navigable 現在能把畫面呈現給使用者」的時機，由螢幕更新率、可見狀態和瀏覽器節流決定。</p>
-<p>事件循環只有一個迴圈，但它服務的文件可以不只一份。例如前景分頁的頁面 A，用 <code>window.open</code> 開了一個同站的背景視窗 B，這兩份文件可能共用同一個事件循環（規格是讓「相似來源」的視窗共用；是否真的同一個迴圈，還要看瀏覽器怎麼分行程。這句我憑記憶寫，沒有在這次的規格頁核對）。</p>
+<p>事件循環只有一個迴圈，但它服務的文件可以不只一份。規格的說法：每個 agent 有一個專屬的事件循環；「相似來源視窗 agent」（similar-origin window agent）裝著多個彼此可能碰得到的 Window 物件（直接碰得到，或透過 <code>document.domain</code>），它的事件循環叫 window event loop。同源的兩個 Window 也可能分在不同的 agent，例如各自在不同的 browsing context group。另外，事件循環不一定對應到實作的執行緒，多個 window event loop 可以在同一條執行緒裡輪流排程<span class="fine">（HTML Standard 8.1.2「Agents and agent clusters」，頁首 Last Updated 2026-12-02，2026-12-03 查證）</span>。下面的例子假設前景的文件 A 和背景的文件 B 屬於同一個事件循環。</p>
 <p>迴圈被叫醒去更新渲染，是因為「至少一個 navigable 可能有渲染機會」（B 組步驟 1），例如 A 有。步驟 3 替有機會的 A 排了「更新渲染」任務；但任務裡的 3.2 會把<strong>整個迴圈的所有完全作用中文件</strong>（A 和 B）都收進 docs。B 在背景，可見狀態是 hidden，或被瀏覽器節流到每秒 4 次（見下面 C 的註記），它現在沒有渲染機會。所以 3.3 要對每份文件各檢查一次，把沒有機會的 B 移除，這一輪只渲染 A。</p>
 <svg viewBox="0 0 820 440" role="img" aria-label="同一個事件循環的多份文件逐份過濾渲染機會的流程圖" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%">
 <defs><marker id="arrFilter" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
@@ -585,8 +585,8 @@ eatBreakfast(); // 程式從這裡開始
 <li><mark style="background: #BBFABBA6;color: oklch(0.22 0.03 260);">這個新frame執行完、pop掉之後</mark>，Call Stack又回復空，Event Loop再次檢查佇列、決定下一輪要拉誰進來。</li>
 </ol>
 <p>一句話：<mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">Stack Frame是單次呼叫的「記帳單位」，Event Loop是「排班經理」，兩者不是同一層概念，但Event Loop的排班條件（Stack清空）完全是用stack frame數量來判斷的</mark>——這也是為什麼一個同步的死迴圈（一直不 return，永遠有frame卡在Stack上）會讓整個Event Loop永遠輪不到下一輪、畫面徹底凍住的原因。</p>
-<h3>工作佇列 vs 呼叫堆疊（Gemini 手繪示意圖重點）</h3>
-<p>Abby 請 Gemini「畫給我看」，其產生的示意圖標題為 <strong>「工作佇列與呼叫堆疊：他們是不同的系統！」</strong>，核心對照（圖已轉成文字，未另存圖檔）：</p>
+<h3>工作佇列 vs 呼叫堆疊<span class="fine">（Gemini 手繪示意圖重點）</span></h3>
+<p>Gemini 依「畫給我看」的要求產生的示意圖，標題為 <strong>「工作佇列與呼叫堆疊：他們是不同的系統！」</strong>，核心對照（圖已轉成文字，未另存圖檔）：</p>
 <ul>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Call Stack（呼叫堆疊）</mark>：主執行緒 Main Thread，立即執行 JS；LIFO；圖中疊著 <code>main()</code> → <code>calcTotal()</code> → <code>draw()（執行中）</code>，靠 PUSH/POP 進出。</li>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">Web APIs / Node.js（外部環境）</mark>：處理耗時任務 <code>setTimeout API</code>、<code>fetch API</code>；完成後標記 Completed Task。</li>
@@ -634,6 +634,7 @@ processUserInput(&quot;Abby&quot;, greet);
 </code></pre>
 <p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">重點陷阱</mark>：傳遞 <code>greet</code> 時後方<strong>不能加 <code>()</code></strong>，因為要「傳遞函式本身」，而不是「傳遞函式執行後的結果」——加了 <code>()</code> 會變成立刻呼叫 <code>greet()</code> 並把它的回傳值（<code>undefined</code>）當參數傳進去，而不是把函式本體交給 <code>processUserInput</code> 之後再呼叫。</p>
 </section><section class="card src"><h2>各對話來源</h2>
+<p class="fine">以下是 Gemini 對話的摘要節錄，不是逐字原文；Gemini 的說法沒有逐項查證。其中另外查過原始出處的事實（HTML Standard、Fetch Standard、MDN、Chrome DevTools 文件），在正文各段文末用灰色小字標出來源與查證日期（2026-12-03）。</p>
 <h3>JavaScript 事件循環核心觀念複習（2026-06-30）— https://gemini.google.com/app/82167bcb1c15c00c</h3>
 <p>使用者：前端工程師的觀念複習先給我一個</p>
 <p>Gemini：（節錄）JavaScript 是單執行緒語言，一次只能執行一個任務。瀏覽器透過 Event Loop 達成非同步非阻塞。核心組成：Call Stack（LIFO）、Web APIs、Callback Queue、Event Loop（監控 Call Stack，清空時把佇列第一個任務推入執行）。非同步回呼分微任務（Promise.then、async/await、MutationObserver，優先權極高）與巨任務（setTimeout、setInterval、I/O、Rendering）。每當 Call Stack 清空，會一次清空所有微任務，才執行下一個巨任務。隨堂考輸出順序為 1 → 4 → 3 → 2。</p>
