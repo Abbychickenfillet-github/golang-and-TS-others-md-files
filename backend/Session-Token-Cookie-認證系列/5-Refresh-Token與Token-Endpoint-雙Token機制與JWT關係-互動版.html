@@ -249,6 +249,30 @@ Content-Type: application/json
 </table>
 <p style="margin-left:1.5em">以上 next-one 兩欄的內容來自專案的 <code>lib/refresh-token.js</code> 檔頭的比較表與 <code>issueRefreshToken</code>、<code>rotateRefreshToken</code> 函式；「傳統 session-based 典型做法每個請求都查」是一般做法，沒有逐一核對特定框架。</p>
 <p>n. <b>Refresh Token 必須存資料表，是因為它是隨機字串，本身不帶任何資訊</b>。JWT 的內容與簽章能自己證明「我是誰、何時過期」，隨機字串不行，伺服器只能拿它去資料表查。換來的好處有三個：能撤銷（revokedAt）、能輪替（每次換發作廢舊的、發新的）、能偵測被偷（已作廢的又被拿來用，就把同一個 familyId 整組作廢）。這三件事無狀態的 JWT 都做不到，所以雙 Token 是把「需要撤銷的部分」交給有狀態的 Refresh Token，把「高頻驗證的部分」留給無狀態的 Access Token。</p>
+<p>o. <b>後端踢人的做法：把這個使用者所有還沒作廢的 RefreshToken 都填上 revokedAt</b>（可選擇同時把 User 的 valid 設成 false）。上面 n. 講的「能撤銷」就是靠這個動作：管理員在後端按下踢人 → 後端對 RefreshToken 表執行一次 <code>updateMany</code>（條件是 userId 等於被踢者且 revokedAt 為空，內容是把 revokedAt 填成現在時間）→ 被踢者手上的 Access Token 還能用到過期 → 過期後前端打 <code>/api/auth/refresh</code> 換發 → <code>rotateRefreshToken</code> 查表發現 revokedAt 已有值，不核發新的 Access Token → 前端被迫回到登入頁。</p>
+<table>
+<thead>
+<tr><th>步驟</th><th>發生什麼事</th><th>有沒有查資料庫</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">1. 後端作廢</th><td>RefreshToken 表裡這個使用者所有還沒作廢的列，revokedAt 填上時間</td><td>有</td></tr>
+<tr><th scope="row">2. Access Token 還沒過期的這段時間</th><td>被踢者的請求仍然通過，因為 Access Token 只驗簽章與 exp</td><td>沒有</td></tr>
+<tr><th scope="row">3. Access Token 過期，前端打換發</th><td>Refresh Token 雜湊後查表，revokedAt 有值，換發失敗，不發新的 Access Token</td><td>有</td></tr>
+<tr><th scope="row">4. 前端收到換發失敗</th><td>被迫重新登入；若 User 的 valid 已設成 false，帳號停用的檢查也會擋下換發</td><td>有</td></tr>
+</tbody>
+</table>
+<p>p. <b>踢人不是立刻生效，最久延遲等於 Access Token 的壽命</b>，next-one 目前是 15 分鐘。這是「Access Token 不查資料庫」換來的取捨：每個請求都省掉一次查表，代價是撤銷要等它過期。要縮短延遲有三條路，代價都在「多查資料庫」或「更頻繁換發」：</p>
+<table>
+<thead>
+<tr><th>做法</th><th>效果</th><th>代價</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">縮短 Access Token 壽命（例如 5 分鐘）</th><td>最久延遲變短，但不是立刻</td><td>換發變頻繁</td></tr>
+<tr><th scope="row">每個 API 請求都查一次 User 的 valid</th><td>踢人立刻生效</td><td>每個請求多一次資料庫查詢，等於放棄 Access Token 免查資料庫的好處</td></tr>
+<tr><th scope="row">另建 Session 表，Access Token 帶 session id，每個請求查它有沒有被撤銷</th><td>踢人立刻生效</td><td>多維護一套狀態，和 RefreshToken 表職責重疊</td></tr>
+</tbody>
+</table>
+<p class="fine">next-one 的數字與函式來自 <code>lib/auth-session.js</code>（<code>ACCESS_TOKEN_TTL = '15m'</code> 在第 23 行；換發時檢查 <code>user.valid</code> 在第 58 行）與 <code>lib/refresh-token.js</code>（<code>rotateRefreshToken</code> 對 <code>revokedAt</code> 的判斷在第 130 行；<code>revokeFamily</code>、<code>revokeRefreshToken</code> 的 <code>updateMany</code> 寫法在第 156、167 行）。查證日 2026-12-04。注意：next-one 目前還沒有「依 userId 作廢全部 Refresh Token」的函式，只有依 familyId 與依目前 cookie 兩種，踢人要另外新增。上表後兩列的「每個請求查表」是設計推論，沒有逐一核對特定框架。</p>
 <h2 id="_3">關聯筆記（附關聯原因）</h2>
 <ul>
 <li><span class="wikilink" title="Obsidian 連結：JWT_TOKEN_EXPLANATION">JWT_TOKEN_EXPLANATION</span> — 那篇講 JWT 的結構（Header、Payload、Signature）與簽章原理，本篇 (i) 正好接著回答「這個結構裡有沒有內建更新機制」。</li>
