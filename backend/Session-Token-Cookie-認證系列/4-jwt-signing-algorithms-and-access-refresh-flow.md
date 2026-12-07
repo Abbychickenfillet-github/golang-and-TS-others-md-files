@@ -36,13 +36,13 @@
 >
 > 📖 來源：[RFC 2104 — HMAC](https://datatracker.ietf.org/doc/html/rfc2104)、[RFC 7518 — JSON Web Algorithms（JWA，定義 HS256／RS256／ES256 等 `alg` 值）](https://datatracker.ietf.org/doc/html/rfc7518)
 
-| alg | 家族 | 金鑰 | 備註 |
-|---|---|---|---|
-| HS256 / HS384 / HS512 | HMAC | 對稱，一把 secret | 簽與驗用同一把 |
-| RS256 / RS384 / RS512 | RSA PKCS#1 v1.5 | 非對稱，私鑰簽、公鑰驗 | 金鑰 ≥ 2048 bit |
-| PS256 | RSA-PSS | 非對稱 | 比 RS256 新，建議優先 |
-| ES256 / ES384 / ES512 | ECDSA（P-256 / P-384 / P-521） | 非對稱 | 金鑰與簽章都很短 |
-| EdDSA | Ed25519 | 非對稱 | 簽章是確定性的，沒有 nonce 風險 |
+| alg                   | 家族                           | 金鑰           | 備註                  |
+| --------------------- | ---------------------------- | ------------ | ------------------- |
+| HS256 / HS384 / HS512 | HMAC                         | 對稱，一把 secret | 簽與驗用同一把             |
+| RS256 / RS384 / RS512 | RSA PKCS#1 v1.5              | 非對稱，私鑰簽、公鑰驗  | 金鑰 ≥ 2048 bit       |
+| PS256                 | RSA-PSS                      | 非對稱          | 比 RS256 新，建議優先      |
+| ES256 / ES384 / ES512 | ECDSA（P-256 / P-384 / P-521） | 非對稱          | 金鑰與簽章都很短            |
+| EdDSA                 | Ed25519                      | 非對稱          | 簽章是確定性的，沒有 nonce 風險 |
 
 ### 為什麼三個都是「256」?——那是 SHA-256，它們共用的雜湊
 
