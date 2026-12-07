@@ -64,7 +64,7 @@ netstat -ano | findstr ":5500"
 `netstat -ano` 這半段三邊通用（因為它是 Windows 原生程式，跟你用哪個 shell 呼叫它無關），差異只在「怎麼過濾文字」這半段，因為那才是各 shell 自己的語法。
 
 ## 相關筆記
-- [[curl-是哪個系統的-與PowerShell的curl別名陷阱]] —— 同類型問題：判斷一個指令是「哪個系統的」，以及 PowerShell 別名陷阱
+- [[curl-是一套開源的命令列工具，透過各種網路協定進行資料傳輸]] —— 同類型問題：判斷一個指令是「哪個系統的」，以及 PowerShell 別名陷阱
 - [[powershell-vs-bash]]
 - [[WSL-interop-從Linux叫Windows程式]] —— 對照組：WSL 才是真的靠 interop 橋接兩個系統，Git Bash 不是
 - [[重定向與管道差異]]

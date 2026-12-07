@@ -51,7 +51,7 @@ curl -s ... | jq -r '.[] | "\(.slug): week_days=\(.week_days) time_slots=\(.time
 
 ## 與既有筆記的關聯
 
-- 與 [[CLI/curl-是哪個系統的-與PowerShell的curl別名陷阱|curl-是哪個系統的-與PowerShell的curl別名陷阱]] 相關：那篇講的是 curl 本身在 Windows / PowerShell 環境下的「身分」問題（`curl.exe` vs `Invoke-WebRequest` 別名陷阱）；本篇則是 curl 在 macOS/Linux/WSL 環境下，如何跟 Python 串成資料處理管線，屬於「curl 的下游應用」而非「curl 本身是什麼」。
+- 與 [[CLI/curl-是一套開源的命令列工具，透過各種網路協定進行資料傳輸|curl-是一套開源的命令列工具，透過各種網路協定進行資料傳輸]] 相關：那篇講的是 curl 本身在 Windows / PowerShell 環境下的「身分」問題（`curl.exe` vs `Invoke-WebRequest` 別名陷阱）；本篇則是 curl 在 macOS/Linux/WSL 環境下，如何跟 Python 串成資料處理管線，屬於「curl 的下游應用」而非「curl 本身是什麼」。
 - 與 futuresign 專案的後端除錯情境相關：範例中的 `localhost:8010/api/v1/public/activities` 與 `slug` 欄位是專案實際 API，顯示這種 curl+python 一行指令是 Abby 日常在確認 API 回傳格式是否正確時使用的手法。
 
 ## 各對話來源（原文）
