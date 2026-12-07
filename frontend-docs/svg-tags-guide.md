@@ -187,6 +187,20 @@ title: "svg-tags-guide"
 </text>
 ```
 
+#### 手寫 SVG 一定要自己決定文字落點嗎
+
+`<text>` 的 `x`、`y` 是「文字基線起點」的座標，預設值都是 0。MDN 沒有寫「必填」，但它的每個範例都明確給了 `x`、`y`。`<text>` 預設不會自動換行，也沒有自動排版，所以框、箭頭、文字三者的相對位置要由寫的人自己決定。下表列出 MDN 提供的幾種減少手算的做法：
+
+| 想解決的問題 | 做法 | MDN 說了什麼 | 沒查證到的部分 |
+|---|---|---|---|
+| 文字要對齊框的中心，不想算字寬 | 把 `x` 設成框的中心線，加 `text-anchor="middle"` | `text-anchor` 有 `start`、`middle`、`end`，預設 `start`；`middle` 讓字串的中點落在 `x`。多行文字時每一行各自對齊 | 無 |
+| 文字太長要換行 | 用 CSS `white-space` 讓 `<text>` 換行 | `<text>` does not wrap by default，要換行需用 `white-space` 設定 | `white-space` 在各瀏覽器實際換行的寬度怎麼決定，MDN 這頁沒寫 |
+| 想直接寫 HTML 文字 | 在 `<foreignObject>` 裡放 HTML | 範例註解寫 Common use case: embed HTML text into SVG；`x`、`y`、`width`、`height` 要給 | MDN 這頁沒有說 HTML 文字會不會自動換行，未確認 |
+
+所以答案是：手寫 SVG 時，每個元素的位置都要由寫的人決定，只是 `text-anchor` 這類屬性能讓「字寬」不必精算。框要多寬、箭頭從哪裡到哪裡，仍然要自己算。座標系怎麼起算，見 [[SVG-viewBox座標系統-起算點與負值平移]]。
+
+<span class="fine">出處：MDN 的 `<text>`、`text-anchor`、`<foreignObject>` 三頁，2026-12-04 讀取；頁面標示最後修改日期分別是 2026-12-01、2025-04-16、2026-12-01。</span>
+
 ### `<tspan>` — 文字片段（可改樣式）
 
 ```xml
@@ -517,5 +531,6 @@ title: "svg-tags-guide"
 ## 補充資源
 
 - [MDN SVG element reference](https://developer.mozilla.org/en-US/docs/Web/SVG/Element) — 官方完整元素列表
+- [MDN `<text>`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/text)、[`text-anchor`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/text-anchor)、[`<foreignObject>`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/foreignObject) — 上面「手寫 SVG 一定要自己決定文字落點嗎」的出處，2026-12-04 查證
 - [SVG Path Visualizer](https://svg-path-visualizer.netlify.app/) — 把 `d` 字串視覺化
 - [Hero Icons](https://heroicons.com/) / [Lucide](https://lucide.dev/) — 免費 icon 集，直接抓 SVG 來用
