@@ -62,10 +62,12 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <thead><tr><th>Port</th><th>PID</th><th>程式（命令列）</th><th>用途</th></tr></thead>
 <tbody>
 <tr><th scope="row">9229</th><td>20636</td><td>node --inspect next dev --turbopack -p 3001</td><td>外層 next dev 啟動器的偵錯通道（Node 預設 port）</td></tr>
-<tr><th scope="row">3001</th><td>28484</td><td>node --inspect …/next/dist/server/lib/start-server.js</td><td>router server：真正接收網頁請求</td></tr>
+<tr><th scope="row">3001</th><td>28484</td><td>node --inspect C:\coding\next-one-main\node_modules\next\dist\server\lib\start-server.js</td><td>router server：真正接收網頁請求</td></tr>
 <tr><th scope="row">9230</th><td>28484</td><td>同上</td><td>router server 的偵錯通道</td></tr>
 </tbody></table>
 <p>結論：3001 和 9230 是同一個程式（PID 28484）開的，沒有其他工作佔用 3001。</p>
+<p><b>為什麼同時有 9229 和 9230</b>：因為有兩個 Node 程序，而且兩個都帶 <code>--inspect</code>，每個程序各開一個偵錯 port。</p>
+<p class="indent">launch.json 用 <code>node --inspect</code> 啟動 <code>next dev</code>（PID 20636），它拿到 Node 的預設 port 9229。next dev 再啟動子程序 router server（PID 28484），終端機印出「router server should be inspected at 9230」，所以子程序用 9230（見圖 1）。兩者的父子關係來自 Windows 程序清單：28484 的 ParentProcessId 是 20636。<span class="fine">（Next.js Debugging 文件沒有寫 9230，這個數字只出自終端機輸出）</span></p>
 <p class="indent">終端機中的 <code>Starting inspector on 127.0.0.1:9230 failed: address already in use</code>，來自 router server 啟動的子程序 <code>webpack-loaders.js</code>（PID 26228、47100）。子程序繼承了父程序的 <code>--inspect</code>，也想開 9230，但 9230 已經被父程序 28484 用掉了。這只代表子程序不能單獨偵錯，不會讓網頁轉圈。</p>
 <figure class="fig">
 <img src="../obsidian-attachment/VSCode偵錯-終端機-inspector-9230-address-already-in-use-2026-12-09.png" alt="VS Code 終端機顯示 router server should be inspected at 9230 與 address already in use">
@@ -90,10 +92,10 @@ Get-NetTCPConnection -LocalPort 3001,9229,9230 -State Listen |
 <tr><th scope="row">|</th><td>管線：把左邊每一筆結果，一筆一筆交給右邊處理</td><td>3 筆連線依序交給 ForEach-Object</td></tr>
 <tr><th scope="row">ForEach-Object { … }</th><td>對管線傳來的每一筆，各執行一次大括號裡的程式</td><td>大括號跑 3 次</td></tr>
 <tr><th scope="row">$_</th><td>自動變數，代表「管線目前正在處理的這一筆」，等同 $PSItem</td><td>第 1 次是 3001 那筆連線物件</td></tr>
-<tr><th scope="row">$_.OwningProcess</th><td>這筆 TCP 連線物件的屬性：開這個 port 的程式 PID</td><td>3001 那筆的值是 28484</td></tr>
+<tr><th scope="row">$_.OwningProcess</th><td>拆成三塊：$ 表示變數、_ 是變數名稱、. 是成員存取運算子（取出物件的屬性或方法）。合起來就是「這一筆連線物件的 OwningProcess 屬性」，也就是開這個 port 的程式 PID</td><td>3001 那筆的值是 28484；寫法和 JavaScript 的 obj.prop 一樣</td></tr>
 <tr><th scope="row">Get-Process -Id …</th><td>-Id 參數接收 PID，查出那個程式。這裡不是佔位符，而是實際放進 $_.OwningProcess 的值</td><td>第 1 次執行時等於 Get-Process -Id 28484</td></tr>
 <tr><th scope="row">( … ).ProcessName</th><td>小括號先執行 Get-Process，再取出結果的 ProcessName 屬性</td><td>node</td></tr>
-<tr><th scope="row">[pscustomobject]@{ … }</th><td>把三個欄位組成一列表格</td><td>Port 3001、PID 28484、Name node</td></tr>
+<tr><th scope="row">[pscustomobject]@{ … }</th><td>@{ … } 是 hashtable（鍵值對，像 JS 的物件字面值）。前面的 [pscustomobject] 是 type accelerator（型別簡寫），把 hashtable 轉型成一個自訂物件，每個鍵都變成屬性。PowerShell 顯示多個這種物件時，會排成一列一列的表格</td><td>Port 3001、PID 28484、Name node；拼成 pscustomobjectt 會找不到型別</td></tr>
 </tbody></table>
 <p><b>手打版本的三個錯誤</b>：</p>
 <table>
@@ -103,7 +105,7 @@ Get-NetTCPConnection -LocalPort 3001,9229,9230 -State Listen |
 <tr><th scope="row">ForEaach-Object</th><td>ForEach-Object</td><td>指令名稱拼錯，PowerShell 找不到這個指令</td></tr>
 <tr><th scope="row">Name={Get-Process -Id $_.OwningProcess).ProcessName</th><td>Name=(Get-Process -Id $_.OwningProcess).ProcessName</td><td>開頭要用小括號 ( 先執行指令。{ 是 script block 的開頭，和後面的 ) 配不起來</td></tr>
 </tbody></table>
-<p class="fine">（參數型別出自 Microsoft Learn Get-NetTCPConnection 的 Syntax；$_ 出自 about_Automatic_Variables；-Id 出自 Get-Process 文件。表中的數值是 2026-12-09 在這台電腦實際執行的結果。）</p>
+<p class="fine">（參數型別出自 Microsoft Learn Get-NetTCPConnection 的 Syntax；$_ 出自 about_Automatic_Variables；. 出自 about_Operators 的 Member-access operator；[pscustomobject] 出自 about_PSCustomObject（Since PowerShell 3.0, casting a Hashtable to [pscustomobject]…）；-Id 出自 Get-Process 文件。表中的數值是 2026-12-09 在這台電腦實際執行的結果。）</p>
 
 <h2>2. 9230 是偵錯通道，只接受 WebSocket</h2>
 <p class="bridge">上一節知道 9230 屬於 router server，但瀏覽器打開它只看到一行錯誤，所以這一節說明 9230 在等什麼樣的連線。</p>
@@ -125,6 +127,23 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
   "webSocketDebuggerUrl": "ws://127.0.0.1:9230/0d187c1a-8af0-4c7c-8781-deeb84d92faf"
 } ]                                     ← /json/list 是給人查資訊的 HTTP 端點</div>
 <p>所以瀏覽器網址列輸入 <code>localhost:9230</code> 看到那行字是<b>正常</b>的。想用瀏覽器連進去偵錯，要改用 <code>chrome://inspect</code>，或打開 <code>/json/list</code> 拿到 <code>devtoolsFrontendUrl</code> <span class="fine">（Node.js 文件 Inspector Clients 一節）</span>。</p>
+
+<h3>偵錯工具（debugger）和 debugger 陳述式</h3>
+<p>「debugger」這個字有兩種意思，容易混在一起：</p>
+<table>
+<thead><tr><th>名稱</th><th>是什麼</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">偵錯工具（debugger）</th><td>透過 inspector port 連進程式、控制暫停與繼續的程式，屬於 inspector 的客戶端</td><td>VS Code 內建的 JavaScript 偵錯器（程序清單中的 ms-vscode.js-debug）、Chrome DevTools</td></tr>
+<tr><th scope="row">debugger; 陳述式</th><td>寫在程式碼裡、作用像中斷點的一行 JavaScript；有偵錯工具連著時才會停，沒連著時什麼事都不會發生</td><td>在 use-auth.js 第 84 行前面寫 debugger;，效果等於在那裡設中斷點</td></tr>
+</tbody></table>
+<p class="fine">（ECMA-262 §14.16：If a debugger is not present or active this statement has no observable effect）</p>
+
+<h3>chrome://inspect 裡的 localhost:9229 是誰</h3>
+<p>Chrome 的 <code>chrome://inspect/#devices</code> 頁面，會列出 Configure 清單中那些 host:port 上的 Node 程序。截圖顯示「Remote Target #LOCALHOST，localhost:9229 (v24.14.0)」，名稱是 <code>._node_modules_next_dist_bin_next</code>。對照第 1 節的表格，這就是這次啟動的外層 next dev（PID 20636），不是處理網頁請求的 router server。<span class="fine">（這張 chrome://inspect 截圖由使用者在對話中提供，但沒有存成檔案，所以這裡沒有附圖）</span></p>
+<p class="indent">要用 Chrome 偵錯 router server，在 Configure 加上 <code>localhost:9230</code>，清單就會多出 start-server.js 那一列，再按 inspect 連進去。</p>
+<p><b>VS Code 已經連著，Chrome DevTools 還能再連嗎？</b>2026-12-09 實測：VS Code 連著 9230 時，用 Node 再開第二條 WebSocket 連到 9230，送出 <code>Runtime.evaluate</code> 去算 <code>process.pid</code>，收到的回應是 <code>28484</code>。代表第二個客戶端可以同時連上同一個 port。</p>
+<div class="out">第二條連線：已建立
+回應： {"result":{"type":"number","value":28484,"description":"28484"}}</div>
 
 <h2>3. 主軸圖：請求怎麼卡在中斷點</h2>
 <p class="bridge">port 都正常，所以問題出在 3001 收到請求之後。這張圖是整篇的主軸，第 4、5 節都會回來指圖上的位置。</p>
@@ -236,6 +255,8 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <tr><th scope="row">-LocalPort、-State、OwningProcess 參數</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection">Microsoft Learn：Get-NetTCPConnection</a></td><td class="fine">查證 2026-12-09</td></tr>
 <tr><th scope="row">$_ 與 $PSItem</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables">Microsoft Learn：about_Automatic_Variables</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
 <tr><th scope="row">Get-Process -Id、Stop-Process</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process">Get-Process</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/stop-process">Stop-Process</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
+<tr><th scope="row">[pscustomobject] 與 hashtable 轉型、成員存取運算子 .</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pscustomobject">about_PSCustomObject</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_operators">about_Operators</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
+<tr><th scope="row">debugger 陳述式（§14.16）</th><td><a href="https://tc39.es/ecma262/#sec-debugger-statement">ECMA-262</a></td><td class="fine">ECMAScript 2027 草案版（tc39.es），查證 2026-12-09</td></tr>
 </tbody></table>
 <p>相關筆記：<a href="../frontend-docs/web-platform/fetch-Response-ok與HTTP狀態碼-Request-url-互動版.html">fetch 的 Response 與 await 等待鏈（含 F5 偵錯步驟）</a>、<a href="DevTools-Performance-面板-渲染管線與Repaint判讀-互動版.html">DevTools Performance 面板：主線程</a>。</p>
 </div>
