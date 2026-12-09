@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Node inspector port 與 VS Code 中斷點：網頁為什麼一直轉圈</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" onerror="this.remove()">
+<link rel="stylesheet" href="../assets/note-theme.css">
+<link rel="stylesheet" href="../assets/note-interactive.css">
+<style>
+:root{--muted:var(--sub);}
+header.note{border:1px solid var(--line);border-radius:16px;padding:24px 26px;margin-bottom:22px;background:var(--card);}
+header.note h1{margin:0 0 12px;font-size:1.7rem;line-height:1.35;}
+.pill{display:inline-block;margin:3px 5px 3px 0;}
+.meta{margin-top:8px;color:var(--muted);font-size:.85rem;}
+h2{border-left:5px solid var(--accent);padding-left:12px;}
+.bridge{color:var(--muted);border-left:3px solid var(--line);padding-left:10px;margin:.6em 0 1em;}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0;}
+.fig img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);}
+.fig figcaption{color:var(--muted);font-size:.85rem;margin-top:6px;}
+.out{background:var(--code);color:var(--pre-ink);border-radius:10px;padding:12px 16px;font-family:var(--ls-mono,monospace);font-size:.85rem;line-height:1.7;white-space:pre-wrap;overflow-x:auto;}
+.indent{margin-left:1.6em;color:var(--muted);}
+pre code{display:block;font-size:.88rem;line-height:1.6;}
+.step-btns button{background:var(--accent);color:var(--on-accent,#fff);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;margin:0 8px 8px 0;}
+.flow .node{transition:opacity .25s;}
+.flow .dim{opacity:.25;}
+</style><link rel="stylesheet" href="../assets/notes.css">
+</head>
+<body><div class="wrap">
+<header class="note">
+<h1>Node inspector port 與 VS Code 中斷點：網頁為什麼一直轉圈</h1>
+<div>
+<span class="pill gl-term" data-gl="Breakpoint">Breakpoint（中斷點）</span>
+<span class="pill">停住的是整個 JS 執行緒</span>
+<span class="pill">照執行順序停，不照行號</span>
+<span class="pill gl-term" data-gl="Call Stack">Call Stack（呼叫堆疊）</span>
+<span class="pill gl-term" data-gl="Inspector">Node Inspector（偵錯通道）</span>
+<span class="pill term" tabindex="0" data-def="WebSocket 是一條雙向、持續開著的連線。開頭先送一個 HTTP Upgrade 請求，之後改傳 WebSocket 訊框。" data-link="https://www.rfc-editor.org/rfc/rfc6455" data-link-text="RFC 6455（Proposed Standard，2011-12，被 RFC 7936、8307、8441 更新）">WebSocket Protocol（WebSocket 協定）</span>
+<span class="pill">9230 回 400 是正常的</span>
+<span class="pill gl-term" data-gl="PID">PID（程序編號）</span>
+<span class="pill">$_ 是管線裡的這一筆</span>
+<span class="pill">Client Component 也會先在 server 渲染</span>
+</div>
+<div class="meta">查證日期 2026-12-09 · 情境：next-one-main 專案用 VS Code「Next.js: 全端 (full stack)」設定啟動，dev server 在 3001 · 來源見文末表格</div>
+</header>
+
+<h2>本篇路線</h2>
+<table>
+<thead><tr><th>問題</th><th>一句答案</th><th>在哪一節</th></tr></thead>
+<tbody>
+<tr><th scope="row">3001 和 9230 是被別的程式佔走嗎？</th><td>不是。兩個 port 都是同一個 Next router server（PID 28484）開的</td><td>第 1 節</td></tr>
+<tr><th scope="row">查 port 的指令怎麼看懂？</th><td>-LocalPort 後面用逗號列出多個 port，$_ 是管線傳來的那一筆連線，OwningProcess 是那筆連線所屬程式的 PID</td><td>第 1 節</td></tr>
+<tr><th scope="row">開 localhost:9230 為什麼顯示 WebSockets request was expected？</th><td>9230 只接受 WebSocket 連線，瀏覽器送的是一般 HTTP GET，所以回 400</td><td>第 2 節</td></tr>
+<tr><th scope="row">為什麼 3001 一直轉圈？</th><td>server 停在 use-auth.js 第 84 行的中斷點，整個 JS 執行緒都暫停了</td><td>第 3 節</td></tr>
+<tr><th scope="row">停在中斷點和非同步有關嗎？</th><td>有關：Node 用一條 JS 執行緒跑所有請求的回呼，執行緒停住後，event loop 也無法處理其他請求</td><td>第 3 節</td></tr>
+<tr><th scope="row">設很多中斷點，只會停在第一個嗎？</th><td>一次只停在一個，也就是「最先被執行到」的那一個。按 F5 會跑到下一個被執行到的中斷點</td><td>第 4 節</td></tr>
+<tr><th scope="row">堆疊最上層、下面幾層、中斷點清單差在哪？</th><td>堆疊是「現在停在哪、是誰呼叫的」，清單是「你設過哪些中斷點」</td><td>第 5 節</td></tr>
+<tr><th scope="row">PID 28484 怎麼關掉？</th><td>優先在 VS Code 按 Shift+F5 結束偵錯工作階段；需要強制結束時用 Stop-Process -Id</td><td>第 6 節</td></tr>
+</tbody></table>
+
+<h2>1. 誰在用 3001、9229、9230</h2>
+<p class="bridge">網頁轉圈時，第一個懷疑是「port 被別的程式佔走」，所以先查清楚每個 port 屬於哪個程式。</p>
+<table>
+<thead><tr><th>Port</th><th>PID</th><th>程式（命令列）</th><th>用途</th></tr></thead>
+<tbody>
+<tr><th scope="row">9229</th><td>20636</td><td>node --inspect next dev --turbopack -p 3001</td><td>外層 next dev 啟動器的偵錯通道（Node 預設 port）</td></tr>
+<tr><th scope="row">3001</th><td>28484</td><td>node --inspect …/next/dist/server/lib/start-server.js</td><td>router server：真正接收網頁請求</td></tr>
+<tr><th scope="row">9230</th><td>28484</td><td>同上</td><td>router server 的偵錯通道</td></tr>
+</tbody></table>
+<p>結論：3001 和 9230 是同一個程式（PID 28484）開的，沒有其他工作佔用 3001。</p>
+<p class="indent">終端機中的 <code>Starting inspector on 127.0.0.1:9230 failed: address already in use</code>，來自 router server 啟動的子程序 <code>webpack-loaders.js</code>（PID 26228、47100）。子程序繼承了父程序的 <code>--inspect</code>，也想開 9230，但 9230 已經被父程序 28484 用掉了。這只代表子程序不能單獨偵錯，不會讓網頁轉圈。</p>
+<figure class="fig">
+<img src="../obsidian-attachment/VSCode偵錯-終端機-inspector-9230-address-already-in-use-2026-12-09.png" alt="VS Code 終端機顯示 router server should be inspected at 9230 與 address already in use">
+<figcaption>圖 1：VS Code 終端機。圖上的文字有「the Next.js router server should be inspected at 9230」、「Local: http://localhost:3001」，以及兩次「Starting inspector on 127.0.0.1:9230 failed: address already in use」。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7">b08d22a</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E7%B5%82%E7%AB%AF%E6%A9%9F-inspector-9230-address-already-in-use-2026-12-09.png">永久連結</a>）</span></figcaption>
+</figure>
+
+<h3>查 port 的指令，逐段拆開</h3>
+<pre><code class="language-powershell"># 列出正在監聽 3001、9229、9230 的連線，並顯示是哪個程式
+Get-NetTCPConnection -LocalPort 3001,9229,9230 -State Listen |
+  ForEach-Object {
+    [pscustomobject]@{
+      Port = $_.LocalPort                                   # 這筆連線的本機 port
+      PID  = $_.OwningProcess                               # 這筆連線屬於哪個程式（PID）
+      Name = (Get-Process -Id $_.OwningProcess).ProcessName # 用 PID 查出程式名稱
+    }
+  }</code></pre>
+<table>
+<thead><tr><th>片段</th><th>意思</th><th>例子（本次的結果）</th></tr></thead>
+<tbody>
+<tr><th scope="row">-LocalPort 3001,9229,9230</th><td>逗號把三個數字組成陣列，一次查三個 port。這個參數的型別是 UInt16[]，[] 代表可以接受多個值</td><td>查到 3 筆連線</td></tr>
+<tr><th scope="row">-State Listen</th><td>只列出「正在等別人連進來」的連線</td><td>伺服器的 port 都是 Listen</td></tr>
+<tr><th scope="row">|</th><td>管線：把左邊每一筆結果，一筆一筆交給右邊處理</td><td>3 筆連線依序交給 ForEach-Object</td></tr>
+<tr><th scope="row">ForEach-Object { … }</th><td>對管線傳來的每一筆，各執行一次大括號裡的程式</td><td>大括號跑 3 次</td></tr>
+<tr><th scope="row">$_</th><td>自動變數，代表「管線目前正在處理的這一筆」，等同 $PSItem</td><td>第 1 次是 3001 那筆連線物件</td></tr>
+<tr><th scope="row">$_.OwningProcess</th><td>這筆 TCP 連線物件的屬性：開這個 port 的程式 PID</td><td>3001 那筆的值是 28484</td></tr>
+<tr><th scope="row">Get-Process -Id …</th><td>-Id 參數接收 PID，查出那個程式。這裡不是佔位符，而是實際放進 $_.OwningProcess 的值</td><td>第 1 次執行時等於 Get-Process -Id 28484</td></tr>
+<tr><th scope="row">( … ).ProcessName</th><td>小括號先執行 Get-Process，再取出結果的 ProcessName 屬性</td><td>node</td></tr>
+<tr><th scope="row">[pscustomobject]@{ … }</th><td>把三個欄位組成一列表格</td><td>Port 3001、PID 28484、Name node</td></tr>
+</tbody></table>
+<p><b>手打版本的三個錯誤</b>：</p>
+<table>
+<thead><tr><th>寫成</th><th>應該是</th><th>原因</th></tr></thead>
+<tbody>
+<tr><th scope="row">30001</th><td>3001</td><td>多一個 0，查到的會是另一個 port</td></tr>
+<tr><th scope="row">ForEaach-Object</th><td>ForEach-Object</td><td>指令名稱拼錯，PowerShell 找不到這個指令</td></tr>
+<tr><th scope="row">Name={Get-Process -Id $_.OwningProcess).ProcessName</th><td>Name=(Get-Process -Id $_.OwningProcess).ProcessName</td><td>開頭要用小括號 ( 先執行指令。{ 是 script block 的開頭，和後面的 ) 配不起來</td></tr>
+</tbody></table>
+<p class="fine">（參數型別出自 Microsoft Learn Get-NetTCPConnection 的 Syntax；$_ 出自 about_Automatic_Variables；-Id 出自 Get-Process 文件。表中的數值是 2026-12-09 在這台電腦實際執行的結果。）</p>
+
+<h2>2. 9230 是偵錯通道，只接受 WebSocket</h2>
+<p class="bridge">上一節知道 9230 屬於 router server，但瀏覽器打開它只看到一行錯誤，所以這一節說明 9230 在等什麼樣的連線。</p>
+<p><b>WebSocket</b> 是一條<b>雙向、持續開著</b>的連線。用 HTTP 時，必須由瀏覽器先發請求，伺服器才能回一次；用 WebSocket 時，連線建好後雙方都能隨時送出訊息。</p>
+<p class="indent">WebSocket 的開頭是一個 HTTP 請求，裡面帶 <code>Upgrade: websocket</code> 與 <code>Connection: Upgrade</code>，用來要求「把這條連線升級成 WebSocket」<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6455#section-1.3">RFC 6455 §1.3</a>）</span>。</p>
+<p>在這裡，WebSocket 的用途是：VS Code 透過 9230 送出「暫停」「繼續」「讀變數」等指令，Node 也要能主動通知 VS Code「我停在第 84 行了」。這些訊息雙向都要送，而且隨時會發生，所以 inspector 使用 WebSocket <span class="fine">（Node.js 文件：完整網址長得像 ws://127.0.0.1:9229/UUID）</span>。</p>
+<figure class="fig">
+<img src="../obsidian-attachment/Nodejs文件-Debugging-inspect-預設9229與ws網址-2026-12-09.png" alt="Node.js 文件 Debugging Node.js 的 Enable Inspector 段落">
+<figcaption>圖 2：Node.js 官方文件〈Debugging Node.js〉的 Enable Inspector 段落。圖上可以看到「By default, it will listen at host and port 127.0.0.1:9229」，以及網址範例 ws://127.0.0.1:9229/0f2c936f-…。2026-12-09 用 headless Chrome 截圖。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7">b08d22a</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7/obsidian-attachment/Nodejs%E6%96%87%E4%BB%B6-Debugging-inspect-%E9%A0%90%E8%A8%AD9229%E8%88%87ws%E7%B6%B2%E5%9D%80-2026-12-09.png">永久連結</a>）</span></figcaption>
+</figure>
+<p><b>例子：同一個 port，用兩種方式請求</b>（2026-12-09 實際對 9230 執行）：</p>
+<div class="out">PS&gt; Invoke-WebRequest http://127.0.0.1:9230/
+STATUS: 400
+WebSockets request was expected        ← 一般 HTTP GET，沒有 Upgrade 標頭，所以被拒絕
+
+PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
+[ {
+  "title": "C:_coding_next-one-main_node_modules_next_dist_server_lib_start-server.js",
+  "webSocketDebuggerUrl": "ws://127.0.0.1:9230/0d187c1a-8af0-4c7c-8781-deeb84d92faf"
+} ]                                     ← /json/list 是給人查資訊的 HTTP 端點</div>
+<p>所以瀏覽器網址列輸入 <code>localhost:9230</code> 看到那行字是<b>正常</b>的。想用瀏覽器連進去偵錯，要改用 <code>chrome://inspect</code>，或打開 <code>/json/list</code> 拿到 <code>devtoolsFrontendUrl</code> <span class="fine">（Node.js 文件 Inspector Clients 一節）</span>。</p>
+
+<h2>3. 主軸圖：請求怎麼卡在中斷點</h2>
+<p class="bridge">port 都正常，所以問題出在 3001 收到請求之後。這張圖是整篇的主軸，第 4、5 節都會回來指圖上的位置。</p>
+<div class="step-btns"><button data-step="all">全部顯示</button><button data-step="1">1 發請求</button><button data-step="2">2 渲染 AuthProvider</button><button data-step="3">3 碰到中斷點</button><button data-step="4">4 F5 繼續</button></div>
+<figure class="fig" id="flow">
+<svg class="flow" viewBox="0 0 1100 330" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="瀏覽器請求 3001，router server 渲染 AuthProvider 時碰到第 84 行中斷點而暫停，VS Code 透過 9230 WebSocket 送出 Continue 後才回應">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.6" color="var(--ink)">
+<!-- 1 起點：橢圓 -->
+<g class="node" data-s="1"><ellipse cx="90" cy="70" rx="80" ry="32"/><text x="90" y="65" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">瀏覽器</text><text x="90" y="84" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">GET localhost:3001/</text></g>
+<line x1="170" y1="70" x2="235" y2="70" marker-end="url(#ar)"/>
+<!-- 2 處理：矩形 -->
+<g class="node" data-s="2"><rect x="240" y="35" width="230" height="70" rx="2"/><text x="355" y="62" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">router server（PID 28484）</text><text x="355" y="84" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">SSR：執行 AuthProvider 函式本體</text></g>
+<line x1="470" y1="70" x2="535" y2="70" marker-end="url(#ar)"/>
+<!-- 3 判斷：菱形 -->
+<g class="node" data-s="3"><polygon points="640,20 760,70 640,120 520,70"/><text x="640" y="66" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">第 84 行</text><text x="640" y="84" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">有中斷點？</text></g>
+<line x1="760" y1="70" x2="835" y2="70" marker-end="url(#ar)"/><text x="797" y="60" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">是</text>
+<g class="node" data-s="3"><rect x="840" y="35" width="230" height="70" rx="2" stroke="var(--juice-coral)" stroke-width="3"/><text x="955" y="62" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">整條 JS 執行緒暫停</text><text x="955" y="84" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">所有請求都無法回應 → 轉圈</text></g>
+<!-- 否 -->
+<line x1="640" y1="120" x2="640" y2="240" marker-end="url(#ar)"/><text x="654" y="180" fill="currentColor" stroke="none" font-size="12">否</text>
+<!-- 4 VS Code -->
+<g class="node" data-s="4"><rect x="840" y="200" width="230" height="70" rx="2"/><text x="955" y="227" text-anchor="middle" fill="currentColor" stroke="none" font-size="14">VS Code 按 F5（Continue）</text><text x="955" y="249" text-anchor="middle" fill="currentColor" stroke="none" font-size="12">經 ws://127.0.0.1:9230 送指令</text></g>
+<line x1="955" y1="105" x2="955" y2="195" stroke-dasharray="5 4" marker-end="url(#ar)" class="node" data-s="4"/>
+<line x1="840" y1="270" x2="760" y2="270" marker-end="url(#ar)" class="node" data-s="4"/>
+<g class="node" data-s="4"><ellipse cx="640" cy="270" rx="115" ry="30"/><text x="640" y="275" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">繼續渲染 → 回傳 HTML</text></g>
+</g>
+</svg>
+<figcaption>依 ISO 5807：橢圓＝起止、矩形＝處理、菱形＝判斷。珊瑚色框是卡住的位置。虛線代表透過 9230 的 WebSocket 偵錯通道送出指令。</figcaption>
+</figure>
+
+<h3>為什麼 client 的 hook 會讓 server 停下來</h3>
+<p><code>use-auth.js</code> 的 <code>AuthProvider</code> 是 Client Component。Next.js 收到第一次請求時，會先用 Client Component 在 server 上<b>預先渲染 HTML</b>，送到瀏覽器後再 hydrate（掛上事件）<span class="fine">（Next.js 文件 Server and Client Components：Client Components and the RSC Payload are used to prerender HTML）</span>。</p>
+<p class="indent">所以 router server 執行 <code>AuthProvider</code> 時，會一路跑到第 84 行 <code>const loggedInBlockedRoutes = useMemo(</code>；第 84 行有中斷點，程式就在這裡停住，也就是圖上的步驟 3。</p>
+
+<h3>和非同步有什麼關係</h3>
+<p>有關，而且這是轉圈的根本原因：</p>
+<ol>
+<li>Node 預設用<b>一條 JavaScript 執行緒</b>，再透過 event loop 處理非阻塞 I/O <span class="fine">（Node.js 文件 The Node.js Event Loop 第一段）</span>。</li>
+<li>中斷點停住的，就是這條執行緒。</li>
+<li>執行緒停住後，event loop 無法再把任何回呼拿出來執行，所以不只這個請求，其他分頁送到 3001 的請求也都不會被處理。</li>
+</ol>
+<p class="indent">在瀏覽器端，fetch 和頁面載入本來就是非同步的，因此瀏覽器不會跟著當掉，只會一直等回應，畫面上就是轉圈。</p>
+<p class="indent">由上面三點推論：停在中斷點時，再開第二個分頁打 <code>localhost:3001/user/login</code>，它也應該會轉圈。這一點還沒有實際測試，可以下次停在中斷點時自己試一次。</p>
+
+<h2>4. 很多中斷點時，停在哪一個</h2>
+<p class="bridge">上一節的步驟 3 只畫了一個菱形，但中斷點清單裡有兩個 use-auth.js 的中斷點，所以這一節說明它們的順序。</p>
+<p>一次只會停在一個中斷點，也就是<b>執行時最先遇到</b>的那一個，不是行號最小的那一個。按 F5（Continue）後，程式會一直跑到<b>下一個被執行到</b>的中斷點，或跑到程式結束<span class="fine">（VS Code 文件：Use Continue (F5) to run until the next breakpoint or the end of the program）</span>。沒被執行到的中斷點不會停。</p>
+<table>
+<thead><tr><th>中斷點</th><th>那一行的程式</th><th>什麼時候被執行</th><th>在哪個程序停</th></tr></thead>
+<tbody>
+<tr><th scope="row">use-auth.js:84</th><td>const loggedInBlockedRoutes = useMemo(</td><td>每次渲染 AuthProvider，包含 server 預先渲染</td><td>router server（9230），本次就是停在這裡</td></tr>
+<tr><th scope="row">use-auth.js:114</th><td>const result = response.data</td><td>在 login 函式裡，要等使用者按登入、axios 收到回應後才會執行</td><td>瀏覽器（full stack 設定另外開的 Chrome 偵錯）</td></tr>
+</tbody></table>
+<p class="indent">例子：開首頁 → 停在 84 → 按 F5 → 頁面載入完成，<b>不會</b>停在 114，因為還沒有人呼叫 login。到登入頁送出帳密後，axios 收到回應，才會停在 114。</p>
+
+<h2>5. 呼叫堆疊、中斷點清單，各在講什麼</h2>
+<p class="bridge">停下來之後，VS Code 左側會出現好幾個區塊，第 4 節的「停在哪一個」就要從這些區塊看出來。</p>
+<figure class="fig" id="shot-paused">
+<img src="../obsidian-attachment/VSCode偵錯-停在中斷點-呼叫堆疊與中斷點清單-2026-12-09.png" alt="VS Code 執行與偵錯面板，start-server.js 顯示 Paused On Breakpoint，堆疊最上層是 AuthProvider hooks/use-auth 84:33">
+<figcaption>圖 3：VS Code「執行與偵錯」面板。圖上可以看到「start-server.js [2…] Paused On Breakpoint」、最上層的「AuthProvider hooks/use-auth… 84:33」、下面幾層的「Object.react_stack_bottom_frame」、「renderWithHooks node_m… 2:114080」、「renderElement node_mod… 2:128752」；中斷點區塊的「Caught Exceptions」與「Uncaught Exceptions」沒有勾，「use-auth.js hooks 84」與「use-auth.js hooks 114」有紅點。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7">b08d22a</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8%E4%B8%AD%E6%96%B7%E9%BB%9E-%E5%91%BC%E5%8F%AB%E5%A0%86%E7%96%8A%E8%88%87%E4%B8%AD%E6%96%B7%E9%BB%9E%E6%B8%85%E5%96%AE-2026-12-09.png">永久連結</a>）</span></figcaption>
+</figure>
+<table>
+<thead><tr><th>區塊</th><th>回答的問題</th><th>圖 3 裡的例子</th><th>會變動嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">呼叫堆疊：程序列</th><td>哪個程序停了、哪個還在跑</td><td>next [20636]「正在執行」；start-server.js「Paused On Breakpoint」</td><td>每次暫停或繼續都會改變</td></tr>
+<tr><th scope="row">呼叫堆疊：最上層</th><td>現在停在哪一行，F5 之後從這裡繼續</td><td>AuthProvider，use-auth.js 第 84 行第 33 欄</td><td>每次暫停都不同</td></tr>
+<tr><th scope="row">呼叫堆疊：下面幾層</th><td>是誰呼叫了上一層，一路追到源頭</td><td>renderWithHooks 呼叫 AuthProvider；renderElement 呼叫 renderWithHooks（React 在 server 渲染）</td><td>跟著最上層一起變</td></tr>
+<tr><th scope="row">中斷點清單</th><td>你設過哪些中斷點，以及哪些有啟用</td><td>auth-session.js 47、jwt-session.js 158、use-auth.js 84 與 114……</td><td>只有你新增、刪除或取消勾選時才會變</td></tr>
+</tbody></table>
+<p class="indent">記法：呼叫堆疊像疊盤子，最上面那個盤子就是「現在正在執行的函式」，下面的盤子是還沒 return、正在等它的呼叫者<span class="fine">（VS Code 文件：CALL STACK shows the active function calls）</span>。中斷點清單則像「設定清單」，不管程式有沒有跑到那裡，都會列出來。</p>
+<p class="indent">點選堆疊下面任何一層，編輯器會跳到那一層的程式位置，「變數」區塊也會切換成那一層的變數。</p>
+
+<h2>6. 怎麼關掉 PID 28484</h2>
+<p class="bridge">中斷點的原因已經清楚了。如果想整個重來，就要把偵錯中的 server 關掉。</p>
+<table>
+<thead><tr><th>做法</th><th>指令或按鍵</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">建議：結束偵錯工作階段</th><td>VS Code 按 Shift+F5（Stop）</td><td>結束目前的偵錯工作階段（VS Code 文件：End the current debugging session）</td></tr>
+<tr><th scope="row">只是不想停在中斷點</th><td>按 F5，或在中斷點清單取消勾選 84、114</td><td>server 繼續執行，不用重開</td></tr>
+<tr><th scope="row">強制結束單一程序</th><td>Stop-Process -Id 28484</td><td>只結束 router server，3001 與 9230 會被釋放；外層的 next dev（PID 20636）還在</td></tr>
+<tr><th scope="row">強制結束整組</th><td>Stop-Process -Id 20636, 28484</td><td>-Id 可以用逗號放多個 PID，一次結束啟動器和 router server</td></tr>
+</tbody></table>
+<pre><code class="language-powershell"># Stop-Process：結束指定 PID 的程式；-Id 後面放要結束的 PID
+Stop-Process -Id 28484
+# 再查一次，3001 沒有結果就代表 port 已經釋放
+Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
+<p class="fine">（Shift+F5＝Stop 出自 VS Code 文件的快捷鍵表；Stop-Process 的 -Id 參數型別是 Int32[]，出自 Microsoft Learn。PID 每次啟動都會改變，執行前要先查，不能照抄 28484。）</p>
+
+<h2>7. 自我測驗</h2>
+<div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
+<h3>填空</h3>
+<div id="fills"></div>
+<h3>是非</h3>
+<div id="tf"></div>
+<h3>申論（寫完再看參考答案）</h3>
+<div id="essay"></div>
+
+<h2>資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">WebSocket 協定、開頭的 HTTP Upgrade 請求（讀 Abstract、§1.3）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6455">RFC 6455</a></td><td class="fine">Proposed Standard，2011-12；被 RFC 7936、8307、8441 更新，未被取代；查證 2026-12-09</td></tr>
+<tr><th scope="row">--inspect、預設 9229、ws 網址、/json/list、chrome://inspect</th><td><a href="https://nodejs.org/en/learn/getting-started/debugging">Node.js：Debugging Node.js</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">一條 JS 執行緒與 event loop</th><td><a href="https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick">Node.js：The Node.js Event Loop</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">WebSocket API 的雙向互動</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API">MDN：WebSocket API</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">Next.js --inspect 與 full stack launch.json</th><td><a href="https://nextjs.org/docs/app/guides/debugging">Next.js：Debugging</a></td><td class="fine">查證 2026-12-09；文件沒有寫 9230，9230 的說法出自終端機輸出（圖 1）</td></tr>
+<tr><th scope="row">Client Components 用來預先渲染 HTML</th><td><a href="https://nextjs.org/docs/app/getting-started/server-and-client-components">Next.js：Server and Client Components</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">CALL STACK、Continue F5、Stop Shift+F5</th><td><a href="https://code.visualstudio.com/docs/debugtest/debugging">VS Code：Debug code</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">-LocalPort、-State、OwningProcess 參數</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection">Microsoft Learn：Get-NetTCPConnection</a></td><td class="fine">查證 2026-12-09</td></tr>
+<tr><th scope="row">$_ 與 $PSItem</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables">Microsoft Learn：about_Automatic_Variables</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
+<tr><th scope="row">Get-Process -Id、Stop-Process</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process">Get-Process</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/stop-process">Stop-Process</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
+</tbody></table>
+<p>相關筆記：<a href="../frontend-docs/web-platform/fetch-Response-ok與HTTP狀態碼-Request-url-互動版.html">fetch 的 Response 與 await 等待鏈（含 F5 偵錯步驟）</a>、<a href="DevTools-Performance-面板-渲染管線與Repaint判讀-互動版.html">DevTools Performance 面板：主線程</a>。</p>
+</div>
+
+<script>
+/**
+ * 主軸圖的步驟按鈕：點「1～4」時只亮出該步驟以前的節點，其餘變淡
+ * @param {string} step 按鈕上的 data-step，'all' 代表全部顯示
+ * @returns {void}
+ */
+function showStep(step) {
+  // 找出主軸圖裡所有標了 data-s（步驟編號）的節點
+  document.querySelectorAll('#flow .node').forEach(function (n) {
+    // 'all' 全亮；否則步驟編號大於目前步驟的節點加上 dim（變淡）
+    var hide = step !== 'all' && Number(n.dataset.s) > Number(step)
+    n.classList.toggle('dim', hide)
+  })
+}
+// 幫每個步驟按鈕掛上點擊事件，把按鈕的 data-step 傳給 showStep
+document.querySelectorAll('.step-btns button').forEach(function (b) {
+  b.addEventListener('click', function () { showStep(b.dataset.step) })
+})
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" onerror="window.__nohl=1"></script>
+<script>
+/** 頁面載入後，若 highlight.js 有載入成功，就幫每一段程式碼上色；載入失敗就維持純文字 */
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.hljs) { document.querySelectorAll('pre code').forEach(function (b) { try { hljs.highlightElement(b) } catch (e) {} }) }
+})
+</script>
+<script src="../assets/wikilink.js" data-root="../"></script>
+<script src="../assets/notes.js" defer></script>
+<script src="../assets/note-quiz.js"></script>
+<script>
+// 掛上共用練習題：fills＝點擊填空 [前文, 答案, 後文]；tf＝是非題 {q 題目, a 答案, e 解釋}；essay＝申論 {q 題目, m 參考答案}
+NoteQuiz.mount({
+  fills: [
+    ['Node 加上 --inspect 後，預設在 ', '127.0.0.1:9229', ' 等偵錯工具連線。'],
+    ['用瀏覽器直接開 inspector port，會收到狀態碼 ', '400', '，因為它只接受 WebSocket。'],
+    ['PowerShell 管線裡代表「目前這一筆」的自動變數是 ', '$_', '（等同 $PSItem）。'],
+    ['Get-NetTCPConnection 結果中，開這個 port 的程式 PID 放在 ', 'OwningProcess', ' 屬性。'],
+    ['按 ', 'F5', ' 會從暫停處繼續，跑到下一個被執行到的中斷點。'],
+    ['呼叫堆疊的 ', '最上層', ' 是現在停住的那一行。']
+  ],
+  tf: [
+    { q: 'localhost:9230 顯示 WebSockets request was expected，代表偵錯器壞了。', a: false, e: '這是正常回應。9230 只接受 WebSocket，網址列送出的是一般 HTTP GET。' },
+    { q: '設了 84 和 114 兩個中斷點，開首頁時兩個都會停。', a: false, e: '只會停在被執行到的中斷點。114 在 login 函式裡，按登入、收到回應後才會執行。' },
+    { q: '停在中斷點時，其他分頁對同一個 dev server 的請求仍會正常回應。', a: false, e: 'Node 只有一條 JS 執行緒，中斷點停住它後，event loop 無法處理任何回呼。' },
+    { q: 'Get-Process -Id $_.OwningProcess 裡的 $_.OwningProcess 是要手動替換的佔位符。', a: false, e: '它在執行時會被換成實際值，例如 28484，不用手動替換。' },
+    { q: '中斷點清單只會列出這次有停到的中斷點。', a: false, e: '清單列出所有你設過的中斷點，不管有沒有被執行到。' }
+  ],
+  essay: [
+    { q: '用「瀏覽器、router server、中斷點、9230」四個詞，說明網頁為什麼一直轉圈。', m: '瀏覽器請求 3001，router server 在 SSR 時執行 AuthProvider，碰到第 84 行的中斷點，整條 JS 執行緒暫停，所以沒有回應，瀏覽器就一直轉圈。VS Code 透過 9230 的 WebSocket 送出 Continue 後，server 才會繼續渲染並回傳 HTML。' },
+    { q: '呼叫堆疊的最上層、下面幾層，以及中斷點清單，分別回答什麼問題？', m: '最上層：現在停在哪一行。下面幾層：是誰一路呼叫到這裡，例如 renderElement 呼叫 renderWithHooks，再呼叫 AuthProvider。中斷點清單：設過哪些中斷點、哪些有啟用，和現在停在哪裡無關。' }
+  ]
+})
+</script>
+<script src="../assets/note-mask.js"></script>
+</body></html>
