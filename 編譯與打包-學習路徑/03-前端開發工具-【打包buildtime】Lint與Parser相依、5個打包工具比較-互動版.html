@@ -390,7 +390,8 @@ ul,ol{margin:8px 0 8px 4px;}
 <table id="stageMatrix">
 <thead><tr><th>階段</th><th>Webpack 5</th><th>Rollup 4</th><th>Rolldown 1.x</th><th>Turbopack（Next.js 16）</th><th>Vite 8</th></tr></thead>
 <tbody>
-<tr><th><span class="term" tabindex="0" data-def="把原始碼文字讀成 AST（抽象語法樹），bundler 才能從樹上讀出 import。">Parser</span><a href="#ng-cap" onclick="ngShow('s2')">↑ 主軸圖第 2 格</a></th>
+<tr><th><span class="term" tabindex="0" data-float data-def="把原始碼文字讀成 AST（抽象語法樹），bundler 才能從樹上讀出 import。">Parser</span><a href="#ng-cap" onclick="ngShow('s2')">↑ 主軸圖第 2 格</a></th>
+
  <td><span class="stg stg-in">內建</span>自己的 <code>JavascriptParser</code>（從內部 <code>./syntax</code> 取 parser）。⚠️ v5.113.0 的 package.json 裡，acorn 只列在 devDependencies</td>
  <td><span class="stg stg-in">內建</span>以 SWC 為基礎的原生 parser（4.0.0 起取代 acorn）</td>
  <td><span class="stg stg-in">內建</span>Oxc parser</td>
@@ -467,6 +468,20 @@ ul,ol{margin:8px 0 8px 4px;}
 </tbody>
 </table>
 <p class="fine">（出處：<a href="https://webpack.js.org/loaders/babel-loader/" target="_blank">webpack babel-loader 頁</a>、<a href="https://github.com/babel/babel-loader/releases" target="_blank">babel-loader releases</a>、<a href="https://github.com/TypeStrong/ts-loader/releases" target="_blank">ts-loader releases</a>、<a href="https://docs.npmjs.com/generating-provenance-statements" target="_blank">npm provenance（2026-05-04 更新）</a>、<a href="https://webpack.js.org/loaders/sass-loader/" target="_blank">webpack sass-loader 頁</a>、<a href="https://github.com/webpack/css-loader" target="_blank">css-loader repo（已封存）</a>、<a href="https://github.com/rollup/plugins" target="_blank">rollup/plugins</a>、<a href="https://rolldown.rs/apis/plugin-api" target="_blank">Rolldown Plugin API</a>、<a href="https://rolldown.rs/builtin-plugins/" target="_blank">Rolldown 內建外掛</a>、<a href="https://nextjs.org/docs/app/api-reference/turbopack" target="_blank">Turbopack（2026-11-25）</a>、<a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack" target="_blank">turbopack.rules（2026-12-04）</a>、<a href="https://vite.dev/plugins/" target="_blank">Vite 官方外掛</a>、<a href="https://vite.dev/guide/api-plugin" target="_blank">Vite Plugin API</a>；查證 2026-12-12。releases 頁沒顯示年份的部分不寫日期）</p>
+<h4 id="turbopack-debug">d. 實戰：debugger 的 Closure 出現 <code>__TURBOPACK__imported__module__$5b$project…</code></h4>
+<p><b>遇到的問題：</b>在 Next.js 專案（<code>next dev --turbopack</code>）用 VS Code 對 <code>use-fetcher.js</code> 下中斷點，「變數 → Closure」裡出現一個很長、看不懂的名字：<code>__TURBOPACK__imported__module__$5b$project$5d$2f$lib$2f$auth$2d$refresh$2e$js__$5b$app$2d$…</code>。這一節說明這個名字是什麼，以及它怎麼接回上面表格裡 Turbopack 的「Bundler」那一格。</p>
+<table>
+<thead><tr><th>畫面上看到的</th><th>意思</th><th>接回哪個基礎知識</th></tr></thead>
+<tbody>
+<tr><th scope="row">名字裡的 <code>$5b$</code>、<code>$2f$</code></th><td>用 <code>$</code> 隔開的兩位十六進位字元碼：<code>5b</code>＝<code>[</code>、<code>5d</code>＝<code>]</code>、<code>2f</code>＝<code>/</code>、<code>2d</code>＝<code>-</code>、<code>2e</code>＝<code>.</code>。解碼後是 <code>__TURBOPACK__imported__module__[project]/lib/auth-refresh.js__[app-…</code>，對應專案裡真的有的 <code>lib/auth-refresh.js</code></td><td>變數名不能有 <code>[</code>、<code>/</code>、<code>.</code>，所以要換成合法字元</td></tr>
+<tr><th scope="row">它為什麼會出現</th><td><code>use-fetcher.js</code> 第 3 行寫 <code>import { refreshOnce, shouldTryRefresh } from '@/lib/auth-refresh'</code>。在 debugger 裡，這個 import 變成一個代表整個 <code>auth-refresh.js</code> 模組的物件</td><td>表格的 Bundler 那一格：Turbopack 把多個模組接在一起時，要用一個名字指到「另一個模組」</td></tr>
+<tr><th scope="row">它為什麼在 Closure 底下</th><td><code>fetchWithRefresh</code> 函式用到 <code>refreshOnce</code>，函式就帶著外層的這個模組物件一起走</td><td>閉包：函式和它周圍狀態（詞法環境）的參照綁在一起</td></tr>
+<tr><th scope="row">裡面的 <code>refreshOnce = ⊙ ()=&gt;refreshOnce</code></th><td>每個匯出都是一個「讀取時才去拿值」的函式（getter），所以 debugger 顯示 <code>()=&gt;…</code>。連 <code>use-fetcher.js</code> 沒 import 的 <code>FAIL_COOLDOWN_MS</code>、<code>resetRefreshState</code> 也在裡面，因為這個物件代表的是整個模組</td><td>ES module 的 live binding：匯入的值會跟著匯出它的模組更新，匯入端不能重新賦值</td></tr>
+<tr><th scope="row">監看的 <code>response = Uncaught ReferenceError</code></th><td>停在第 14 行時，<code>const response = await fetch(...)</code> 還沒執行完，<code>response</code> 還沒被初始化</td><td>TDZ（暫時性死區）：<code>let</code>／<code>const</code> 在宣告執行前被讀取，會拋出 ReferenceError。按「不進入函式」跑完第 14 行，監看就會有值</td></tr>
+<tr><th scope="row"><code>package.json</code> 的 <code>next dev --turbopack</code></th><td>這個專案是 Next.js 15.5，要加 <code>--turbopack</code> 才用 Turbopack；Next.js 16 起 Turbopack 才是預設</td><td>上面演進方向圖的第 3 條線</td></tr>
+</tbody>
+</table>
+<p class="fine">（解碼與檔案對照：2026-12-12 在 <code>next-one-main</code> 專案用 Node.js 把 <code>$xx</code> 依十六進位轉回字元，並確認 <code>lib/auth-refresh.js</code> 匯出 <code>FAIL_COOLDOWN_MS</code>、<code>refreshOnce</code>、<code>resetRefreshState</code>、<code>shouldTryRefresh</code>。Turbopack 官方文件沒有說明這個命名規則，上面是依畫面與解碼結果整理的，不是官方定義。<code>[app-…</code> 後面被畫面切掉，所以不解釋。出處：<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import" target="_blank">MDN import（live bindings，2026-11-17）</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures" target="_blank">MDN Closures</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let" target="_blank">MDN let（TDZ，2026-11-17）</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/fromCharCode" target="_blank">MDN String.fromCharCode</a>、<a href="https://nextjs.org/docs/app/api-reference/turbopack" target="_blank">Next.js Turbopack 版本表</a>）</p>
 <!-- ===== /五大工具 × 六個階段 ===== -->
 
 <h3>3. ESLint vs Prettier(程式碼品質工具)</h3>

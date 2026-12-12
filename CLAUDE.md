@@ -137,6 +137,8 @@ Abby 的批評：「你一直沒有照著我說的去找圖片」。她說要附
 - 點擊填空、切換顯示/隱藏答案、是非題、申論題，方便自己考自己）。
 - **愛關聯**：多用 `[[wikilink]]` 互連，但要兼顧obsidian跟ithome還有github.io的github pages能否使用連結；不要吝嗇**截圖**（例如問到 Cookie/Session 就去截 F12 的 Cookie），能用美麗圖表或截圖展示的就做。
 - **程式碼示範**：把 `.html/.js/.css/.go/.py` 這類檔案跟它的筆記 `.md` 放在**同一個資料夾**。
+- **開頭先寫「遇到的問題」前言**（2026-12-12 Abby 指示）：每篇新筆記、每個新補的段落，先用一兩句寫在哪裡、看到什麼現象、這段要回答什麼（`<p><b>遇到的問題：</b>…</p>`），再進主軸圖與解釋，不要一開頭就直接解釋。
+- **新筆記只建互動 HTML，不建薄索引 `.md`**（2026-12-12 Abby 指示）：來源表、pills、相關筆記連結都寫在 `-互動版.html` 裡。既有的 `.md` 不主動刪，要刪先問。
 - 引用的官方文件連結直接嵌入到筆記的關鍵字中不需要太長的字元顯示
 - **要貼到 Obsidian**：善用外掛 HTML reader、highlightr（螢光筆配色）、excalidraw。HTML Reader 預設模式（`BalanceMode`）會移除 `<script>`，互動頁在 Obsidian 裡不會動，要切到 Unrestricted Mode 才行。
 - **名詞、縮寫、圖上標籤的 hover 說明，一律用筆記庫的 `.term`，不要用瀏覽器原生 `title` 屬性**。（2026-11 Abby 指示）
@@ -188,7 +190,8 @@ backend是統一的
 
 
 ## commit
-commit前請先npm run lint + docker compose up --build確認無編譯錯誤以及lint風格問題
+commit前請先npm run lint確認無編譯錯誤以及lint風格問題
+docker compose up --build 不是每個專案都要跑，依照專案性質決定（2026-12-07）
 ### 請勿在協助COMMIT的時候直接把自己當成CO-AUTHOR，
 如："🤖 Generated with Claude Code"
   ### 同一個分支如果已經開立PR切勿再PUSH以免增加CICD費用
