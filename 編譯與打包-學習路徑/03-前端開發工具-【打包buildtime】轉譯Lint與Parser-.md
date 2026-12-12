@@ -124,6 +124,47 @@ updated: 2026-10-24
 
 > ⚠️ 主詞分清：**Webpack／Rollup／esbuild／Turbopack／Rolldown 是 bundler（打包器）**；**Vite 是 build tool**（把 bundler ＋ dev server 包成一套）；**Next.js 是框架**（把某個 bundler 再包一層、加路由/SSR）。所以「為何不比較 Next.js」——它跟前面那些不是同一層，它是**用**它們的人。
 
+#### 五大工具 × 六個階段：每一格的核心是誰、內建還是外掛（查證 2026-12-12）
+
+演進方向：Vite 8（2026-03）用 Rolldown＋Oxc 取代 esbuild＋Rollup；Rollup 4.0（2023-10）把 parser 從 acorn 換成 SWC 原生 parser；Next.js 16 把 Turbopack 設為預設 bundler；Webpack 5 開 `experiments.futureDefaults` 後，hash 改 xxhash64。互動版有圖。
+
+| 階段 | Webpack 5 | Rollup 4 | Rolldown 1.x | Turbopack（Next.js 16） | Vite 8 |
+|---|---|---|---|---|---|
+| Parser | 內建：自己的 JavascriptParser；⚠️ v5.113.0 的 acorn 只在 devDependencies | 內建：SWC 原生 parser（4.0.0 起取代 acorn） | 內建：Oxc parser | 內建：SWC | 內建：Oxc |
+| Resolver | 內建：enhanced-resolve | 內建只解析相對路徑；node_modules 要外掛 @rollup/plugin-node-resolve | 內建：Oxc 提供的 resolver | 內建：讀 tsconfig paths，resolveAlias／resolveExtensions 調整；文件沒寫底層套件名 | 內建 resolve.alias；進階寫 plugin 的 resolveId hook |
+| Transpiler | 外掛：ts-loader（TypeStrong 組織）、babel-loader（babel 組織；webpack 官網標註社群維護） | JSX 內建 jsx 選項（預設 false）；TS 外掛 @rollup/plugin-typescript／@rollup/plugin-babel | 內建：Oxc transformer | 內建：SWC；偵測到 Babel 設定檔自動改用 Babel | 內建：Oxc Transformer（Vite 7 是 esbuild） |
+| Bundler | webpack 本身 | Rollup 本身 | Rolldown 本身（相容 Rollup plugin API） | Turbopack 本身：快取到函式層級、存磁碟 | 交給 Rolldown（含依賴預打包） |
+| Minifier | production 預設開，交給 minimizer 外掛；v5.112.0 起 futureDefaults 改自家 terser 相容 minifier | 外掛：@rollup/plugin-terser（output.compact 只壓包裝碼） | 內建 output.minify（Oxc Minifier），預設 dce-only 只刪死碼 | turbopackMinify：build 預設開；文件沒寫用哪個 minifier；CSS 用 Lightning CSS | 內建：JS 用 Oxc Minifier，CSS 用 Lightning CSS |
+| Hasher | output.hashFunction 預設 md4；futureDefaults 時 xxhash64 | Rust 計算、URL-safe base64；文件沒寫演算法 | hashCharacters 預設 base64；文件沒寫演算法 | 文件沒寫 | 文件沒寫 |
+
+> Webpack 的 Minifier 與 Hasher 兩格來自官方頁面的工具摘要，不是逐字讀到的原文；terser-webpack-plugin 頁面當天抓回來是空白頁。
+
+| 「社群維護」常見的誤會 | 實際情況 |
+|---|---|
+| 社群維護＝沒人管 | babel-loader 在 GitHub 的 babel 組織下，最新正式版 v10.1.1；ts-loader 在 TypeStrong 組織下，2026-12-12 當天發了 v10.0.0-rc.2 預覽版 |
+| webpack 的免責聲明在說什麼 | babel-loader 的支援、安全政策、授權可能和 webpack 不同，webpack 團隊不負責維護；出問題找 Babel 回報 |
+| 真正的風險在哪 | 供應鏈風險：任何 npm 套件被搶帳號或植入惡意碼都會跟著裝進專案，不分官方或社群 |
+| webpack 是不是特別危險 | 不是。sass-loader 頁也掛同一段第三方免責聲明，但它的 GitHub 在 webpack 組織下；這段聲明是 loader 頁面的通用說法 |
+| npm provenance 是什麼、能證明什麼 | provenance＝來源出處。套件在 GitHub Actions 或 GitLab CI/CD 雲端機器建置發布時，npm 公開附上「從哪個原始碼、用哪份建置指令做出來」的證明，由 Sigstore 簽章並記進公開透明帳本；指令 npm publish --provenance（npm CLI 9.5.0+）。能證明在哪建置、誰發布；不保證沒有惡意程式碼 |
+
+#### 外掛生態：五個工具都有外掛，差在「常用步驟內建了多少」
+
+| 工具 | 外掛介面 | 官方團隊維護的外掛 | 常用步驟要另外裝的 |
+|---|---|---|---|
+| Webpack 5 | loader 與 plugin | 例如 webpack 組織下的 sass-loader；css-loader 2026-08-28 封存、改走原生 CSS | TS／JSX 要 ts-loader 或 babel-loader |
+| Rollup 4 | plugin API | rollup/plugins（Rollup 稱日常必備） | node-resolve、typescript、terser 外掛 |
+| Rolldown 1.x | plugin API，幾乎完全相容 Rollup | 4 個 Rust 內建外掛，例如 builtin:replace | resolve、transpile、minify 都內建 |
+| Turbopack | 不支援 webpack plugin；只實作 webpack loader API 核心子集；文件沒有自己的 plugin API | 文件沒寫 | JS／TS／JSX 交給 SWC；需要時在 turbopack.rules 掛 loader |
+| Vite 8 | 擴充 Rolldown plugin 介面 | @vitejs/plugin-react、@vitejs/plugin-vue 等（vitejs 組織） | resolve、transpile、minify 內建；React Fast Refresh 要 @vitejs/plugin-react |
+
+| 選型理由這樣說 | 對不對 |
+|---|---|
+| 「Rolldown 和 Turbopack 沒有外掛、全部內建」 | 不對：Rolldown 有相容 Rollup 的 plugin API，Turbopack 支援 webpack loader 子集 |
+| 「不用外掛所以比較安全」 | 說太滿：內建只讓常用步驟少裝第三方套件；需要額外功能一樣要裝外掛；Vite 8 也內建這幾步 |
+| 「resolve、TS／JSX transpile、minify 由打包工具內建，不必另裝 loader 或 plugin，相依少、出問題找同一個團隊」 | 可以這樣說 |
+
+（出處：https://webpack.js.org/loaders/babel-loader/ 、https://github.com/babel/babel-loader/releases 、https://github.com/TypeStrong/ts-loader/releases 、https://docs.npmjs.com/generating-provenance-statements （2026-05-04 更新）；查證 2026-12-12）
+
 > [!warning] 你最大的卡點：那句「bundle the entire application **on startup**」講的是 **dev server 啟動**，不是這篇的「生產 build（階段 A/B）」——兩條不同的線
 > 同一個工具其實**跑兩種不同的時機**，別混在一起：
 >
@@ -204,6 +245,18 @@ module.exports = {
 
 （ESLint 底層會先用一個 parser 把碼讀成 AST 再套規則檢查——那個 parser 常是 `espree`／`acorn`／`@typescript-eslint/parser`，是**第 6 步內部**的實作零件，**不是另一個獨立階段**。這就是「提到 Acorn 時，它落在流水線第 6 步」。）
 
+#### ESLint 怎麼「看懂」程式碼：先呼叫 Parser，規則再走訪 AST；遇到 import 還要 Resolver（查證 2026-12-12）
+
+ESLint 本身不讀原始碼文字。ESLint 先呼叫 parser 把原始碼 parse 成 AST，每條規則再走訪 AST 的節點做檢查。流程：原始碼 → ① Espree（基於 Acorn，ESLint 預設 parser）parse → ESTree 格式的 AST → ② ESLint 往下走訪樹，遇到規則登記的節點類型就呼叫該規則 → ③ 遇到 import 節點，eslint-plugin-import 的規則（例如 import/no-unresolved）要確認模組找得到 → ④ 交給 import/resolver 設定的 resolver 找檔 → 找不到就回報錯誤。
+
+| 角色 | bundler 建相依圖（第 1 節） | ESLint ＋ eslint-plugin-import |
+|---|---|---|
+| Parser | Rollup 4 用 SWC 原生 parser、Rolldown 用 Oxc parser | 預設 Espree（基於 Acorn）；TS 專案換 @typescript-eslint/parser |
+| Parser 產物 | AST，bundler 從 AST 讀出 import 的路徑字串 | ESTree 格式的 AST，規則走訪它的節點 |
+| Resolver | webpack 用 enhanced-resolve；Rollup 要 @rollup/plugin-node-resolve | import/resolver 設定；預設 Node resolver（eslint-import-resolver-node），TS 用 eslint-import-resolver-typescript |
+| 另一個 parser 設定 | 無 | import/parsers：解析「被 import 的那支檔」時改用指定 parser（例如 .ts、.tsx 用 @typescript-eslint/parser） |
+| 最後產物 | bundle（dist/） | 錯誤報告；不產出 bundle |
+
 `.eslintrc.json` 是 ESLint 的設定檔，定義風格（分號、引號）、潛在錯誤規則、執行環境（瀏覽器 / Node）。<mark style="background: #D2B3FFA6;">**rc = Run Commands**</mark>，源自 Unix/Linux（如 `.bashrc`）：程式啟動時自動讀取並執行此檔的設定。
 
 ### 4. React Developer Tools
@@ -219,6 +272,7 @@ module.exports = {
 **JS/TS 四大名牌：** 
 
 - <mark style="background: #FFF3A3A6;">**Acorn（橡實）**</mark>:JS 界最流行的輕量解析器，Webpack、Rollup、ESLint 底層預設都用它，快又小。
+	- ⚠️ 更正（2026-12-12 查證）：ESLint 預設 parser Espree 仍基於 Acorn；Rollup 4.0 起改用 SWC 原生 parser；webpack 5.113.0 的 acorn 只在 devDependencies，parser 由內部 JavascriptParser 負責。
 - **@babel/parser（原 Babylon）**:Babel 團隊維護，寫 JSX 或實驗階段語法一定用到，<mark style="background: #FFF3A3A6;">基於 Acorn 改寫。</mark>
 - **Esprima**：經典老牌，早期工具基石（早期 ESLint），教科書級。
 - **SWC / Biome(Rust)**：現代為求極速用 Rust 重寫，SWC 為代表，Next.js 內部使用。
@@ -455,6 +509,14 @@ Gemini：模組機制管結構、狀態機管行為，交集在 bundler 用狀�
 | Angular AOT 編譯（Ivy、預設 AOT、模板型別檢查、esbuild builder） | https://angular.dev/tools/cli/aot-compiler | Angular 官方 AOT（v17+ 預設 AOT＋esbuild） |
 | React Compiler（自動 memo、build 時、opt-in、React 20/Next 16 stable） | https://react.dev/learn/react-compiler | React 官方 React Compiler |
 | buildtime 各 parser 的 tokenizer／scanner／lexer 檔案位置 | https://github.com/babel/babel 、https://github.com/acornjs/acorn 、https://github.com/microsoft/TypeScript 、https://github.com/evanw/esbuild 、https://github.com/swc-project/swc | 2026-10-06 讀取各倉庫原始檔，只確認檔名與類別名稱 |
+| Webpack 各階段（enhanced-resolve、loaders、hashFunction md4／xxhash64、acorn 只在 devDependencies） | https://webpack.js.org/concepts/module-resolution/ 、https://webpack.js.org/concepts/loaders/ 、https://webpack.js.org/configuration/output/ 、https://github.com/webpack/webpack/blob/main/package.json | webpack 5.113.0；查證 2026-12-12；output 與 optimization 頁為工具摘要，非逐字 |
+| Rollup 4 各階段（SWC parser、只解析相對路徑、jsx 選項、terser 外掛、Rust hash） | https://github.com/rollup/rollup/blob/master/CHANGELOG.md 、https://rollupjs.org/migration/ 、https://rollupjs.org/configuration-options/ 、https://rollupjs.org/troubleshooting/ 、https://github.com/rollup/plugins/tree/master/packages/terser | 4.0.0（2023-10-05）起；最新 4.70.2（2026-12-09）；查證 2026-12-12 |
+| Rolldown 各階段（Oxc parser／resolver／transformer／minifier） | https://github.com/rolldown/rolldown 、https://rolldown.rs/reference/InputOptions.transform 、https://rolldown.rs/reference/OutputOptions.minify 、https://rolldown.rs/reference/OutputOptions.hashCharacters | 1.0.0（2026-05-07）、最新 1.5.0（2026-12-10）；查證 2026-12-12 |
+| Turbopack 各階段（SWC、Babel 自動偵測、resolveAlias、turbopackMinify、Lightning CSS、增量快取） | https://nextjs.org/docs/app/api-reference/turbopack 、https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack | 頁面更新 2026-11-25、2026-12-04；Next.js 16 預設；查證 2026-12-12 |
+| Vite 8 各階段（Rolldown、Oxc Transformer、Oxc Minifier、Lightning CSS） | https://vite.dev/blog/announcing-vite8 、https://vite.dev/guide/migration 、https://vite.dev/config/build-options 、https://vite.dev/guide/dep-pre-bundling | Vite 8.0 公告 2026-03-12，文件 v8.4.2；查證 2026-12-12 |
+| ESLint parser 與 eslint-plugin-import resolver | https://github.com/eslint/js/tree/main/packages/espree 、https://eslint.org/docs/latest/use/configure/parser 、https://eslint.org/docs/latest/extend/custom-rules 、https://github.com/import-js/eslint-plugin-import 、https://github.com/import-js/eslint-import-resolver-typescript | ESLint 文件 v10.17.0；查證 2026-12-12 |
+| 各工具外掛生態（webpack loader 免責聲明、rollup/plugins、Rolldown plugin API 與內建外掛、Turbopack loader 子集、Vite 官方外掛） | https://webpack.js.org/loaders/sass-loader/ 、https://github.com/webpack/css-loader 、https://github.com/rollup/plugins 、https://rolldown.rs/apis/plugin-api 、https://rolldown.rs/builtin-plugins/ 、https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack 、https://vite.dev/plugins/ 、https://vite.dev/guide/api-plugin | 查證 2026-12-12；Next.js 頁更新 2026-12-04；Vite 文件 v8.4.2；css-loader 2026-08-28 封存 |
+| npm provenance | https://docs.npmjs.com/generating-provenance-statements | 頁面更新 2026-05-04；查證 2026-12-12 |
 | Browserslist（query→版本清單、共用給各工具） | https://github.com/browserslist/browserslist | 官方 repo |
 | Autoprefixer 是 PostCSS 外掛、依 browserslist 補前綴 | https://github.com/postcss/autoprefixer | 官方 repo |
 | @babel/preset-env（讀 browserslist 決定 transpile/polyfill） | https://babeljs.io/docs/babel-preset-env | Babel 官方 |

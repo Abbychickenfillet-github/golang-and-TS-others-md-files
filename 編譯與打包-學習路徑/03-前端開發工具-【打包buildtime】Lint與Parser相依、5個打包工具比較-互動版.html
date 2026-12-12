@@ -92,7 +92,7 @@ ul,ol{margin:8px 0 8px 4px;}
  <!-- Parser 兩個時間點的連線（同名不同人） -->
  <path d="M224,250 C300,150 780,150 909,250" fill="none" stroke="#e0902e" stroke-width="1.6" stroke-dasharray="3 4"/>
  <rect x="470" y="140" width="230" height="20" rx="10" fill="#fff7ec" stroke="#e0902e"/>
- <text x="585" y="154" text-anchor="middle" font-size="11" fill="#a9631a">🔍 都叫 Parser：build=acorn、runtime=V8</text>
+ <text x="585" y="154" text-anchor="middle" font-size="11" fill="#a9631a">🔍 都叫 Parser：build=bundler、runtime=V8</text>
 
  <!-- 主資料流 spine -->
  <g class="ng-node" onclick="ngShow('s1')"><rect x="18" y="250" width="120" height="54" rx="9" fill="#efeaf7" stroke="#c9b8ec"/>
@@ -100,7 +100,7 @@ ul,ol{margin:8px 0 8px 4px;}
   <text class="ng-sub" x="78" y="288" text-anchor="middle">.tsx / .ts / css</text></g>
  <g class="ng-node" onclick="ngShow('s2')"><rect x="158" y="250" width="132" height="54" rx="9" fill="#efeaf7" stroke="#e0902e" stroke-width="2"/>
   <text x="224" y="270" text-anchor="middle" font-size="12.5">建相依圖</text>
-  <text class="ng-sub" x="224" y="284" text-anchor="middle">🔍acorn parse→AST</text>
+  <text class="ng-sub" x="224" y="284" text-anchor="middle">🔍parser→AST</text>
   <text class="ng-sub" x="224" y="297" text-anchor="middle">→讀 import→resolve</text></g>
  <g class="ng-node" onclick="ngShow('s3')"><rect x="310" y="250" width="120" height="54" rx="9" fill="#efeaf7" stroke="#c9b8ec"/>
   <text x="370" y="272" text-anchor="middle" font-size="12.5">transpile</text>
@@ -145,7 +145,7 @@ ul,ol{margin:8px 0 8px 4px;}
 (function(){
  var CAP={
   s1:'<b>t1 build｜原始碼</b>：你寫的 .tsx/.ts/css，是流水線的輸入。瀏覽器看不懂，所以要往右走完整條線。',
-  s2:'<b>t1 build｜建相依圖（Parser 第①次＝acorn）</b>：bundler 讀一支檔 → <b>acorn（輕量 parser）把原始碼 parse 成 AST</b> → 從 AST 讀出每個 import 的路徑字串 specifier → 交給 enhanced-resolve resolve 成磁碟實際路徑 → 遞迴掃出整張 module graph。<b>Parser 就用在這一步</b>。',
+  s2:'<b>t1 build｜建相依圖（Parser 第①次＝bundler 的 parser）</b>：bundler 讀一支檔 → <b>bundler 的 parser 把原始碼 parse 成 AST</b>（Rollup 4 用 SWC 原生 parser、Rolldown 用 Oxc；舊版 Rollup 用 acorn） → 從 AST 讀出每個 import 的路徑字串 specifier → 交給 enhanced-resolve resolve 成磁碟實際路徑 → 遞迴掃出整張 module graph。<b>Parser 就用在這一步</b>。',
   s3:'<b>t1 build｜transpile</b>：Babel／SWC／esbuild 把 JSX/TS 轉成標準 JS（高階→高階）。跟建相依圖<b>交織、同一趟</b>——每讀到一支 .tsx 就順手轉，否則 parse 不出它的 import。',
   s4:'<b>t1 build｜bundle</b>：把多支模組合併成少數 chunk，做 tree-shaking（砍死碼）、code-splitting（切 vendor/lazy）、scope-hoisting。',
   s5:'<b>t1 build｜minify</b>：去空白、註解、換行，縮短變數名 → 更小的 JS。',
@@ -159,7 +159,7 @@ ul,ol{margin:8px 0 8px 4px;}
 })();
 </script>
 <!-- ===== /主軸圖 ===== -->
-<h3>1. 「建相依圖」這一步（流程圖第 2 格）：Parser 與 Resolver 各做一半</h3>
+<h3 id="sec-graph">1. 「建相依圖」這一步（流程圖第 2 格）：Parser 與 Resolver 各做一半</h3>
 <p>照上面 node graph 的順序，走到<strong>建相依圖</strong>那一格——bundler 在這步靠<strong>兩個</strong>角色接力，一個讀出「要什麼」、一個找出「在哪」：</p>
 <ul>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>Parser（解析器，如 <code>acorn</code>）</strong></mark>：把一支檔的原始碼 parse 成 <mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">AST（抽象語法樹）</mark>，再從 AST 讀出它有哪些 <code>import</code> ＝ 一串<strong>路徑字串 specifier</strong>（如 <code>'./Button'</code>、<code>'react'</code>）。→ 回答「這支檔<strong>要什麼</strong>」。</li>
@@ -170,7 +170,7 @@ ul,ol{margin:8px 0 8px 4px;}
 <p>關鍵前提：<strong>plain <code>acorn</code> 讀不懂 JSX／TS 語法</strong>，所以那支 <code>.tsx</code> 的 JSX／型別得先被 transpile／剝掉，acorn 才 parse 得動、才讀得到它的 <code>import</code>。分兩種實作：</p>
 <ul>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>esbuild／SWC（單趟）</strong></mark>：parse 與 transpile 是<strong>同一趟</strong>——它自己的 parser 直接吃 TSX，一邊吐純 JS、一邊從同一棵 AST 就知道有哪些 <code>import</code>。<strong>沒有先後</strong>，這就是「交織」最字面的意思。</li>
-<li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>Rollup／webpack ＋ Babel/ts 轉換</strong></mark>：plugin 先把 <code>.tsx → 純 JS</code>，Rollup 再用 <code>acorn</code> 掃 <code>import</code>。這種是<strong>先 transpile 這支檔、再 parse</strong>。</li>
+<li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>Rollup／webpack ＋ Babel/ts 轉換</strong></mark>：plugin 先把 <code>.tsx → 純 JS</code>，Rollup 再用自己的 parser 掃 <code>import</code>。這種是<strong>先 transpile 這支檔、再 parse</strong>。⚠️ 更正：Rollup 4.0（2023-10）起，這個 parser 從 <code>acorn</code> 換成以 SWC 為基礎的原生 parser<span class="fine">（Rollup CHANGELOG 4.0.0）</span>。</li>
 </ul>
 <p>但別搞混：<mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);"><code>import</code> 的路徑字串 specifier（<code>'./Button'</code>、<code>'react'</code>）transpile 不會改它</mark>——JSX→JS 只動語法、不動這些路徑。所以不管先後，讀到的 import 都一樣；<strong>transpile 先做的意義只是「讓 parser 讀得懂語法」，不是「改變 import」</strong>。</p>
 </div></div>
@@ -317,12 +317,216 @@ ul,ol{margin:8px 0 8px 4px;}
 })();
 </script>
 <!-- ===== /工具比較表 ===== -->
+
+<!-- ===== 五大工具 × 六個階段：每一格用什麼核心、內建還是外掛 ===== -->
+<style>
+/* 階段矩陣：一種意思一個色——珊瑚實線＝內建、莓粉虛線＝要外掛、灰＝文件沒寫 */
+#stageMatrix{width:100%;border-collapse:collapse;font-size:12.8px;line-height:1.55;margin:10px 0 4px;}
+#stageMatrix th,#stageMatrix td{border:1px solid var(--line);padding:7px 8px;vertical-align:top;}
+#stageMatrix thead th{background:var(--soft);text-align:left;}
+#stageMatrix tbody th{background:var(--soft);text-align:left;white-space:nowrap;}
+#stageMatrix tbody th a{font-size:11px;font-weight:400;color:var(--accent);text-decoration:none;display:block;margin-top:2px;}
+.stg{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:999px;margin-right:4px;letter-spacing:0;}
+.stg-in{border:1.5px solid var(--juice-coral);color:var(--juice-text);}    /* 內建：工具自己就會做 */
+.stg-plug{border:1.5px dashed var(--juice-berry);color:var(--juice-text);} /* 外掛：要另外裝 loader／plugin */
+.stg-na{border:1px solid var(--line);color:var(--sub);}                    /* 官方文件沒寫，不猜 */
+.evo-wrap{margin:14px 0 6px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px 6px 4px;overflow-x:auto;}
+.evo-wrap svg{display:block;min-width:820px;width:100%;height:auto;}
+.evo-wrap text{font-family:-apple-system,"Segoe UI","PingFang TC",sans-serif;fill:var(--ink,#2b2b2b);}
+.evo-old{fill:var(--card);stroke:var(--line);stroke-width:1.5;}            /* 舊做法 */
+.evo-new{fill:var(--card);stroke:var(--juice-coral);stroke-width:2.2;}     /* 新做法（Rust／原生） */
+.evo-sub{font-size:10.5px;fill:var(--sub) !important;}
+.evo-arrow{stroke:var(--juice-berry);stroke-width:2;}
+</style>
+
+<h4>a. 演進方向：四條線都往 Rust／原生程式碼走</h4>
+<p>先看方向，再看細節。左邊是舊做法，右邊（珊瑚色框）是 2023–2026 換上的新做法；箭頭上寫的是在哪個版本換掉。</p>
+<div class="evo-wrap">
+<svg viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="打包工具演進方向">
+ <defs><marker id="evoArrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" style="fill:var(--juice-berry)"/></marker></defs>
+ <text x="170" y="20" text-anchor="middle" font-size="12.5" font-weight="700">舊做法</text>
+ <text x="800" y="20" text-anchor="middle" font-size="12.5" font-weight="700">新做法（Rust／原生）</text>
+ <!-- 第 1 條：Vite -->
+ <rect class="evo-old" x="20" y="34" width="300" height="52" rx="9"/>
+ <text x="170" y="56" text-anchor="middle" font-size="12.5">Vite ≤7：兩個工具分工</text>
+ <text class="evo-sub" x="170" y="74" text-anchor="middle">esbuild（Go）transpile＋預打包；Rollup（JS）生產打包</text>
+ <line class="evo-arrow" x1="322" y1="60" x2="638" y2="60" marker-end="url(#evoArrow)"/>
+ <text x="480" y="52" text-anchor="middle" font-size="11.5">Vite 8（2026-03）</text>
+ <rect class="evo-new" x="640" y="34" width="320" height="52" rx="9"/>
+ <text x="800" y="56" text-anchor="middle" font-size="12.5">Rolldown＋Oxc 一套做完</text>
+ <text class="evo-sub" x="800" y="74" text-anchor="middle">parse、resolve、transpile、bundle、minify 共用同一套</text>
+ <!-- 第 2 條：Rollup -->
+ <rect class="evo-old" x="20" y="102" width="300" height="52" rx="9"/>
+ <text x="170" y="124" text-anchor="middle" font-size="12.5">Rollup 3：parser 是 acorn（JS）</text>
+ <text class="evo-sub" x="170" y="142" text-anchor="middle">有 acorn 設定選項</text>
+ <line class="evo-arrow" x1="322" y1="128" x2="638" y2="128" marker-end="url(#evoArrow)"/>
+ <text x="480" y="120" text-anchor="middle" font-size="11.5">Rollup 4.0（2023-10）</text>
+ <rect class="evo-new" x="640" y="102" width="320" height="52" rx="9"/>
+ <text x="800" y="124" text-anchor="middle" font-size="12.5">Rollup 4：SWC 為基礎的原生 parser</text>
+ <text class="evo-sub" x="800" y="142" text-anchor="middle">移除 acorn 選項；檔名 hash 改由 Rust 計算</text>
+ <!-- 第 3 條：Next.js -->
+ <rect class="evo-old" x="20" y="170" width="300" height="52" rx="9"/>
+ <text x="170" y="192" text-anchor="middle" font-size="12.5">Next.js 16 之前：webpack 是預設</text>
+ <text class="evo-sub" x="170" y="210" text-anchor="middle">Turbopack 要自己開</text>
+ <line class="evo-arrow" x1="322" y1="196" x2="638" y2="196" marker-end="url(#evoArrow)"/>
+ <text x="480" y="188" text-anchor="middle" font-size="11.5">Next.js 16.0</text>
+ <rect class="evo-new" x="640" y="170" width="320" height="52" rx="9"/>
+ <text x="800" y="192" text-anchor="middle" font-size="12.5">Turbopack 成為預設 bundler</text>
+ <text class="evo-sub" x="800" y="210" text-anchor="middle">Rust、增量計算；JS/TS/JSX 交給內建 SWC</text>
+ <!-- 第 4 條：Webpack -->
+ <rect class="evo-old" x="20" y="238" width="300" height="52" rx="9"/>
+ <text x="170" y="260" text-anchor="middle" font-size="12.5">Webpack 5 預設：hash 用 md4</text>
+ <text class="evo-sub" x="170" y="278" text-anchor="middle">minify 交給 minimizer 外掛</text>
+ <line class="evo-arrow" x1="322" y1="264" x2="638" y2="264" marker-end="url(#evoArrow)"/>
+ <text x="480" y="256" text-anchor="middle" font-size="11.5">開 experiments.futureDefaults</text>
+ <rect class="evo-new" x="640" y="238" width="320" height="52" rx="9"/>
+ <text x="800" y="260" text-anchor="middle" font-size="12.5">hash 改 xxhash64（v5.54.0 起支援）</text>
+ <text class="evo-sub" x="800" y="278" text-anchor="middle">v5.112.0 起 minify 改用 webpack 自家 terser 相容 minifier</text>
+</svg>
+</div>
+
+<h4>b. 五大工具 × 六個階段：每一格的核心是誰、內建還是外掛</h4>
+<p>列＝主軸圖上的階段，點列名下方的「↑ 主軸圖」會把上面說明框切到那一格。欄＝工具。標籤：<span class="stg stg-in">內建</span>工具自己就會做；<span class="stg stg-plug">外掛</span>要另外裝 loader 或 plugin；<span class="stg stg-na">文件沒寫</span>官方文件查不到，所以不填。</p>
+<table id="stageMatrix">
+<thead><tr><th>階段</th><th>Webpack 5</th><th>Rollup 4</th><th>Rolldown 1.x</th><th>Turbopack（Next.js 16）</th><th>Vite 8</th></tr></thead>
+<tbody>
+<tr><th><span class="term" tabindex="0" data-def="把原始碼文字讀成 AST（抽象語法樹），bundler 才能從樹上讀出 import。">Parser</span><a href="#ng-cap" onclick="ngShow('s2')">↑ 主軸圖第 2 格</a></th>
+ <td><span class="stg stg-in">內建</span>自己的 <code>JavascriptParser</code>（從內部 <code>./syntax</code> 取 parser）。⚠️ v5.113.0 的 package.json 裡，acorn 只列在 devDependencies</td>
+ <td><span class="stg stg-in">內建</span>以 SWC 為基礎的原生 parser（4.0.0 起取代 acorn）</td>
+ <td><span class="stg stg-in">內建</span>Oxc parser</td>
+ <td><span class="stg stg-in">內建</span>SWC</td>
+ <td><span class="stg stg-in">內建</span>Oxc（Vite 8 改用 Rolldown 與 Oxc 系列工具）</td></tr>
+<tr><th><span class="term" tabindex="0" data-def="把 import 的路徑字串（例如 'react'）找成磁碟上的實際檔案。">Resolver</span><a href="#ng-cap" onclick="ngShow('s2')">↑ 主軸圖第 2 格</a></th>
+ <td><span class="stg stg-in">內建</span><code>enhanced-resolve</code></td>
+ <td><span class="stg stg-in">內建</span>只解析相對路徑；<span class="stg stg-plug">外掛</span>要找 <code>node_modules</code> 得裝 <code>@rollup/plugin-node-resolve</code></td>
+ <td><span class="stg stg-in">內建</span>Oxc 提供的 resolver（<code>resolve</code> 選項設定）</td>
+ <td><span class="stg stg-in">內建</span>讀 tsconfig 的 <code>paths</code>；用 <code>resolveAlias</code>、<code>resolveExtensions</code> 調整。文件沒寫底層套件名</td>
+ <td><span class="stg stg-in">內建</span><code>resolve.alias</code> 等選項；<span class="stg stg-plug">外掛</span>進階解析寫 plugin 的 <code>resolveId</code> hook</td></tr>
+<tr><th><span class="term" tabindex="0" data-def="原始碼轉原始碼：把 TS、JSX transpile 成瀏覽器懂的 JS。">Transpiler</span><a href="#ng-cap" onclick="ngShow('s3')">↑ 主軸圖第 3 格</a></th>
+ <td><span class="stg stg-plug">外掛</span>loader：<code>ts-loader</code>（GitHub 在 TypeStrong 組織下）、<code>babel-loader</code>（GitHub 在 babel 組織下；webpack 官網標註它是<span class="term" tabindex="0" data-float data-def="webpack 官網的免責聲明：babel-loader 由社群成員維護，支援、安全政策、授權可能和 webpack 不同。意思是「出事找 Babel，不找 webpack」，不是「沒人管」。風險其實是所有 npm 套件都有的供應鏈風險。" data-link="https://webpack.js.org/loaders/babel-loader/" data-link-text="webpack 官網 babel-loader 頁（查證 2026-12-12）">社群維護</span>）</td>
+ <td>JSX：<span class="stg stg-in">內建</span>核心 <code>jsx</code> 選項（預設 false，遇到 JSX 就報錯）；TS：<span class="stg stg-plug">外掛</span><code>@rollup/plugin-typescript</code> 或 <code>@rollup/plugin-babel</code></td>
+ <td><span class="stg stg-in">內建</span>Oxc transformer（TS、JSX）</td>
+ <td><span class="stg stg-in">內建</span>SWC；Next.js 16 偵測到 Babel 設定檔就自動改用 Babel。型別檢查不歸 Turbopack 管</td>
+ <td><span class="stg stg-in">內建</span>Oxc Transformer（Vite 7 用 esbuild）</td></tr>
+<tr><th><span class="term" tabindex="0" data-def="把多個模組合併成少數幾個 chunk，並做 tree-shaking 與 code splitting。">Bundler</span><a href="#ng-cap" onclick="ngShow('s4')">↑ 主軸圖第 4 格</a></th>
+ <td><span class="stg stg-in">內建</span>webpack 本身</td>
+ <td><span class="stg stg-in">內建</span>Rollup 本身</td>
+ <td><span class="stg stg-in">內建</span>Rolldown 本身（相容 Rollup plugin API）</td>
+ <td><span class="stg stg-in">內建</span>Turbopack 本身：跨核心平行，結果快取到函式層級並存到磁碟</td>
+ <td>交給 Rolldown：生產打包與依賴預打包都是它（Vite 7 是 Rollup＋esbuild）</td></tr>
+<tr><th><span class="term" tabindex="0" data-def="壓縮：去空白、註解，縮短變數名，讓檔案變小。">Minifier</span><a href="#ng-cap" onclick="ngShow('s5')">↑ 主軸圖第 5 格</a></th>
+ <td><span class="stg stg-in">內建</span>production 模式 <code>optimization.minimize</code> 預設開，交給 minimizer 外掛；v5.112.0 起開 futureDefaults 改用自家 terser 相容 minifier</td>
+ <td><span class="stg stg-plug">外掛</span><code>@rollup/plugin-terser</code>。核心的 <code>output.compact</code> 只壓 Rollup 自己產生的包裝碼，不壓你的碼</td>
+ <td><span class="stg stg-in">內建</span><code>output.minify</code> 用 Oxc Minifier；預設 <code>'dce-only'</code>，只刪死碼、不壓縮</td>
+ <td><span class="stg stg-in">內建</span><code>turbopackMinify</code>：dev 預設關、build 預設開。<span class="stg stg-na">文件沒寫</span>用哪個 minifier；CSS 交給 Lightning CSS</td>
+ <td><span class="stg stg-in">內建</span>JS：Oxc Minifier（<code>build.minify</code> 預設 <code>'oxc'</code>）；CSS：Lightning CSS</td></tr>
+<tr><th><span class="term" tabindex="0" data-def="依檔案內容算出 content hash 放進檔名，內容一改檔名就變，瀏覽器快取自然失效。">Hasher</span><a href="#ng-cap" onclick="ngShow('s6')">↑ 主軸圖第 6 格</a></th>
+ <td><span class="stg stg-in">內建</span><code>output.hashFunction</code> 預設 md4；v5.54.0 起支援 xxhash64，開 futureDefaults 時預設用它</td>
+ <td><span class="stg stg-in">內建</span>4.0.0 起 hash 由 Rust 計算，輸出 URL-safe base64；<span class="stg stg-na">文件沒寫</span>演算法名稱</td>
+ <td><span class="stg stg-in">內建</span><code>hashCharacters</code> 預設 base64；<span class="stg stg-na">文件沒寫</span>演算法名稱</td>
+ <td><span class="stg stg-na">文件沒寫</span></td>
+ <td><span class="stg stg-na">文件沒寫</span></td></tr>
+<tr><th>出處</th>
+ <td class="fine"><a href="https://webpack.js.org/concepts/module-resolution/" target="_blank">module-resolution</a>、<a href="https://webpack.js.org/concepts/loaders/" target="_blank">loaders</a>、<a href="https://webpack.js.org/configuration/output/" target="_blank">output</a>、<a href="https://github.com/webpack/webpack/blob/main/package.json" target="_blank">package.json 5.113.0</a></td>
+ <td class="fine"><a href="https://rollupjs.org/migration/" target="_blank">migration</a>、<a href="https://rollupjs.org/configuration-options/" target="_blank">configuration-options</a>、<a href="https://rollupjs.org/troubleshooting/" target="_blank">troubleshooting</a>、<a href="https://github.com/rollup/rollup/blob/master/CHANGELOG.md" target="_blank">CHANGELOG 4.0.0</a></td>
+ <td class="fine"><a href="https://github.com/rolldown/rolldown" target="_blank">README</a>、<a href="https://rolldown.rs/reference/InputOptions.transform" target="_blank">transform</a>、<a href="https://rolldown.rs/reference/OutputOptions.minify" target="_blank">minify</a>、<a href="https://rolldown.rs/reference/OutputOptions.hashCharacters" target="_blank">hashCharacters</a></td>
+ <td class="fine"><a href="https://nextjs.org/docs/app/api-reference/turbopack" target="_blank">Turbopack API（2026-11-25）</a>、<a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack" target="_blank">next.config turbopack</a></td>
+ <td class="fine"><a href="https://vite.dev/blog/announcing-vite8" target="_blank">Vite 8 公告</a>、<a href="https://vite.dev/guide/migration" target="_blank">migration</a>、<a href="https://vite.dev/config/build-options" target="_blank">build-options</a>（文件 v8.4.2）</td></tr>
+</tbody>
+</table>
+<p class="fine">查證 2026-12-12。Webpack 的 minify 與 hashFunction 兩格，來自官方頁面的工具摘要，不是逐字讀到的原文；terser-webpack-plugin 頁面當天抓回來是空白頁。</p>
+<table>
+<thead><tr><th>「社群維護」常見的誤會</th><th>實際情況</th></tr></thead>
+<tbody>
+<tr><td>社群維護＝沒人管</td><td>babel-loader 的 GitHub 在 babel 組織下，最新正式版是 v10.1.1；ts-loader 的 GitHub 在 TypeStrong 組織下，2026-12-12 當天還發了 v10.0.0-rc.2 預覽版。兩者都有人在維護</td></tr>
+<tr><td>webpack 的免責聲明在說什麼</td><td>babel-loader 的支援、安全政策、授權可能和 webpack 不同，而且 webpack 團隊不負責維護它。出問題要找 Babel 那邊回報，不是找 webpack</td></tr>
+<tr><td>真正的風險在哪</td><td>供應鏈風險：任何 npm 套件被搶帳號或被植入惡意碼，都會跟著裝進專案。這個風險不分「官方」或「社群」</td></tr>
+<tr><td>webpack 是不是特別危險</td><td>不是。webpack 官網的 sass-loader 頁也掛著同一段「第三方、社群維護」免責聲明，但 sass-loader 的 GitHub 在 webpack 組織下。所以這段聲明是 loader 頁面的通用說法，不代表 webpack 的外掛比較危險</td></tr>
+<tr><td><span class="term" tabindex="0" data-float data-def="provenance＝來源出處（同一個字也用在藝術品的「流傳紀錄」）。套件在 GitHub Actions 或 GitLab CI/CD 的雲端機器上建置並發布時，npm 公開附上一份證明：這個版本是從哪個原始碼、用哪份建置指令做出來的，由 Sigstore 的公共伺服器簽章，並記進公開的透明帳本。發布指令是 npm publish --provenance（需要 npm CLI 9.5.0 以上）。" data-link="https://docs.npmjs.com/generating-provenance-statements" data-link-text="npm Docs：Generating provenance statements（2026-05-04 更新）">npm provenance</span> 是什麼、能證明什麼</td><td>是什麼：npm 公開附上的「出生證明」，寫明這個套件版本從哪個原始碼、用哪份建置指令、在哪個 CI 建置出來。<br>能證明：套件在哪裡建置、由誰發布；npm 文件說這能提高套件的供應鏈安全。<br>不能證明：原始碼本身沒有惡意。npm 文件明說，有 provenance 不保證套件沒有惡意程式碼</td></tr>
+</tbody>
+</table>
+
+<h4>c. 外掛生態：五個工具都有外掛，差在「常用步驟內建了多少」</h4>
+<p>上一個表說的是「外掛由誰維護」。接著比較每個工具的外掛介面。結論先講：Rolldown 和 Turbopack 也有外掛機制，只是 resolve、transpile、minify 這幾個常用步驟已經內建，所以這幾步不用另外裝套件。</p>
+<table>
+<thead><tr><th>工具</th><th>外掛介面</th><th>官方團隊維護的外掛</th><th>常用步驟要另外裝的</th></tr></thead>
+<tbody>
+<tr><td>Webpack 5</td><td>loader 與 plugin 兩種</td><td>例如 GitHub 在 webpack 組織下的 sass-loader；css-loader 已在 2026-08-28 封存，改走 webpack 原生 CSS</td><td>TS／JSX transpile 要裝 ts-loader 或 babel-loader</td></tr>
+<tr><td>Rollup 4</td><td>plugin API</td><td>rollup/plugins 這個 repo，Rollup 稱這些是日常使用必備的外掛</td><td>找 node_modules 要 node-resolve，TS 要 typescript 外掛，壓縮要 terser 外掛</td></tr>
+<tr><td>Rolldown 1.x</td><td>plugin API，幾乎完全相容 Rollup 外掛</td><td>4 個用 Rust 寫的內建外掛，例如 builtin:replace、builtin:inject</td><td>resolve、TS／JSX transpile、minify 都內建</td></tr>
+<tr><td>Turbopack</td><td>不支援 webpack plugin；只實作 webpack loader API 的核心子集；文件裡沒有 Turbopack 自己的 plugin API</td><td>文件沒寫</td><td>JS／TS／JSX 交給內建 SWC；需要時可在 turbopack.rules 掛 loader，例如 babel-loader、@svgr/webpack</td></tr>
+<tr><td>Vite 8</td><td>擴充 Rolldown 的 plugin 介面，很多 Rolldown／Rollup 外掛可直接用</td><td>官方外掛：@vitejs/plugin-react、@vitejs/plugin-vue 等，GitHub 在 vitejs 組織下</td><td>resolve、TS／JSX transpile、minify 內建；React 專案要 React Fast Refresh 得裝 @vitejs/plugin-react</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>選型理由這樣說</th><th>對不對</th></tr></thead>
+<tbody>
+<tr><td>「Rolldown 和 Turbopack 沒有外掛、全部內建」</td><td>不對。Rolldown 有和 Rollup 相容的 plugin API；Turbopack 支援 webpack loader 的子集</td></tr>
+<tr><td>「Rolldown 和 Turbopack 不用外掛，所以比較安全」</td><td>說太滿。內建只是讓 resolve、transpile、minify 這幾步少裝第三方套件；專案一旦需要額外功能，一樣要裝外掛。Vite 8 這幾步也內建了，所以這個理由不是 Rolldown 和 Turbopack 獨有</td></tr>
+<tr><td>「resolve、TS／JSX transpile、minify 這幾個常用步驟由打包工具內建，不必另裝 loader 或 plugin，相依套件少、出問題能找同一個團隊」</td><td>可以這樣說。有查到官方文件支撐，見第 b 節的「五大工具 × 六個階段」表</td></tr>
+</tbody>
+</table>
+<p class="fine">（出處：<a href="https://webpack.js.org/loaders/babel-loader/" target="_blank">webpack babel-loader 頁</a>、<a href="https://github.com/babel/babel-loader/releases" target="_blank">babel-loader releases</a>、<a href="https://github.com/TypeStrong/ts-loader/releases" target="_blank">ts-loader releases</a>、<a href="https://docs.npmjs.com/generating-provenance-statements" target="_blank">npm provenance（2026-05-04 更新）</a>、<a href="https://webpack.js.org/loaders/sass-loader/" target="_blank">webpack sass-loader 頁</a>、<a href="https://github.com/webpack/css-loader" target="_blank">css-loader repo（已封存）</a>、<a href="https://github.com/rollup/plugins" target="_blank">rollup/plugins</a>、<a href="https://rolldown.rs/apis/plugin-api" target="_blank">Rolldown Plugin API</a>、<a href="https://rolldown.rs/builtin-plugins/" target="_blank">Rolldown 內建外掛</a>、<a href="https://nextjs.org/docs/app/api-reference/turbopack" target="_blank">Turbopack（2026-11-25）</a>、<a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack" target="_blank">turbopack.rules（2026-12-04）</a>、<a href="https://vite.dev/plugins/" target="_blank">Vite 官方外掛</a>、<a href="https://vite.dev/guide/api-plugin" target="_blank">Vite Plugin API</a>；查證 2026-12-12。releases 頁沒顯示年份的部分不寫日期）</p>
+<!-- ===== /五大工具 × 六個階段 ===== -->
+
 <h3>3. ESLint vs Prettier(程式碼品質工具)</h3>
 <p>兩者解決的問題完全不同,常一起使用:</p>
 <ul>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>ESLint(靜態分析 Linting)</strong></mark> = 文法老師。關注程式碼<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">「品質」與潛在問題</mark>:語法錯誤、bad practice、潛在 bug、未使用變數等。規則高度可客製。</li>
 <li><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);"><strong>Prettier(格式化 Formatting)</strong></mark> = 美妝師。只關注<mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);">「外觀」</mark>:縮排、換行、括號、分號、單雙引號。規則極少、幾乎免設定、一鍵格式化。</li>
 </ul>
+<h4>ESLint 怎麼「看懂」程式碼：先呼叫 Parser，規則再走訪 AST；遇到 import 還要 Resolver</h4>
+<p>ESLint 本身不讀原始碼文字。ESLint 先呼叫 parser，把原始碼 parse 成 AST。每條規則再走訪 AST 的節點，做品質檢查。這跟 <span class="ll-src" data-link-to="#sec-graph">第 1 節 bundler 建相依圖</span>一樣，都要 Parser 加 Resolver 兩個角色。差別在產物：ESLint 只產出錯誤報告，不產出 bundle。</p>
+<div class="evo-wrap">
+<svg viewBox="0 0 980 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ESLint 檢查流程">
+ <defs><marker id="lintArrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" style="fill:var(--juice-berry)"/></marker></defs>
+ <!-- 上排：所有規則都走這條 -->
+ <rect class="evo-old" x="14" y="20" width="150" height="60" rx="9"/>
+ <text x="89" y="45" text-anchor="middle" font-size="12.5">原始碼 .js／.ts</text>
+ <text class="evo-sub" x="89" y="63" text-anchor="middle">ESLint 讀到一支檔</text>
+ <rect class="evo-new" x="200" y="20" width="200" height="60" rx="9"/>
+ <text x="300" y="42" text-anchor="middle" font-size="12.5">① Parser：Espree</text>
+ <text class="evo-sub" x="300" y="58" text-anchor="middle">基於 Acorn，ESLint 預設 parser</text>
+ <text class="evo-sub" x="300" y="72" text-anchor="middle">TS 改用 @typescript-eslint/parser</text>
+ <rect class="evo-old" x="436" y="20" width="160" height="60" rx="9"/>
+ <text x="516" y="45" text-anchor="middle" font-size="12.5">AST</text>
+ <text class="evo-sub" x="516" y="63" text-anchor="middle">ESTree 格式（含 JSX 擴充）</text>
+ <rect class="evo-old" x="632" y="20" width="334" height="60" rx="9"/>
+ <text x="799" y="42" text-anchor="middle" font-size="12.5">② 規則走訪節點（visitor）</text>
+ <text class="evo-sub" x="799" y="58" text-anchor="middle">ESLint 往下走訪樹時，</text>
+ <text class="evo-sub" x="799" y="72" text-anchor="middle">遇到規則登記的節點類型就呼叫該規則</text>
+ <line class="evo-arrow" x1="164" y1="50" x2="198" y2="50" marker-end="url(#lintArrow)"/>
+ <line class="evo-arrow" x1="400" y1="50" x2="434" y2="50" marker-end="url(#lintArrow)"/>
+ <line class="evo-arrow" x1="596" y1="50" x2="630" y2="50" marker-end="url(#lintArrow)"/>
+ <!-- 下排：只有 import 相關規則才走 -->
+ <line class="evo-arrow" x1="799" y1="80" x2="799" y2="118" marker-end="url(#lintArrow)"/>
+ <text class="evo-sub" x="808" y="104">遇到 import 節點</text>
+ <rect class="evo-old" x="632" y="120" width="334" height="70" rx="9"/>
+ <text x="799" y="142" text-anchor="middle" font-size="12.5">③ eslint-plugin-import 的規則</text>
+ <text class="evo-sub" x="799" y="160" text-anchor="middle">例如 import/no-unresolved：</text>
+ <text class="evo-sub" x="799" y="174" text-anchor="middle">確認 import 的模組在檔案系統上找得到</text>
+ <line class="evo-arrow" x1="630" y1="155" x2="598" y2="155" marker-end="url(#lintArrow)"/>
+ <rect class="evo-new" x="296" y="120" width="300" height="70" rx="9"/>
+ <text x="446" y="142" text-anchor="middle" font-size="12.5">④ Resolver：import/resolver 設定</text>
+ <text class="evo-sub" x="446" y="160" text-anchor="middle">預設 Node resolver（eslint-import-resolver-node）</text>
+ <text class="evo-sub" x="446" y="174" text-anchor="middle">TS 路徑別名改用 eslint-import-resolver-typescript</text>
+ <line class="evo-arrow" x1="294" y1="155" x2="246" y2="155" marker-end="url(#lintArrow)"/>
+ <rect class="evo-old" x="14" y="120" width="230" height="70" rx="9"/>
+ <text x="129" y="148" text-anchor="middle" font-size="12.5">找不到 → 回報錯誤</text>
+ <text class="evo-sub" x="129" y="166" text-anchor="middle">只產出報告，不改檔、不產出 bundle</text>
+</svg>
+</div>
+<table>
+<thead><tr><th>角色</th><th>bundler 建相依圖（第 1 節）</th><th>ESLint ＋ eslint-plugin-import</th></tr></thead>
+<tbody>
+<tr><td>Parser</td><td>Rollup 4 用 SWC 原生 parser、Rolldown 用 Oxc parser</td><td>預設 Espree（基於 Acorn）；TS 專案換 @typescript-eslint/parser</td></tr>
+<tr><td>Parser 產物</td><td>AST，bundler 從 AST 讀出 import 的路徑字串</td><td>ESTree 格式的 AST，規則走訪它的節點</td></tr>
+<tr><td>Resolver</td><td>webpack 用 enhanced-resolve；Rollup 要 @rollup/plugin-node-resolve 才找得到 node_modules</td><td>import/resolver 設定；預設 Node resolver，TS 用 eslint-import-resolver-typescript</td></tr>
+<tr><td>另一個 parser 設定</td><td>無</td><td>import/parsers：讓 eslint-plugin-import 解析「被 import 的那支檔」時，改用指定的 parser（例如 .ts、.tsx 用 @typescript-eslint/parser）</td></tr>
+<tr><td>最後產物</td><td>bundle（dist/ 裡的檔案）</td><td>錯誤報告；不產出 bundle</td></tr>
+</tbody>
+</table>
+<p class="fine">（出處：<a href="https://github.com/eslint/js/tree/main/packages/espree" target="_blank">Espree README</a>、<a href="https://eslint.org/docs/latest/use/configure/parser" target="_blank">ESLint Configure a Parser</a>、<a href="https://eslint.org/docs/latest/extend/custom-rules" target="_blank">ESLint Custom Rules</a>（文件 v10.17.0）、<a href="https://github.com/import-js/eslint-plugin-import" target="_blank">eslint-plugin-import README</a>、<a href="https://github.com/import-js/eslint-plugin-import/blob/main/docs/rules/no-unresolved.md" target="_blank">no-unresolved</a>、<a href="https://github.com/import-js/eslint-import-resolver-typescript" target="_blank">eslint-import-resolver-typescript</a>；查證 2026-12-12）</p>
 <p><code>.eslintrc.json</code> 是 ESLint 的設定檔,定義風格(分號、引號)、潛在錯誤規則、執行環境(瀏覽器 / Node)。<mark style="background: #D2B3FFA6;color: oklch(0.22 0.03 260);"><strong>rc = Run Commands</strong></mark>,源自 Unix/Linux(如 <code>.bashrc</code>):程式啟動時自動讀取並執行此檔的設定。</p>
 <h3>4. React Developer Tools</h3>
 <p>瀏覽器擴充功能,像 React 網站的「X 光機」:</p>
@@ -334,7 +538,7 @@ ul,ol{margin:8px 0 8px 4px;}
 <h3>5. Parser「名牌」整理</h3>
 <p><strong>JS/TS 四大名牌:</strong></p>
 <ul>
-<li><mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);"><strong>Acorn(橡實)</strong></mark>:JS 界最流行的輕量解析器,Webpack、Rollup、ESLint 底層預設都用它,快又小。</li>
+<li><mark style="background: #FFF3A3A6;color: oklch(0.22 0.03 260);"><strong>Acorn(橡實)</strong></mark>:JS 界最流行的輕量解析器,Webpack、Rollup、ESLint 底層預設都用它,快又小。<br>⚠️ 更正（2026-12-12 查證）：ESLint 的預設 parser Espree 仍基於 Acorn。Rollup 4.0 起改用以 SWC 為基礎的原生 parser。webpack 5.113.0 的 package.json 裡，acorn 只列在 devDependencies，parser 由內部的 <code>JavascriptParser</code> 負責。各工具現況見上面的「五大工具 × 六個階段」表。</li>
 <li><strong>@babel/parser(原 Babylon)</strong>:Babel 團隊維護,寫 JSX 或實驗階段語法一定用到,基於 Acorn 改寫。</li>
 <li><strong>Esprima</strong>:經典老牌,早期工具基石(早期 ESLint),教科書級。</li>
 <li><strong>SWC / Biome(Rust)</strong>:現代為求極速用 Rust 重寫,SWC 為代表,Next.js 內部使用。</li>
