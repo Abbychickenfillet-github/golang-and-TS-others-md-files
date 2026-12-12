@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hover 提示框兩種做法：CSS ::after＋attr() 與 JS 浮動卡片、overflow 裁切、tabindex</title>
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<link rel="stylesheet" href="../../assets/notes.css">
+<style>
+/* 主軸圖外框：底色用頁面變數，深色模式也不刺眼 */
+.fig-wrap{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 8px 6px;margin:14px 0;overflow-x:auto;}
+/* 切換按鈕列 */
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;}
+.seg button{font-family:inherit;font-size:.9rem;padding:7px 14px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;}
+.seg button.on{border-color:var(--juice-coral);color:var(--juice-text);font-weight:700;}
+/* SVG 內各種框的樣式：用 class 才能吃到 CSS 變數 */
+.n-box{fill:var(--card);stroke:var(--line);stroke-width:1.5;}
+.n-hot{fill:var(--card);stroke:var(--juice-coral);stroke-width:2.4;}
+.n-clip{fill:none;stroke:var(--juice-coral);stroke-width:2;stroke-dasharray:7 5;}
+.n-tip{fill:oklch(0.32 0.04 165);}
+.n-cut{fill:color-mix(in srgb,var(--card) 70%,transparent);}
+.n-line{stroke:var(--sub);stroke-width:1.4;fill:none;}
+.n-txt{font-size:12.5px;fill:var(--ink);font-family:-apple-system,"Segoe UI","PingFang TC",sans-serif;}
+.n-sub{font-size:11px;fill:var(--sub);font-family:-apple-system,"Segoe UI","PingFang TC",sans-serif;}
+.n-tiptxt{font-size:11.5px;fill:oklch(0.96 0.01 165);font-family:-apple-system,"Segoe UI","PingFang TC",sans-serif;}
+.n-red{font-size:12px;fill:var(--juice-text);font-weight:700;font-family:-apple-system,"Segoe UI","PingFang TC",sans-serif;}
+/* 路線 A／B 只顯示其中一組 */
+#mainFig.show-a .only-b{display:none;}
+#mainFig.show-b .only-a{display:none;}
+/* 實驗台：故意做一個會裁切的表格 */
+.lab table{display:block;overflow-x:auto;margin-top:46px;}
+.lab.no-clip table{overflow:visible;}
+.cap{margin:8px 0 2px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--juice-coral);border-radius:10px;font-size:.92rem;line-height:1.7;}
+.focus-demo span{margin-right:18px;}
+.focus-demo .term:focus{outline:2px solid var(--juice-coral);outline-offset:3px;}
+details.q{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0;background:var(--card);}
+details.q summary{cursor:pointer;font-weight:600;}
+</style>
+</head>
+<body><div class="wrap">
+
+<header class="hero">
+<h1>hover 提示框兩種做法：CSS ::after＋attr() 與 JS 浮動卡片、overflow 裁切、tabindex</h1>
+<div class="meta">更新：2026-12-12</div>
+<div class="pills">
+ <span class="pill">提示框被表格裁掉</span>
+ <span class="pill">z-index 救不了裁切</span>
+ <span class="pill">卡片掛到 body 才不被切</span>
+ <span class="pill term" tabindex="0" data-float data-def="CSS 函式，讀出元素某個屬性的值。寫在 ::after 的 content 裡，就能把 data-def 的文字顯示出來。" data-link="https://developer.mozilla.org/en-US/docs/Web/CSS/attr" data-link-text="MDN：attr()">attr()</span>
+ <span class="pill term" tabindex="0" data-float data-def="偽元素：CSS 在元素內容的最後面，多畫出一個「最後一個子元素」。它不在 HTML 裡，是 CSS 畫出來的。" data-link="https://developer.mozilla.org/en-US/docs/Web/CSS/::after" data-link-text="MDN：::after">::after</span>
+ <span class="pill term" tabindex="0" data-float data-def="HTML 自訂資料屬性。data-def 寫在標籤上；JS 用 el.dataset.def 讀，CSS 用 attr(data-def) 讀。" data-link="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/data-*" data-link-text="MDN：data-*">data-* attribute（自訂資料屬性）</span>
+ <span class="pill term" tabindex="0" data-float data-def="讓元素可以被鍵盤 Tab 鍵選到（取得焦點）。0＝照文件順序可以 Tab 到；-1＝只能用 JS 叫焦點，Tab 跳過它。" data-link="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex" data-link-text="MDN：tabindex">tabindex</span>
+ <span class="pill term" tabindex="0" data-float data-def="監聽器只掛在上層（例如 document）一次，靠事件往上傳，接住所有子元素的事件；之後才動態產生的元素也有效。" data-link="https://dom.spec.whatwg.org/#introduction-to-dom-events" data-link-text="DOM Standard §2.1">event delegation（事件委派）</span>
+</div>
+</header>
+
+<p><b>遇到的問題：</b>在 03 打包篇的「五大工具 × 六個階段」表格裡，把滑鼠移到列名「Parser」上，說明提示框的上半段被表格切掉，看不完整。這篇說明為什麼會被切、調 z-index 為什麼沒用，以及筆記庫用哪兩種方式做提示框。</p>
+
+<h2 id="s1">1. 主軸圖：提示框住在哪裡，決定它會不會被切</h2>
+<p class="bridge">先回答「掛在 body 底下」是什麼意思。網頁是一棵 DOM 樹，每個元素都有一個「住址」（它的父元素是誰）。被切的關鍵在於：提示框住在表格裡面，還是住在表格外面。</p>
+<div class="seg">
+ <button id="btnA" class="on" onclick="pickRoute('a')">路線 A：CSS ::after（住在表格裡）</button>
+ <button id="btnB" onclick="pickRoute('b')">路線 B：JS 卡片（掛在 body 底下）</button>
+</div>
+<div class="fig-wrap">
+<svg id="mainFig" class="show-a" viewBox="0 0 980 360" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:100%" role="img" aria-label="提示框在 DOM 樹中的位置與畫面裁切">
+ <!-- 左半：DOM 樹（住址） -->
+ <text class="n-red" x="20" y="22">左：DOM 樹（每個元素住在哪裡）</text>
+ <rect class="n-box" x="20" y="36" width="90" height="30" rx="7"/><text class="n-txt" x="65" y="56" text-anchor="middle">body</text>
+ <path class="n-line" d="M65 66 V96 H110"/>
+ <rect class="n-hot" x="110" y="82" width="200" height="30" rx="7"/><text class="n-txt" x="210" y="102" text-anchor="middle">table（overflow-x:auto）</text>
+ <path class="n-line" d="M160 112 V142 H190"/>
+ <rect class="n-box" x="190" y="128" width="80" height="30" rx="7"/><text class="n-txt" x="230" y="148" text-anchor="middle">tr</text>
+ <path class="n-line" d="M230 158 V188 H260"/>
+ <rect class="n-box" x="260" y="174" width="80" height="30" rx="7"/><text class="n-txt" x="300" y="194" text-anchor="middle">th</text>
+ <path class="n-line" d="M300 204 V234 H330"/>
+ <rect class="n-box" x="330" y="220" width="110" height="30" rx="7"/><text class="n-txt" x="385" y="240" text-anchor="middle">span.term</text>
+ <!-- 路線 A：::after 是 span 的子元素，住在表格裡 -->
+ <g class="only-a">
+  <path class="n-line" d="M385 250 V280 H415"/>
+  <rect class="n-hot" x="415" y="266" width="90" height="30" rx="7"/><text class="n-txt" x="460" y="286" text-anchor="middle">::after</text>
+  <text class="n-red" x="130" y="320">::after 是 span 的最後一個子元素</text>
+  <text class="n-sub" x="130" y="338">所以它跟著 span 住在 table 裡面，受 table 的裁切框管</text>
+ </g>
+ <!-- 路線 B：div.tipcard 是 body 的子元素，跟 table 是兄弟 -->
+ <g class="only-b">
+  <path class="n-line" d="M65 66 V316 H110"/>
+  <rect class="n-hot" x="110" y="302" width="150" height="30" rx="7"/><text class="n-txt" x="185" y="322" text-anchor="middle">div.tipcard</text>
+  <text class="n-red" x="275" y="314">JS 執行 document.body.appendChild(卡片)</text>
+  <text class="n-sub" x="275" y="332">卡片的父元素是 body，跟 table 是兄弟，不在 table 裡</text>
+ </g>
+ <!-- 中間分隔線 -->
+ <line x1="560" y1="20" x2="560" y2="345" stroke="var(--line)" stroke-dasharray="4 4"/>
+ <!-- 右半：畫面（實際看到什麼） -->
+ <text class="n-red" x="590" y="22">右：畫面（實際看到什麼）</text>
+ <!-- 表格與它的裁切框 -->
+ <rect class="n-box" x="600" y="150" width="350" height="150" rx="4"/>
+ <rect class="n-clip" x="600" y="150" width="350" height="150" rx="4"/>
+ <text class="n-sub" x="610" y="292">紅虛線＝table 的裁切框（overflow-x:auto）</text>
+ <line x1="600" y1="190" x2="950" y2="190" stroke="var(--line)"/>
+ <text class="n-txt" x="620" y="175">階段</text><text class="n-txt" x="760" y="175">Webpack 5</text>
+ <text class="n-txt" x="620" y="215" style="text-decoration:underline dotted">Parser</text>
+ <!-- 路線 A：提示框冒出裁切框外的部分被切掉 -->
+ <g class="only-a">
+  <rect class="n-tip" x="600" y="110" width="250" height="92" rx="8"/>
+  <rect class="n-cut" x="598" y="60" width="256" height="90"/>
+  <text class="n-tiptxt" x="612" y="170">bundler 才能從</text>
+  <text class="n-tiptxt" x="612" y="190">樹上讀出 import。</text>
+  <text class="n-red" x="610" y="80">✂ 超出裁切框的上半段看不到</text>
+  <text class="n-sub" x="610" y="98">z-index 只管上下疊的順序，管不了裁切</text>
+ </g>
+ <!-- 路線 B：卡片在裁切框外，完整顯示 -->
+ <g class="only-b">
+  <rect class="n-tip" x="600" y="60" width="300" height="80" rx="8"/>
+  <text class="n-tiptxt" x="614" y="84">Parser</text>
+  <text class="n-tiptxt" x="614" y="104">把原始碼文字讀成 AST（抽象語法樹），</text>
+  <text class="n-tiptxt" x="614" y="122">bundler 才能從樹上讀出 import。</text>
+  <text class="n-sub" x="610" y="52">卡片用 position:fixed，依 Parser 的座標放到它旁邊</text>
+ </g>
+</svg>
+</div>
+<div class="cap" id="cap">路線 A：提示框是 CSS 畫出來的 <code>::after</code>。它是 <code>span.term</code> 的子元素，所以住在 <code>table</code> 裡。<code>table</code> 設了 <code>overflow-x:auto</code>，超出表格邊界的內容都被切掉。</div>
+
+<h2 id="s2">2. 路線 A：純 CSS，沒有事件監聽器</h2>
+<p class="bridge">主軸圖的路線 A 沒有任何 JS。滑鼠移上去會出現提示框，靠的是 CSS 的 <code>:hover</code> 狀態，不是監聽器。</p>
+<table>
+<thead><tr><th>步驟</th><th>誰做</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 存值</th><td>HTML</td><td><code>data-def="說明文字"</code> 把說明存在 span 標籤上</td></tr>
+<tr><th scope="row">2. 先畫好、藏起來</th><td>CSS <code>.term::after</code></td><td><code>content: attr(data-def)</code> 讀出 data-def 的值，畫成 span 的最後一個子元素；<code>opacity:0</code> 先藏起來</td></tr>
+<tr><th scope="row">3. 滑鼠移上去</th><td>瀏覽器</td><td>瀏覽器自己判斷滑鼠在 span 上，讓 <code>:hover</code> 選擇器成立</td></tr>
+<tr><th scope="row">4. 顯示</th><td>CSS <code>.term:hover::after</code></td><td>把 <code>opacity</code> 改成 1，提示框就出現</td></tr>
+</tbody>
+</table>
+<pre><code class="language-css">/* 路線 A：assets/notes.css 的簡化版 */
+.term { position: relative; }          /* 讓 ::after 以 span 為定位基準 */
+.term::after {
+  content: attr(data-def);             /* 讀出 span 上 data-def 屬性的值，當成要顯示的文字 */
+  position: absolute;                  /* 脫離文字排列，自由定位 */
+  bottom: 140%;                        /* 放在 span 的上方 */
+  opacity: 0;                          /* 先透明，看不到 */
+  z-index: 50;                         /* 疊在其他內容上面；但管不了 table 的裁切 */
+}
+.term:hover::after,                    /* 滑鼠在 span 上時 */
+.term:focus::after {                   /* 或用 Tab 鍵選到 span 時 */
+  opacity: 1;                          /* 變成看得到 */
+}</code></pre>
+<p>容易搞混的一段：03 打包篇裡的 <code>.spoiler::after{content:"　點此看答案　"}</code>，也是 <code>::after</code> 加 <code>content</code>，但它不是 <code>attr()</code>。</p>
+<table>
+<thead><tr><th>比較</th><th><code>.spoiler::after</code>（03 打包篇的點擊看答案）</th><th><code>.term::after</code>（提示框）</th></tr></thead>
+<tbody>
+<tr><th scope="row">content 寫什麼</th><td>固定字串 <code>"　點此看答案　"</code></td><td><code>attr(data-def)</code></td></tr>
+<tr><th scope="row">每個元素顯示的字</th><td>全部一樣，因為字直接寫在 CSS 裡</td><td>每個詞不一樣，因為字從各自標籤上的 data-def 讀出來</td></tr>
+<tr><th scope="row">寫在哪</th><td>03 打包篇自己的 <code>&lt;style&gt;</code></td><td>共用的 <code>assets/notes.css</code> 第 3 節</td></tr>
+</tbody>
+</table>
+<p class="fine">（<code>attr()</code> 用在 <code>content</code> 以外的屬性還是實驗性質；<code>::after</code> 是被選元素的最後一個子元素。出處：<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/attr" target="_blank">MDN attr()</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/::after" target="_blank">MDN ::after</a>）</p>
+
+<h2 id="s3">3. 為什麼被切：overflow-x:auto 會變成裁切框</h2>
+<p class="bridge">路線 A 的提示框住在表格裡。所以要看表格對「超出自己邊界的內容」怎麼處理。</p>
+<table>
+<thead><tr><th>CSS 規則</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>table{display:block;overflow-x:auto}</code></th><td>筆記庫的 <code>note-theme.css</code> 這樣設，是為了讓太寬的表格出現左右捲軸</td></tr>
+<tr><th scope="row">只寫 overflow-x，overflow-y 呢</th><td>overflow-y 本來是 visible；但只要另一個方向不是 visible 或 clip，visible 就會變成 auto。所以上下方向也一起變成裁切</td></tr>
+<tr><th scope="row">auto 對超出的內容做什麼</th><td>超出元素 padding box 的內容被切掉</td></tr>
+<tr><th scope="row">z-index 能不能救</th><td>不能。z-index 決定的是「誰疊在誰上面」；提示框被切，是因為它住在裁切框裡，不是被別人蓋住</td></tr>
+</tbody>
+</table>
+<p class="fine">（出處：<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/overflow" target="_blank">MDN overflow</a>（2026-11-16）、<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/z-index" target="_blank">MDN z-index</a>。MDN 的 z-index 頁沒有直接寫「z-index 無法跳出 overflow 裁切」，這一列是由「auto 會切掉超出 padding box 的內容」推出來的，下面實驗台可以親手驗證）</p>
+
+<h3 id="lab">實驗台：自己 hover 看看</h3>
+<p>下面這張表照筆記庫一樣設了 <code>overflow-x:auto</code>。把滑鼠移到兩個詞上比較，再勾選「拿掉裁切」看看差別。</p>
+<label><input type="checkbox" id="noClip" onchange="toggleClip(this.checked)"> 拿掉裁切（把這張表改成 overflow:visible）</label>
+<div class="lab" id="lab">
+<table data-no-compare>
+<thead><tr><th>做法</th><th>試試看</th></tr></thead>
+<tbody>
+<tr><th scope="row">路線 A</th><td><span class="term" tabindex="0" data-def="我是 CSS ::after 畫的提示框，住在這張表格裡，所以上半段會被表格切掉。">CSS 提示框</span></td></tr>
+<tr><th scope="row">路線 B</th><td><span class="term" tabindex="0" data-float data-def="我是 JS 產生的卡片，掛在 body 底下，不在這張表格裡，所以不會被切。">JS 卡片（data-float）</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="s4">4. 路線 B：JS 卡片，用的是事件監聽器</h2>
+<p class="bridge">路線 A 被切，是因為提示框住在表格裡。所以路線 B 的做法是：讓卡片住到表格外面。CSS 偽元素做不到這件事，因為 <code>::after</code> 一定是 span 的子元素。要靠 JS 建立一個真正的 div，再搬到 body 底下。</p>
+<p>它用的是事件監聽器，而且是「事件委派」：監聽器不掛在每個 span 上，只在 <code>document</code> 上掛一個。滑鼠移到某個 span 時，<code>mouseover</code> 事件會沿著 DOM 樹往上傳，傳到 document 時被這個監聽器接住。<span class="fine">（DOM 標準：事件的 bubbles 為 true 時，會呼叫祖先元素上的監聽器。<a href="https://dom.spec.whatwg.org/#introduction-to-dom-events" target="_blank">DOM Standard §2.1</a>）</span></p>
+<pre><code class="language-js">// 路線 B：assets/notes.js 的 initTermLinks() 簡化版
+
+/**
+ * 滑鼠移到有 data-float 的 .term 上時，建立卡片並掛到 body 底下
+ * @param {HTMLElement} el 滑鼠底下那個 span.term
+ * @returns {void} 沒有回傳值，直接改畫面
+ */
+function show(el) {
+  var card = document.createElement('div');      // 建立一個真正的 div 元素（還沒放進網頁）
+  card.className = 'tipcard tiphover';           // 套用卡片樣式；.tiphover 的 z-index 是 10000
+  card.textContent = el.dataset.def;             // 讀 data-def：dataset 會去掉 data- 前綴，所以 data-def 變成 dataset.def
+  document.body.appendChild(card);               // 關鍵：放進 body，成為 body 的子元素，跟 table 是兄弟
+  var r = el.getBoundingClientRect();            // 量出 span 在視窗裡的座標（上、下、左、右）
+  card.style.left = r.left + 'px';               // 卡片的左邊對齊 span 的左邊
+  card.style.top = (r.bottom + 6) + 'px';        // 卡片放在 span 下方 6px
+}
+
+// 事件委派：只在 document 掛一個監聽器
+document.addEventListener('mouseover', function (e) {   // e 是事件物件，e.target 是滑鼠實際碰到的元素
+  var t = e.target.closest('.term[data-float]');        // 從碰到的元素往上找最近的 .term[data-float]，找不到是 null
+  if (t) show(t);                                       // 找到了才建立卡片
+});</code></pre>
+<table>
+<thead><tr><th>比較</th><th>路線 A：CSS ::after</th><th>路線 B：JS 卡片</th></tr></thead>
+<tbody>
+<tr><th scope="row">怎麼讀 data-def</th><td>CSS <code>attr(data-def)</code></td><td>JS <code>el.dataset.def</code></td></tr>
+<tr><th scope="row">怎麼知道滑鼠移上來</th><td>CSS <code>:hover</code> 選擇器，不用監聽器</td><td><code>document</code> 上的 <code>mouseover</code> 監聽器（事件委派）</td></tr>
+<tr><th scope="row">提示框住在哪</th><td>span 的子元素，跟著住在表格裡</td><td>body 的子元素，不在表格裡</td></tr>
+<tr><th scope="row">會被 overflow 容器切掉嗎</th><td>會</td><td>不會</td></tr>
+<tr><th scope="row">能放連結嗎</th><td>不能，::after 只能放文字</td><td>能，卡片是真的元素，可以放 &lt;a&gt;</td></tr>
+<tr><th scope="row">筆記庫怎麼選</th><td>沒寫 data-float 的 .term</td><td>加了 data-float、data-link 或 data-img 的 .term</td></tr>
+</tbody>
+</table>
+<p class="fine">（出處：本 repo 的 <code>assets/notes.js</code> 的 initTermLinks()、<code>assets/notes.css</code> 第 3 節；<a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/dataset" target="_blank">MDN dataset</a>：去掉 data- 前綴，其餘從 kebab-case 轉成 camelCase）</p>
+
+<h2 id="s5">5. tabindex：讓鍵盤也能看到提示框</h2>
+<p class="bridge">前面都在講滑鼠。可是用鍵盤瀏覽的人沒有 hover。所以 CSS 另外寫了 <code>.term:focus::after</code>：用 Tab 鍵選到這個詞時，也顯示提示框。問題是 span 本來不能被 Tab 鍵選到，tabindex 就是用來解決這件事。</p>
+<table>
+<thead><tr><th>tabindex 的值</th><th>意思</th><th>筆記庫怎麼用</th></tr></thead>
+<tbody>
+<tr><th scope="row">0</th><td>可以用 Tab 鍵選到，順序照它在文件裡的位置（排在正數之後）</td><td><code>.term</code> 都寫 <code>tabindex="0"</code></td></tr>
+<tr><th scope="row">負數（通常 -1）</th><td>Tab 鍵跳過它；但 JS 可以用 <code>el.focus()</code> 叫它取得焦點</td><td>沒有用到</td></tr>
+<tr><th scope="row">正數（1、2、3…）</th><td>用數字自訂 Tab 的順序</td><td>不用；MDN 建議只用 0 和 -1</td></tr>
+</tbody>
+</table>
+<p>試試看：先點一下這行文字的空白處，再按 Tab 鍵。有 tabindex 的詞會出現珊瑚色外框，同時顯示提示框；沒有 tabindex 的詞會被跳過。</p>
+<p class="focus-demo">
+ <span class="term" tabindex="0" data-def="我有 tabindex=&quot;0&quot;，Tab 鍵可以選到我，選到時 :focus 成立，提示框就出現。">有 tabindex</span>
+ <span class="term" data-def="我沒有 tabindex，Tab 鍵選不到我，只有滑鼠 hover 才看得到提示框。">沒有 tabindex</span>
+</p>
+<p class="fine">（出處：<a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex" target="_blank">MDN tabindex</a>（2026-04-17）、<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/:focus" target="_blank">MDN :focus</a>（2026-10-14）：使用者點擊或用 Tab 鍵選到元素時觸發）</p>
+
+<h2 id="quiz">6. 自我測驗</h2>
+<details class="q"><summary>是非：把 .term::after 的 z-index 調到 9999，就不會被 overflow-x:auto 的表格切掉。</summary><p>錯。z-index 只決定上下疊的順序。提示框住在表格的裁切框裡，超出 padding box 的部分一樣被切。</p></details>
+<details class="q"><summary>填空：data-def 在 CSS 用 ＿＿＿ 讀，在 JS 用 ＿＿＿ 讀。</summary><p><code>attr(data-def)</code>；<code>el.dataset.def</code>。</p></details>
+<details class="q"><summary>是非：路線 A 的提示框是靠 addEventListener('mouseover') 顯示的。</summary><p>錯。路線 A 是純 CSS，靠 <code>:hover</code> 與 <code>:focus</code> 選擇器。用監聽器的是路線 B。</p></details>
+<details class="q"><summary>申論：為什麼「把卡片掛在 body 底下」就不會被表格切掉？</summary><p>參考答案：裁切框只管自己的子孫元素。卡片用 <code>document.body.appendChild</code> 放進 body，它的父元素是 body，跟 table 是兄弟，不是 table 的子孫，所以 table 的 overflow 管不到它。</p></details>
+
+<h2 id="related">7. 相關筆記</h2>
+<p>
+ <a href="../../編譯與打包-學習路徑/03-前端開發工具-【打包buildtime】Lint與Parser相依、5個打包工具比較-互動版.html#stageMatrix">03 打包篇的「五大工具 × 六個階段」表</a>：被切掉的就是這張表的列名提示框，加 <code>data-float</code> 就能修。<br>
+ <a href="../html-basics/abbr元素-縮寫與acronym的差異-title屬性怎麼被看見-互動版.html">abbr 元素與 title 屬性</a>：瀏覽器原生 <code>title</code> 提示框的限制，所以筆記庫改用 <code>.term</code>。<br>
+ <a href="文字溢出與容器排版-i18n英文變長-斷行策略-flex收縮與overflow陷阱-互動版.html">文字溢出與 overflow 陷阱</a>：overflow 的另一個常見問題。
+</p>
+
+<h2 id="sources">8. 資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">attr()</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/attr" target="_blank">MDN attr()</a></td><td class="fine">頁面更新 2026-11-10；查證 2026-12-12</td></tr>
+<tr><th scope="row">::after</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/::after" target="_blank">MDN ::after</a></td><td class="fine">頁面更新 2026-04-17；查證 2026-12-12</td></tr>
+<tr><th scope="row">overflow 的 visible 變 auto、auto 裁切</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/overflow" target="_blank">MDN overflow</a></td><td class="fine">頁面更新 2026-11-16；查證 2026-12-12</td></tr>
+<tr><th scope="row">z-index</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/z-index" target="_blank">MDN z-index</a></td><td class="fine">頁面更新 2026-07-21；頁面沒寫與 overflow 的關係</td></tr>
+<tr><th scope="row">tabindex、:focus</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/tabindex" target="_blank">MDN tabindex</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/:focus" target="_blank">MDN :focus</a></td><td class="fine">2026-04-17、2026-10-14；查證 2026-12-12</td></tr>
+<tr><th scope="row">data-*、dataset</th><td class="fine"><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/data-*" target="_blank">MDN data-*</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/dataset" target="_blank">MDN dataset</a></td><td class="fine">2026-08-27、2025-11-13；查證 2026-12-12</td></tr>
+<tr><th scope="row">事件往祖先傳（冒泡）</th><td class="fine"><a href="https://dom.spec.whatwg.org/#introduction-to-dom-events" target="_blank">WHATWG DOM Standard §2.1</a></td><td class="fine">Living Standard，Last Updated 2026-12-12</td></tr>
+<tr><th scope="row">筆記庫的實作</th><td class="fine">本 repo 的 assets/notes.css 第 3 節、assets/notes.js 的 initTermLinks()</td><td class="fine">讀取 2026-12-12</td></tr>
+</tbody>
+</table>
+
+</div>
+<script>
+/**
+ * 切換主軸圖顯示路線 A 或路線 B，並更新按鈕狀態與說明框
+ * @param {string} r 'a' 代表 CSS ::after，'b' 代表 JS 卡片
+ * @returns {void}
+ */
+function pickRoute(r) {
+  var fig = document.getElementById('mainFig');                          // 拿到主軸圖的 <svg>
+  fig.setAttribute('class', r === 'a' ? 'show-a' : 'show-b');            // SVG 要用 setAttribute 改 class；CSS 依 class 只顯示其中一組
+  document.getElementById('btnA').classList.toggle('on', r === 'a');     // 路線 A 按鈕：選到 A 時加上 on
+  document.getElementById('btnB').classList.toggle('on', r === 'b');     // 路線 B 按鈕：選到 B 時加上 on
+  var cap = document.getElementById('cap');                              // 圖下方的說明框
+  cap.innerHTML = r === 'a'                                              // 依路線換說明文字
+    ? '路線 A：提示框是 CSS 畫出來的 <code>::after</code>。它是 <code>span.term</code> 的子元素，所以住在 <code>table</code> 裡。<code>table</code> 設了 <code>overflow-x:auto</code>，超出表格邊界的內容都被切掉。'
+    : '路線 B：JS 建立一個真正的 <code>div.tipcard</code>，用 <code>document.body.appendChild</code> 放進 body。卡片的父元素是 body，跟 <code>table</code> 是兄弟，所以 <code>table</code> 的裁切框管不到它。';
+}
+
+/**
+ * 實驗台：勾選時拿掉表格的裁切，讓路線 A 的提示框也能完整顯示
+ * @param {boolean} on 勾選框是否勾起
+ * @returns {void}
+ */
+function toggleClip(on) {
+  document.getElementById('lab').classList.toggle('no-clip', on);        // 加上 no-clip 時，CSS 把表格改成 overflow:visible
+}
+</script>
+<script src="../../assets/wikilink.js" data-root="../../"></script>
+<script src="../../assets/notes.js" defer></script>
+<script src="../../assets/note-mask.js"></script>
+</body>
+</html>
