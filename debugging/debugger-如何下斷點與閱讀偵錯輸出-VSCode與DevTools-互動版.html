@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Node inspector port 與 VS Code 中斷點：網頁為什麼一直轉圈</title>
+<title>VS Code 與 Chrome DevTools 的斷點：怎麼下、怎麼讀偵錯輸出</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" onerror="this.remove()">
 <link rel="stylesheet" href="../assets/note-theme.css">
 <link rel="stylesheet" href="../assets/note-interactive.css">
@@ -22,11 +22,40 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 .step-btns button{background:var(--accent);color:var(--on-accent,#fff);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;margin:0 8px 8px 0;}
 .flow .node{transition:opacity .25s;}
 .flow .dim{opacity:.25;}
+/* ===== 本篇流程圖（#fc）：三條泳道，往下捲時一步一步出現 ===== */
+.fc-ctrl button{background:var(--accent);color:var(--on-accent,#fff);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;margin:0 8px 8px 0;}
+.fc{position:relative;margin:10px 0 28px;letter-spacing:0;}                    /* 內文的字距會被繼承，流程圖格子裡歸零才不會太鬆 */
+.fc-ep span{background:var(--bg);padding:2px 12px;}                               /* 標籤加底色，箭頭從底下穿過時不會壓到字 */
+.fc-lanes{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:repeat(3,1fr);gap:22px;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;font-size:.85rem;color:var(--sub);text-align:center;}
+.fc-ep{position:relative;z-index:2;text-align:center;font-weight:700;margin:26px 0 6px;color:var(--juice-text);}
+.fc-row{position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:30px 0;}
+.fc-node{display:block;background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:10px 12px;color:var(--ink);text-decoration:none;font-size:.9rem;line-height:1.55;}
+.fc-node[data-lane="web"]{grid-column:1;} .fc-node[data-lane="mid"]{grid-column:2;} .fc-node[data-lane="srv"]{grid-column:3;}
+.fc-start,.fc-end{border-radius:999px;text-align:center;padding:10px 18px;}           /* 流程圖慣例：開始、結束用圓角膠囊 */
+.fc-decision{padding:2px;border:0;background:var(--sub);clip-path:polygon(10% 0,90% 0,100% 50%,90% 100%,10% 100%,0 50%);} /* 判斷：六角形外框 */
+.fc-decision .fc-in{display:block;background:var(--card);clip-path:inherit;padding:14px 13%;text-align:center;}
+.fc-no{font-weight:700;color:var(--juice-text);margin-right:6px;}
+.fc-time{font-family:var(--ls-mono,monospace);font-size:.78rem;color:var(--sub);margin-right:6px;}
+.fc-node.cur{border-color:var(--juice-coral);box-shadow:0 0 0 3px color-mix(in oklch,var(--juice-coral) 25%,transparent);}
+.fc-decision.cur{background:var(--juice-coral);box-shadow:none;}
+.fc-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1;color:var(--sub);}
+.fc-wires path.w{fill:none;stroke:currentColor;stroke-width:1.6;}
+.fc-wires text{font-size:12px;fill:var(--juice-text);}
+.fc.js .fc-node{opacity:0;transform:translateY(18px);transition:opacity .5s,transform .5s;}
+.fc.js .fc-node.on{opacity:1;transform:none;}
+.fc.js .fc-wires .w{transition:stroke-dashoffset .6s;}
+.fc.js .fc-wires .lbl{opacity:0;transition:opacity .4s;} .fc.js .fc-wires .lbl.on{opacity:1;}
+@media (prefers-reduced-motion: reduce){.fc.js .fc-node,.fc.js .fc-wires .w{transition:none;}}
+@media (max-width:700px){                                                            /* 手機：改單欄，泳道名稱寫進格子裡 */
+ .fc-lanes{display:none;} .fc-row{grid-template-columns:1fr;} .fc-node[data-lane]{grid-column:1;}
+ .fc-node[data-lane="web"]::before{content:"瀏覽器　";color:var(--sub);font-size:.78rem;}
+ .fc-node[data-lane="srv"]::before{content:"VS Code／伺服器　";color:var(--sub);font-size:.78rem;}
+}
 </style><link rel="stylesheet" href="../assets/notes.css">
 </head>
 <body><div class="wrap">
 <header class="note">
-<h1>Node inspector port 與 VS Code 中斷點：網頁為什麼一直轉圈</h1>
+<h1>VS Code 與 Chrome DevTools 的斷點：怎麼下、怎麼讀偵錯輸出</h1>
 <div>
 <span class="pill gl-term" data-gl="Breakpoint">Breakpoint（中斷點）</span>
 <span class="pill">停住的是整個 JS 執行緒</span>
@@ -53,11 +82,43 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <tr><th scope="row">停在中斷點和非同步有關嗎？</th><td>有關：Node 用一條 JS 執行緒跑所有請求的回呼，執行緒停住後，event loop 也無法處理其他請求</td><td>第 3 節</td></tr>
 <tr><th scope="row">設很多中斷點，只會停在第一個嗎？</th><td>一次只停在一個，也就是「最先被執行到」的那一個。按 F5 會跑到下一個被執行到的中斷點</td><td>第 4 節</td></tr>
 <tr><th scope="row">堆疊最上層、下面幾層、中斷點清單差在哪？</th><td>堆疊是「現在停在哪、是誰呼叫的」，清單是「你設過哪些中斷點」</td><td>第 5 節</td></tr>
-<tr><th scope="row">註冊流程的斷點要下在哪？還沒送出為什麼停在 user.service.js 175？</th><td>下在 await 那一行與下一個陳述式，不下在宣告行；175 是宣告行，模組第一次被 import 時就會執行</td><td>第 6 節</td></tr>
-<tr><th scope="row">PID 28484 怎麼關掉？</th><td>優先在 VS Code 按 Shift+F5 結束偵錯工作階段；需要強制結束時用 Stop-Process -Id</td><td>第 7 節</td></tr>
+<tr><th scope="row">PID 28484 怎麼關掉？</th><td>優先在 VS Code 按 Shift+F5 結束偵錯工作階段；需要強制結束時用 Stop-Process -Id</td><td>第 6 節</td></tr>
+<tr><th scope="row">註冊流程的斷點要下在哪？還沒送出為什麼停在 user.service.js 175？</th><td>下在 await 那一行與下一個陳述式，不下在宣告行；175 是宣告行，模組第一次被 import 時就會執行</td><td>第 7 節</td></tr>
 </tbody></table>
 
-<h2>1. 誰在用 3001、9229、9230</h2>
+<h2 id="timeline">本篇流程：照實際操作的時間，一步一步往下</h2>
+<p class="bridge">上面的表格是「問題→答案」。這張流程圖照實際操作的順序排：往下捲，每一步會依序出現；也可以按「從頭播放」，像影片一樣一格一格往下走。點任何一格，會跳到那一步的段落。</p>
+<div class="fc-ctrl"><button type="button" id="fc-play">從頭播放</button><button type="button" id="fc-all">全部顯示</button></div>
+<div class="fc" id="fc">
+<div class="fc-lanes"><span>瀏覽器（Chrome DevTools）</span><span>判斷與規劃</span><span>VS Code 與 Node.js 伺服器</span></div>
+<svg class="fc-wires" aria-hidden="true"><defs><marker id="fc-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs></svg>
+<div class="fc-ep"><span>2026-12-09　網頁一直轉圈</span></div>
+<div class="fc-row"><a class="fc-node fc-start" data-lane="mid" href="#sec-ports"><span class="fc-no">A1</span>開 localhost:3001，頁面一直轉圈</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#sec-ports"><span class="fc-no">A2</span>用 Get-NetTCPConnection 查 3001、9229、9230：三個 port 都屬於同一個 PID 28484</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#sec-9230"><span class="fc-no">A3</span>開 localhost:9230，回 400 WebSockets request was expected：9230 只收 WebSocket</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#flow"><span class="fc-no">A4</span>伺服器停在 use-auth.js 第 84 行的中斷點：整條 JS 執行緒暫停，所以 3001 一直轉圈</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#shot-paused"><span class="fc-no">A5</span>讀呼叫堆疊與中斷點清單：堆疊是「現在停在哪、誰呼叫的」，清單是「設過哪些斷點」</a></div>
+<div class="fc-row"><a class="fc-node fc-end" data-lane="mid" href="#sec-kill"><span class="fc-no">A6</span>按 Shift+F5 結束偵錯，或用 Stop-Process -Id 28484</a></div>
+<div class="fc-ep"><span>2026-12-13　用斷點追註冊流程</span></div>
+<div class="fc-row"><a class="fc-node fc-start" data-lane="srv" href="#shot-module-eval"><span class="fc-no">B1</span><span class="fc-time">09:19</span>還沒送出表單，伺服器就停在 user.service.js 第 175 行：這行是 export 宣告，模組第一次被 import 時就會執行</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="mid" href="#step-map"><span class="fc-no">B2</span>規劃斷點地圖：斷點下在 await 那一行與下一個陳述式，不下在宣告行</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#shot-hollow"><span class="fc-no">B3</span><span class="fc-time">09:34</span>route.js 第 11、14、18 行是空心圓：偵錯器還沒能登記這幾個斷點</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#shot-cdp"><span class="fc-no">B4</span><span class="fc-time">10:04</span>DevTools 停在 eval-0c9d2555.cdp：這是 js-debug 注入的 WebAssembly 攔截，按繼續即可</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#shot-before-submit"><span class="fc-no">B5</span><span class="fc-time">10:15</span>填完信箱、還沒按下一步：page.js 359、361 已勾選，範圍與堆疊顯示「未暫停」</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#shot-paused-359"><span class="fc-no">B6</span><span class="fc-time">10:17</span>按「完成註冊」：停在 page.js 第 359 行，範圍區塊看得到 userData</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#shot-fetcher-14"><span class="fc-no">B7</span><span class="fc-time">10:18</span>按繼續（F8）：停在 use-fetcher.js 第 14 行，呼叫堆疊有五層</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" data-edge="POST /api/users" href="#shot-service-190"><span class="fc-no">B8</span><span class="fc-time">10:20</span>fetch 送出後換 VS Code 停在 user.service.js 第 190 行；route.js 的斷點變成實心紅點</a></div>
+<div class="fc-row"><a class="fc-node fc-decision" data-lane="mid" href="#step-check"><span class="fc-in"><span class="fc-no">B9</span>斷點都在註冊會經過的路徑上嗎？</span></a></div>
+<div class="fc-row"><a class="fc-node" data-lane="mid" data-edge="否" href="#step-check"><span class="fc-no">B10</span>拿掉 use-fetcher.js 第 17、19 行（只有回 401 才會走到）；第 15 行改下在第 16 行</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#step-218"><span class="fc-no">B11</span>停在第 218 行 prisma.user.findFirst：整條路徑第一個碰到資料庫的地方</a></div>
+<div class="fc-row"><a class="fc-node fc-decision" data-lane="mid" href="#step-timing"><span class="fc-in"><span class="fc-no">B12</span>伺服器停在斷點上約 6 小時，瀏覽器等得到回應嗎？</span></a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" data-edge="否" href="#shot-failed-to-fetch"><span class="fc-no">B13</span><span class="fc-time">16:36</span>註冊頁顯示 Failed to fetch：fetch 沒收到任何 HTTP 回應，連線就斷了</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#shot-service-225"><span class="fc-no">B14</span><span class="fc-time">16:39</span>停在第 225 行，dbUser = null；終端機印出 POST /api/users 200 in 22693388ms，這個 200 沒有人收到</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#step-proxy"><span class="fc-no">B15</span>回頭看 route.js：request 是 Next.js 用 Proxy 包住的 NextRequest，所以有 [[Handler]]、[[Target]]</a></div>
+<div class="fc-row"><a class="fc-node fc-end" data-lane="mid" href="#step-map"><span class="fc-no">B16</span>下一步：user.service.js 第 251 行看 user，再回瀏覽器看 page.js 第 361、363 行</a></div>
+</div>
+
+<h2 id="sec-ports">1. 誰在用 3001、9229、9230</h2>
 <p class="bridge">網頁轉圈時，第一個懷疑是「port 被別的程式佔走」，所以先查清楚每個 port 屬於哪個程式。</p>
 <table>
 <thead><tr><th>Port</th><th>PID</th><th>程式（命令列）</th><th>用途</th></tr></thead>
@@ -108,7 +169,7 @@ Get-NetTCPConnection -LocalPort 3001,9229,9230 -State Listen |
 </tbody></table>
 <p class="fine">（參數型別出自 Microsoft Learn Get-NetTCPConnection 的 Syntax；$_ 出自 about_Automatic_Variables；. 出自 about_Operators 的 Member-access operator；[pscustomobject] 出自 about_PSCustomObject（Since PowerShell 3.0, casting a Hashtable to [pscustomobject]…）；-Id 出自 Get-Process 文件。表中的數值是 2026-12-09 在這台電腦實際執行的結果。）</p>
 
-<h2>2. 9230 是偵錯通道，只接受 WebSocket</h2>
+<h2 id="sec-9230">2. 9230 是偵錯通道，只接受 WebSocket</h2>
 <p class="bridge">上一節知道 9230 屬於 router server，但瀏覽器打開它只看到一行錯誤，所以這一節說明 9230 在等什麼樣的連線。</p>
 <p><b>WebSocket</b> 是一條<b>雙向、持續開著</b>的連線。用 HTTP 時，必須由瀏覽器先發請求，伺服器才能回一次；用 WebSocket 時，連線建好後雙方都能隨時送出訊息。</p>
 <p class="indent">WebSocket 的開頭是一個 HTTP 請求，裡面帶 <code>Upgrade: websocket</code> 與 <code>Connection: Upgrade</code>，用來要求「把這條連線升級成 WebSocket」<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6455#section-1.3">RFC 6455 §1.3</a>）</span>。</p>
@@ -221,8 +282,24 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <p class="indent">記法：呼叫堆疊像疊盤子，最上面那個盤子就是「現在正在執行的函式」，下面的盤子是還沒 return、正在等它的呼叫者<span class="fine">（VS Code 文件：CALL STACK shows the active function calls）</span>。中斷點清單則像「設定清單」，不管程式有沒有跑到那裡，都會列出來。</p>
 <p class="indent">點選堆疊下面任何一層，編輯器會跳到那一層的程式位置，「變數」區塊也會切換成那一層的變數。</p>
 
-<h2 id="register-breakpoint-map">6. 註冊流程的斷點地圖：依功能下在 await 前後</h2>
-<p class="bridge">第 4 節說「最先被執行到的斷點先停」。所以斷點不能想放哪就放哪：要先知道那一行「什麼時候會被執行」。這一節用註冊流程（UI → 中間層 → 後端）示範怎麼依功能挑行號。</p>
+<h2 id="sec-kill">6. 怎麼關掉 PID 28484</h2>
+<p class="bridge">中斷點的原因已經清楚了。如果想整個重來，就要把偵錯中的 server 關掉。</p>
+<table>
+<thead><tr><th>做法</th><th>指令或按鍵</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">建議：結束偵錯工作階段</th><td>VS Code 按 Shift+F5（Stop）</td><td>結束目前的偵錯工作階段（VS Code 文件：End the current debugging session）</td></tr>
+<tr><th scope="row">只是不想停在中斷點</th><td>按 F5，或在中斷點清單取消勾選 84、114</td><td>server 繼續執行，不用重開</td></tr>
+<tr><th scope="row">強制結束單一程序</th><td>Stop-Process -Id 28484</td><td>只結束 router server，3001 與 9230 會被釋放；外層的 next dev（PID 20636）還在</td></tr>
+<tr><th scope="row">強制結束整組</th><td>Stop-Process -Id 20636, 28484</td><td>-Id 可以用逗號放多個 PID，一次結束啟動器和 router server</td></tr>
+</tbody></table>
+<pre><code class="language-powershell"># Stop-Process：結束指定 PID 的程式；-Id 後面放要結束的 PID
+Stop-Process -Id 28484
+# 再查一次，3001 沒有結果就代表 port 已經釋放
+Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
+<p class="fine">（Shift+F5＝Stop 出自 VS Code 文件的快捷鍵表；Stop-Process 的 -Id 參數型別是 Int32[]，出自 Microsoft Learn。PID 每次啟動都會改變，執行前要先查，不能照抄 28484。）</p>
+
+<h2 id="register-breakpoint-map">7. 註冊流程：依時間一步一步下斷點、讀輸出</h2>
+<p class="bridge">第 4 節說「最先被執行到的斷點先停」。所以斷點不能想放哪就放哪：要先知道那一行「什麼時候會被執行」。這一節用註冊流程（UI → 中間層 → 後端）示範怎麼依功能挑行號。底下的小節照實際操作的時間排列，對應上方流程圖的 B1～B16。</p>
 <h3>還沒送出表單，為什麼就停在 user.service.js 第 175 行？</h3>
 <p>第 175 行 export const createUser = async (data) =&gt; { 不是在「檢查會員資料」，而是在「定義 createUser 這個函式」。這行在 user.service.js 第一次被 import 時就會執行一次。</p>
 <table>
@@ -241,6 +318,36 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <figcaption>圖 4：還沒送出表單就停在 user.service.js 第 175 行。圖上看得到：變數區 Local: __TURBOPACK__module__evaluation__ 底下是 bcrypt、lib/prisma、lib/service-error.js、lib/utils.js 等 import 進來的模組；監看區 response = Uncaught ReferenceError: response is not defined（停在 server，這裡沒有 response 變數）；呼叫堆疊 next [6304] 正在執行、start-server.js [39604] Paused On Breakpoint，最上層 __TURBOPACK__module__evaluation__ services/user.service.js 175:27，下面是 global.instantiateModule 與 global.getOrInstantiateModuleFromParent；中斷點區塊 route.js 第 11、14、18 行與 use-fetcher.js 第 14、15 行是空心圓。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/13fa2e6bbaa05c5a4bab50b0285d451136a0aadc">13fa2e6</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/13fa2e6bbaa05c5a4bab50b0285d451136a0aadc/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E9%82%84%E6%B2%92%E9%80%81%E5%87%BA%E5%B0%B1%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC175%E8%A1%8C-module-evaluation-2026-12-13.webp">永久連結</a>）</span></figcaption>
 </figure>
 <p class="indent">偵錯中可以直接改斷點：在中斷點清單取消第 175 行，在第 190 行左邊點一下加新的，再按 F5 繼續。新斷點不用重開偵錯就會生效，下次執行到第 190 行就會停。第 190 行在 createUser 函式裡面，只有按「完成註冊」、route.js 第 14 行呼叫 createUser 時才會執行，所以有意義。</p>
+<h3 id="step-map">挑行號的規則</h3>
+<table>
+<thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">伺服器檔案的函式宣告行</th><td>模組第一次被 import 時，只一次</td><td>不適合：停的時候函式還沒被呼叫，也沒有參數可看</td><td>user.service.js 175、route.js 9（export async function POST）</td></tr>
+<tr><th scope="row">元件裡的函式宣告行</th><td>每次 render（每打一個字）</td><td>不適合：會一直停，表單卡住</td><td>page.js 42、276；use-user.js 172、178</td></tr>
+<tr><th scope="row">await 那一行</th><td>呼叫之前</td><td>適合：看「要傳進去的參數」</td><td>user.service.js 218 看 email</td></tr>
+<tr><th scope="row">await 之後的下一個陳述式</th><td>await 拿到結果之後</td><td>適合：看「await 回來的值」</td><td>user.service.js 225 看 dbUser</td></tr>
+<tr><th scope="row">多行陳述式中間那幾行</th><td>不是一個獨立的陳述式</td><td>不適合：它只是參數物件的一部分</td><td>user.service.js 219（where: {，findFirst 參數的一部分）</td></tr>
+<tr><th scope="row">if 裡面的 return</th><td>只有條件成立時</td><td>想「只在特定情況停」時適合</td><td>user.service.js 226：只有 email 重複時才停</td></tr>
+</tbody></table>
+<p class="indent">所以 218 是重點，但要看查詢結果，下一個斷點放 225，不是 219。第 218～222 行是同一個陳述式 const dbUser = await prisma.user.findFirst({ where: { email } })，下一個陳述式是第 225 行 if (dbUser)。第 225 行要不要下：想知道 dbUser 是 null（沒重複）還是一筆會員資料（重複），就下 225，每次都會停；只想在重複時停，改下第 226 行的 return。</p>
+<h3>註冊流程的斷點地圖</h3>
+<table>
+<thead><tr><th>層</th><th>檔案:行</th><th>那一行的程式</th><th>停下時看什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:359</td><td>const response = await register(userData)</td><td>userData：送出的表單資料</td></tr>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:361</td><td>const resData = await response.json()</td><td>response：Response 物件的 status、ok</td></tr>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:363</td><td>if (resData.status === 'success')</td><td>resData：後端回的 JSON</td></tr>
+<tr><th scope="row">2 中間層（瀏覽器）</th><td>services/rest-client/use-user.js:175</td><td>return await trigger({ data: data })</td><td>可以不下；在 page.js 359 按 F11 走進來就好</td></tr>
+<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:14</td><td>const response = await fetch(url, options)</td><td>url、options（method、headers、body）</td></tr>
+<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:16</td><td>if (response.status !== 401 …)</td><td>response.status</td></tr>
+<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:14</td><td>const data = await createUser(body)</td><td>body：server 收到的 JSON</td></tr>
+<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:18</td><td>if (data?.status === 'success')</td><td>data：createUser 回傳的結果</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:193</td><td>if (!validatedFields.success)</td><td>validatedFields：zod 驗證結果，失敗時看 error</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:225</td><td>if (dbUser)</td><td>dbUser：null＝email 沒重複</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:251</td><td>if (!user)</td><td>user：剛寫進資料庫的那一筆</td></tr>
+</tbody></table>
+<p class="indent">表格裡每一行都在「按完成註冊之後」才會執行，打字和開頁面時不會停。層 3、4（SWR 的 trigger、mutateFetcher）不用下斷點，需要時從上一層按 F11 走進去。<span class="fine">（行號對照 next-one-main 分支 fix/login-http-status，2026-12-13）</span></p>
+
 <h3>斷點圖示與工具列按鈕怎麼看</h3>
 <p>取消第 175 行、按 F5 繼續之後，呼叫堆疊每一列都顯示「正在執行」，代表沒有任何程序停住，伺服器可以正常回應，註冊頁就能打開了。這時中斷點清單裡，route.js 第 11、14、18 行是空心圓。空心圓不是「已經執行過」，斷點不會因為執行過而改變圖示。</p>
 <table>
@@ -347,7 +454,23 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第190行-route.js斷點變實心-2026-12-13.png" alt="VS Code 停在 user.service.js 第 190 行，Local: createUser 有 data 與 this，呼叫堆疊 createUser 190:27 與 POST route 14:32，中斷點 route.js 11、14、18 為實心紅點">
 <figcaption>圖 10：再按一次繼續，VS Code 停在 user.service.js 第 190 行。圖上看得到：變數 Local: createUser 的 data = {name: '', email: '20261213te…'}、this = undefined；監看 response = Uncaught ReferenceError…；呼叫堆疊 next [6304] 正在執行、start-server.js Paused On Breakpoint、createUser services/user.ser… 190:27、POST app/(api)/api/users/route… 14:32、process.processTicksAndRejections；中斷點 route.js 第 11、14、18 行與 use-fetcher.js 第 14、16、18 行都是實心紅點；滑鼠停在工具列「不進入函式 (F10)」。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 102055.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC190%E8%A1%8C-route.js%E6%96%B7%E9%BB%9E%E8%AE%8A%E5%AF%A6%E5%BF%83-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
-<h3>停在 user.service.js 第 218 行：在伺服器上，資料庫查詢還沒送出</h3>
+<h3 id="step-check">檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
+<p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
+<table>
+<thead><tr><th>斷點</th><th>那一行</th><th>註冊一定會經過嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">page.js 359、361（DevTools）</th><td>await register(userData)、await response.json()</td><td>會</td></tr>
+<tr><th scope="row">use-fetcher.js 14</th><td>const response = await fetch(url, options)</td><td>會</td></tr>
+<tr><th scope="row">use-fetcher.js 15（畫面顯示 16）</th><td>第 15 行是註解；偵錯器把它移到下一個可執行的第 16 行 if (response.status !== 401 …) return response</td><td>會。不過斷點應該直接下在 16，不要下在註解行</td></tr>
+<tr><th scope="row">use-fetcher.js 17（畫面顯示 18）</th><td>第 17 行是註解；實際停在第 18 行 if (await refreshOnce())</td><td>不會。只有回應是 401 才會走到；註冊成功或失敗，後端都回 200（lib/utils.js 的 errorResponse 預設 200，見 issue #23）</td></tr>
+<tr><th scope="row">use-fetcher.js 19（畫面顯示 20）</th><td>第 19 行是註解；實際停在第 20 行 return response（換發失敗時）</td><td>不會，理由同上</td></tr>
+<tr><th scope="row">route.js 11、14、18</th><td>request.json()、await createUser(body)、if (data?.status === 'success')</td><td>會</td></tr>
+<tr><th scope="row">user.service.js 190</th><td>newUserSchema.safeParse(data)</td><td>會</td></tr>
+<tr><th scope="row">user.service.js 218、225</th><td>await prisma.user.findFirst(…)、if (dbUser)</td><td>驗證通過才會。newUserSchema（services/definitions/user.js）：name 選填、最多 20 字；email 必填且要是信箱格式；password 8～30 字。這次的資料符合，所以會經過</td></tr>
+<tr><th scope="row">user.service.js 238</th><td>await prisma.user.create(…)</td><td>email 沒被註冊過才會；同一個信箱第二次註冊，會在第 226 行 return「會員資料重覆」，不會到 238</td></tr>
+</tbody></table>
+<p class="indent">結論：use-fetcher.js 第 17、19 行（畫面上的 18、20）不在註冊路徑上，可以拿掉；第 15 行改下在第 16 行。建議補上 page.js 第 363 行（看 resData）與 user.service.js 第 251 行（看建立好的 user），這樣每個 await 後面都有一個斷點。「註解行的斷點會被移到下一個可執行行」是依圖 10 畫面顯示 16、18 推得，沒有查到文件。</p>
+<h3 id="step-218">停在 user.service.js 第 218 行：在伺服器上，資料庫查詢還沒送出</h3>
 <p>從第 190 行繼續往下跑，第 193 行的驗證通過，就會停在第 218 行 const dbUser = await prisma.user.findFirst({ where: { email } })。這時程式在 Node.js 伺服器行程裡（呼叫堆疊仍是 start-server.js），瀏覽器那邊的 fetch 還在等回應。</p>
 <table>
 <thead><tr><th>時間點</th><th>發生什麼事</th><th>在變數面板看得到什麼</th></tr></thead>
@@ -385,7 +508,7 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第225行dbUser為null-終端機POST耗時22693388ms-2026-12-13.png" alt="VS Code 停在 user.service.js 第 225 行，Block: createUser 的 dbUser = null，終端機顯示 POST /api/users 200 in 22693388ms">
 <figcaption>圖 12：VS Code 停在 user.service.js 第 225 行。圖上看得到：變數 Block: createUser 的 dbUser = null、this = undefined；Local: createUser 的 avatar = undefined；監看 response = Uncaught ReferenceError: response is not defined；呼叫堆疊 start-server.js [39604] Paused On Breakpoint、createUser services/user.service.js 225:5、POST app/(api)/api/users/route.js 14:32；終端機最後一行 POST /api/users 200 in 22693388ms；右下角時間 下午 04:39。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 163912.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/e94880d85d4cf1cd283b02d066106470afdd1aa3">e94880d</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/e94880d85d4cf1cd283b02d066106470afdd1aa3/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC225%E8%A1%8CdbUser%E7%82%BAnull-%E7%B5%82%E7%AB%AF%E6%A9%9FPOST%E8%80%97%E6%99%8222693388ms-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
-<h3>Failed to fetch 的時間順序，與 fetch 什麼時候會失敗</h3>
+<h3 id="step-timing">Failed to fetch 的時間順序，與 fetch 什麼時候會失敗</h3>
 <p>圖 11、圖 12 的時間順序是：瀏覽器先失敗，伺服器後回應。停住的是伺服器（Node.js）的 JavaScript，不是瀏覽器的 JavaScript。</p>
 <table>
 <thead><tr><th>時間</th><th>瀏覽器</th><th>伺服器（Node.js）</th></tr></thead>
@@ -405,7 +528,7 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <tr><th scope="row">被 Permissions Policy 擋下</th><td>這個專案沒有設定，不會發生</td></tr>
 </tbody></table>
 <p class="indent">伺服器回 404、500 這類狀態碼時，fetch 不會失敗，要自己檢查 response.ok 或 response.status。用 AbortController 取消請求時，錯誤是 AbortError，不是 TypeError。至於「伺服器已經回了 200、但瀏覽器的 JavaScript 停在斷點上」會不會失敗，沒有查到文件，所以不寫。可以自己試：在 page.js 第 361 行下斷點，等它停住，過幾分鐘再按繼續，看 response.json() 能不能拿到資料。</p>
-<h3>route.js 的 request 為什麼有 [[Handler]]、[[IsRevoked]]、[[Target]]</h3>
+<h3 id="step-proxy">route.js 的 request 為什麼有 [[Handler]]、[[IsRevoked]]、[[Target]]</h3>
 <p>停在 route.js 時，變數面板裡的 request 展開後是 [[Handler]] = Object、[[IsRevoked]] = false、[[Target]] = NextRequest。這三個不是專案程式寫的變數，而是 Proxy 物件的內部資料：Next.js 沒有把 NextRequest 直接傳給 POST(request)，而是先用 new Proxy() 包一層。</p>
 <table>
 <thead><tr><th>欄位</th><th>規格裡的名稱</th><th>代表什麼</th></tr></thead>
@@ -415,68 +538,6 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <tr><th scope="row">[[IsRevoked]] = false</th><td>規格沒有這個名稱</td><td>這個 Proxy 還沒被撤銷。規格裡 Proxy.revocable 撤銷時，會把 [[ProxyTarget]] 和 [[ProxyHandler]] 都設成 null；[[IsRevoked]] 是偵錯器顯示用的名稱，沒有查到文件</td></tr>
 </tbody></table>
 <p class="indent">為什麼要包：route.js 沒有 export const dynamic，所以走 'auto' 分支。Next.js 15.5.28 的 node_modules/next/dist/server/route-modules/app-route/module.js 第 566～568 行的註解寫著「We proxy NextRequest to track dynamic access」，並呼叫 proxyNextRequest(req, workStore)；第 752 行 return new Proxy(request, nextRequestHandlers)。handler 攔截 headers、cookies、url、body、json、text、formData 等屬性，讀到時呼叫 trackDynamic(…)，記下「這個路由用到了請求才有的資料」，Next.js 就知道這個路由不能在 build 時先產生成靜態結果。所以 route.js 第 11 行 await request.json() 讀的是 Proxy，Proxy 再轉給裡面的 NextRequest。<span class="fine">（Proxy 內部槽的定義：<a href="https://tc39.es/ecma262/#sec-proxy-object-internal-methods-and-internal-slots">ECMA-262 §10.5</a>，從 tc39/ecma262 main 分支的 spec.html 讀取，2026-12-13 查證）</span></p>
-<h3>檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
-<p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
-<table>
-<thead><tr><th>斷點</th><th>那一行</th><th>註冊一定會經過嗎</th></tr></thead>
-<tbody>
-<tr><th scope="row">page.js 359、361（DevTools）</th><td>await register(userData)、await response.json()</td><td>會</td></tr>
-<tr><th scope="row">use-fetcher.js 14</th><td>const response = await fetch(url, options)</td><td>會</td></tr>
-<tr><th scope="row">use-fetcher.js 15（畫面顯示 16）</th><td>第 15 行是註解；偵錯器把它移到下一個可執行的第 16 行 if (response.status !== 401 …) return response</td><td>會。不過斷點應該直接下在 16，不要下在註解行</td></tr>
-<tr><th scope="row">use-fetcher.js 17（畫面顯示 18）</th><td>第 17 行是註解；實際停在第 18 行 if (await refreshOnce())</td><td>不會。只有回應是 401 才會走到；註冊成功或失敗，後端都回 200（lib/utils.js 的 errorResponse 預設 200，見 issue #23）</td></tr>
-<tr><th scope="row">use-fetcher.js 19（畫面顯示 20）</th><td>第 19 行是註解；實際停在第 20 行 return response（換發失敗時）</td><td>不會，理由同上</td></tr>
-<tr><th scope="row">route.js 11、14、18</th><td>request.json()、await createUser(body)、if (data?.status === 'success')</td><td>會</td></tr>
-<tr><th scope="row">user.service.js 190</th><td>newUserSchema.safeParse(data)</td><td>會</td></tr>
-<tr><th scope="row">user.service.js 218、225</th><td>await prisma.user.findFirst(…)、if (dbUser)</td><td>驗證通過才會。newUserSchema（services/definitions/user.js）：name 選填、最多 20 字；email 必填且要是信箱格式；password 8～30 字。這次的資料符合，所以會經過</td></tr>
-<tr><th scope="row">user.service.js 238</th><td>await prisma.user.create(…)</td><td>email 沒被註冊過才會；同一個信箱第二次註冊，會在第 226 行 return「會員資料重覆」，不會到 238</td></tr>
-</tbody></table>
-<p class="indent">結論：use-fetcher.js 第 17、19 行（畫面上的 18、20）不在註冊路徑上，可以拿掉；第 15 行改下在第 16 行。建議補上 page.js 第 363 行（看 resData）與 user.service.js 第 251 行（看建立好的 user），這樣每個 await 後面都有一個斷點。「註解行的斷點會被移到下一個可執行行」是依圖 10 畫面顯示 16、18 推得，沒有查到文件。</p>
-<h3>挑行號的規則</h3>
-<table>
-<thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>
-<tbody>
-<tr><th scope="row">伺服器檔案的函式宣告行</th><td>模組第一次被 import 時，只一次</td><td>不適合：停的時候函式還沒被呼叫，也沒有參數可看</td><td>user.service.js 175、route.js 9（export async function POST）</td></tr>
-<tr><th scope="row">元件裡的函式宣告行</th><td>每次 render（每打一個字）</td><td>不適合：會一直停，表單卡住</td><td>page.js 42、276；use-user.js 172、178</td></tr>
-<tr><th scope="row">await 那一行</th><td>呼叫之前</td><td>適合：看「要傳進去的參數」</td><td>user.service.js 218 看 email</td></tr>
-<tr><th scope="row">await 之後的下一個陳述式</th><td>await 拿到結果之後</td><td>適合：看「await 回來的值」</td><td>user.service.js 225 看 dbUser</td></tr>
-<tr><th scope="row">多行陳述式中間那幾行</th><td>不是一個獨立的陳述式</td><td>不適合：它只是參數物件的一部分</td><td>user.service.js 219（where: {，findFirst 參數的一部分）</td></tr>
-<tr><th scope="row">if 裡面的 return</th><td>只有條件成立時</td><td>想「只在特定情況停」時適合</td><td>user.service.js 226：只有 email 重複時才停</td></tr>
-</tbody></table>
-<p class="indent">所以 218 是重點，但要看查詢結果，下一個斷點放 225，不是 219。第 218～222 行是同一個陳述式 const dbUser = await prisma.user.findFirst({ where: { email } })，下一個陳述式是第 225 行 if (dbUser)。第 225 行要不要下：想知道 dbUser 是 null（沒重複）還是一筆會員資料（重複），就下 225，每次都會停；只想在重複時停，改下第 226 行的 return。</p>
-<h3>註冊流程的斷點地圖</h3>
-<table>
-<thead><tr><th>層</th><th>檔案:行</th><th>那一行的程式</th><th>停下時看什麼</th></tr></thead>
-<tbody>
-<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:359</td><td>const response = await register(userData)</td><td>userData：送出的表單資料</td></tr>
-<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:361</td><td>const resData = await response.json()</td><td>response：Response 物件的 status、ok</td></tr>
-<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:363</td><td>if (resData.status === 'success')</td><td>resData：後端回的 JSON</td></tr>
-<tr><th scope="row">2 中間層（瀏覽器）</th><td>services/rest-client/use-user.js:175</td><td>return await trigger({ data: data })</td><td>可以不下；在 page.js 359 按 F11 走進來就好</td></tr>
-<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:14</td><td>const response = await fetch(url, options)</td><td>url、options（method、headers、body）</td></tr>
-<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:16</td><td>if (response.status !== 401 …)</td><td>response.status</td></tr>
-<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:14</td><td>const data = await createUser(body)</td><td>body：server 收到的 JSON</td></tr>
-<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:18</td><td>if (data?.status === 'success')</td><td>data：createUser 回傳的結果</td></tr>
-<tr><th scope="row">7 後端 service</th><td>services/user.service.js:193</td><td>if (!validatedFields.success)</td><td>validatedFields：zod 驗證結果，失敗時看 error</td></tr>
-<tr><th scope="row">7 後端 service</th><td>services/user.service.js:225</td><td>if (dbUser)</td><td>dbUser：null＝email 沒重複</td></tr>
-<tr><th scope="row">7 後端 service</th><td>services/user.service.js:251</td><td>if (!user)</td><td>user：剛寫進資料庫的那一筆</td></tr>
-</tbody></table>
-<p class="indent">表格裡每一行都在「按完成註冊之後」才會執行，打字和開頁面時不會停。層 3、4（SWR 的 trigger、mutateFetcher）不用下斷點，需要時從上一層按 F11 走進去。<span class="fine">（行號對照 next-one-main 分支 fix/login-http-status，2026-12-13）</span></p>
-
-<h2>7. 怎麼關掉 PID 28484</h2>
-<p class="bridge">中斷點的原因已經清楚了。如果想整個重來，就要把偵錯中的 server 關掉。</p>
-<table>
-<thead><tr><th>做法</th><th>指令或按鍵</th><th>結果</th></tr></thead>
-<tbody>
-<tr><th scope="row">建議：結束偵錯工作階段</th><td>VS Code 按 Shift+F5（Stop）</td><td>結束目前的偵錯工作階段（VS Code 文件：End the current debugging session）</td></tr>
-<tr><th scope="row">只是不想停在中斷點</th><td>按 F5，或在中斷點清單取消勾選 84、114</td><td>server 繼續執行，不用重開</td></tr>
-<tr><th scope="row">強制結束單一程序</th><td>Stop-Process -Id 28484</td><td>只結束 router server，3001 與 9230 會被釋放；外層的 next dev（PID 20636）還在</td></tr>
-<tr><th scope="row">強制結束整組</th><td>Stop-Process -Id 20636, 28484</td><td>-Id 可以用逗號放多個 PID，一次結束啟動器和 router server</td></tr>
-</tbody></table>
-<pre><code class="language-powershell"># Stop-Process：結束指定 PID 的程式；-Id 後面放要結束的 PID
-Stop-Process -Id 28484
-# 再查一次，3001 沒有結果就代表 port 已經釋放
-Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
-<p class="fine">（Shift+F5＝Stop 出自 VS Code 文件的快捷鍵表；Stop-Process 的 -Id 參數型別是 Int32[]，出自 Microsoft Learn。PID 每次啟動都會改變，執行前要先查，不能照抄 28484。）</p>
-
 <h2>8. 自我測驗</h2>
 <div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
 <h3>填空</h3>
@@ -565,4 +626,117 @@ NoteQuiz.mount({
 })
 </script>
 <script src="../assets/note-mask.js"></script>
+<script>
+/* 本篇流程圖：畫出格子之間的箭頭，並讓格子依序出現 */
+(() => {                                                       // 用立即執行函式，變數不會汙染全域
+  const fc = document.getElementById('fc');                    // fc：整張流程圖的外框
+  if (!fc) return;                                             // 找不到流程圖就什麼都不做
+  const svg = fc.querySelector('.fc-wires');                   // svg：放箭頭的圖層，疊在格子底下
+  const nodes = [...fc.querySelectorAll('.fc-node')];          // nodes：所有步驟格子，依 HTML 順序排好
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; // reduce：使用者是否要求減少動畫
+  const NS = 'http://www.w3.org/2000/svg';                     // NS：建立 SVG 元素要用的命名空間
+  let wires = [];                                              // wires[i]：從第 i 格指到第 i+1 格的箭頭資料
+
+  /**
+   * 依目前版面重新畫出所有箭頭
+   * @returns {void} 沒有回傳值，直接改 svg 內容
+   */
+  function draw() {
+    svg.querySelectorAll('.w,.lbl').forEach(el => el.remove()); // 先清掉舊箭頭，版面變了座標也會變
+    const box = fc.getBoundingClientRect();                    // box：流程圖外框在畫面上的位置，當座標原點
+    wires = [];                                                // 重設箭頭清單
+    for (let i = 0; i < nodes.length - 1; i++) {               // 每兩個相鄰格子之間畫一條
+      const a = nodes[i].getBoundingClientRect();              // a：起點格子的位置
+      const b = nodes[i + 1].getBoundingClientRect();          // b：終點格子的位置
+      const x1 = a.left + a.width / 2 - box.left;              // x1：起點格子底邊中央的 x
+      const y1 = a.bottom - box.top;                           // y1：起點格子底邊的 y
+      const x2 = b.left + b.width / 2 - box.left;              // x2：終點格子頂邊中央的 x
+      const y2 = b.top - box.top - 2;                          // y2：終點格子頂邊的 y，留 2px 給箭頭尖端
+      const ym = (y1 + y2) / 2;                                // ym：轉彎的高度，取兩格中間
+      const path = document.createElementNS(NS, 'path');       // path：一條「往下→橫移→往下」的折線
+      path.setAttribute('d', `M${x1},${y1} V${ym} H${x2} V${y2}`); // d：折線的路徑指令
+      path.setAttribute('class', 'w');                         // class w：套用箭頭線的樣式
+      path.setAttribute('marker-end', 'url(#fc-ar)');          // 線的尾端加上箭頭
+      svg.appendChild(path);                                   // 放進 svg 圖層
+      const len = path.getTotalLength();                       // len：線的總長，用來做「畫線」動畫
+      path.style.strokeDasharray = len;                        // 虛線段長度＝總長，等於一整段實線
+      const shown = nodes[i + 1].classList.contains('on');     // shown：終點格子是否已經出現
+      path.style.strokeDashoffset = shown ? 0 : len;           // 還沒出現就把線整段藏起來
+      let lbl = null;                                          // lbl：箭頭旁的文字（例如「否」），沒有就是 null
+      const edge = nodes[i + 1].dataset.edge;                  // edge：終點格子 data-edge 寫的箭頭說明
+      if (edge) {                                              // 有說明文字才建立
+        lbl = document.createElementNS(NS, 'text');            // 建立 SVG 文字元素
+        lbl.setAttribute('x', (x1 + x2) / 2 + 6);              // 文字放在橫線中間偏右
+        lbl.setAttribute('y', ym - 5);                         // 文字放在橫線上方
+        lbl.setAttribute('class', 'lbl' + (shown ? ' on' : ''));// 跟著終點格子一起出現
+        lbl.textContent = edge;                                // 寫入說明文字
+        svg.appendChild(lbl);                                  // 放進 svg 圖層
+      }
+      wires.push({ path, lbl });                               // 記下這條箭頭，之後顯示時要用
+    }
+  }
+
+  /**
+   * 讓第 i 格出現，並把指向它的箭頭畫出來
+   * @param {number} i 要顯示的格子編號（從 0 開始）
+   * @returns {void}
+   */
+  function show(i) {
+    nodes.forEach(n => n.classList.remove('cur'));             // 先拿掉其他格子的「目前這一步」標示
+    nodes[i].classList.add('on', 'cur');                       // on：顯示；cur：標成目前這一步
+    const w = wires[i - 1];                                    // w：指向第 i 格的箭頭（第 0 格沒有）
+    if (w) {                                                   // 有箭頭才處理
+      w.path.style.strokeDashoffset = 0;                       // 位移歸零，線就從起點畫到終點
+      if (w.lbl) w.lbl.classList.add('on');                    // 箭頭說明一起出現
+    }
+  }
+
+  /**
+   * 隱藏全部格子與箭頭，回到還沒開始的狀態
+   * @returns {void}
+   */
+  function hideAll() {
+    nodes.forEach(n => n.classList.remove('on', 'cur'));       // 所有格子都隱藏
+    wires.forEach(w => {                                       // 所有箭頭都收回
+      w.path.style.strokeDashoffset = w.path.style.strokeDasharray; // 位移＝總長，線就看不見
+      if (w.lbl) w.lbl.classList.remove('on');                 // 箭頭說明也隱藏
+    });
+  }
+
+  fc.classList.add('js');                                      // 有 JS 才加 js：沒有 JS 時格子照常全部顯示
+  draw();                                                      // 先依目前版面畫一次箭頭
+  new ResizeObserver(draw).observe(fc);                        // 視窗寬度一變，格子位置會變，要重畫箭頭
+
+  if (reduce) { nodes.forEach((_, i) => show(i)); return; }    // 要求減少動畫：全部直接顯示，不做捲動效果
+
+  const io = new IntersectionObserver(entries => {             // io：監看格子有沒有捲進畫面
+    entries.forEach(e => {                                     // e：每一個位置有變化的格子
+      if (!e.isIntersecting) return;                           // 還沒進畫面就跳過
+      const i = nodes.indexOf(e.target);                       // i：這個格子是第幾步
+      for (let k = 0; k <= i; k++) if (!nodes[k].classList.contains('on')) show(k); // 前面還沒出現的步驟也一起補上，順序不會亂
+      io.unobserve(e.target);                                  // 出現過就不用再監看
+    });
+  }, { threshold: 0.6 });                                      // 格子有六成進入畫面才算
+  nodes.forEach(n => io.observe(n));                           // 開始監看每一格
+
+  let timer = null;                                            // timer：「從頭播放」的計時器
+  document.getElementById('fc-play').addEventListener('click', () => { // 按「從頭播放」
+    clearInterval(timer);                                      // 正在播的話先停掉
+    io.disconnect();                                           // 播放時由計時器控制，不再看捲動位置
+    hideAll();                                                 // 全部收回，從第一步開始
+    let i = 0;                                                 // i：下一個要出現的步驟
+    timer = setInterval(() => {                                // 每 1.2 秒走一步
+      show(i);                                                 // 顯示這一步
+      nodes[i].scrollIntoView({ behavior: 'smooth', block: 'center' }); // 把這一步捲到畫面中央，像翻到下一頁
+      if (++i >= nodes.length) clearInterval(timer);           // 最後一步顯示完就停
+    }, 1200);
+  });
+  document.getElementById('fc-all').addEventListener('click', () => { // 按「全部顯示」
+    clearInterval(timer);                                      // 停掉播放
+    io.disconnect();                                           // 不再看捲動位置
+    nodes.forEach((_, i) => show(i));                          // 每一步都顯示
+    nodes.forEach(n => n.classList.remove('cur'));             // 全部顯示時不標「目前這一步」
+  });
+})();
+</script>
 </body></html>

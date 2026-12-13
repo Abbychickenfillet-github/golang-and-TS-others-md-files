@@ -15,7 +15,7 @@ updated: 2026-12-13
 
 # Node inspector port 與 VS Code 中斷點：網頁為什麼一直轉圈
 
-完整內容在互動版：[debugger-VSCode中斷點與Node-inspector-網頁一直轉圈-互動版.html](debugger-VSCode中斷點與Node-inspector-網頁一直轉圈-互動版.html)
+完整內容在互動版：[debugger-如何下斷點與閱讀偵錯輸出-VSCode與DevTools-互動版.html](debugger-如何下斷點與閱讀偵錯輸出-VSCode與DevTools-互動版.html)
 
 | 重點 | 一句話 |
 |---|---|
