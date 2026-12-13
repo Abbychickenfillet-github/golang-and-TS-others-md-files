@@ -53,7 +53,8 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <tr><th scope="row">停在中斷點和非同步有關嗎？</th><td>有關：Node 用一條 JS 執行緒跑所有請求的回呼，執行緒停住後，event loop 也無法處理其他請求</td><td>第 3 節</td></tr>
 <tr><th scope="row">設很多中斷點，只會停在第一個嗎？</th><td>一次只停在一個，也就是「最先被執行到」的那一個。按 F5 會跑到下一個被執行到的中斷點</td><td>第 4 節</td></tr>
 <tr><th scope="row">堆疊最上層、下面幾層、中斷點清單差在哪？</th><td>堆疊是「現在停在哪、是誰呼叫的」，清單是「你設過哪些中斷點」</td><td>第 5 節</td></tr>
-<tr><th scope="row">PID 28484 怎麼關掉？</th><td>優先在 VS Code 按 Shift+F5 結束偵錯工作階段；需要強制結束時用 Stop-Process -Id</td><td>第 6 節</td></tr>
+<tr><th scope="row">註冊流程的斷點要下在哪？還沒送出為什麼停在 user.service.js 175？</th><td>下在 await 那一行與下一個陳述式，不下在宣告行；175 是宣告行，模組第一次被 import 時就會執行</td><td>第 6 節</td></tr>
+<tr><th scope="row">PID 28484 怎麼關掉？</th><td>優先在 VS Code 按 Shift+F5 結束偵錯工作階段；需要強制結束時用 Stop-Process -Id</td><td>第 7 節</td></tr>
 </tbody></table>
 
 <h2>1. 誰在用 3001、9229、9230</h2>
@@ -220,7 +221,80 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <p class="indent">記法：呼叫堆疊像疊盤子，最上面那個盤子就是「現在正在執行的函式」，下面的盤子是還沒 return、正在等它的呼叫者<span class="fine">（VS Code 文件：CALL STACK shows the active function calls）</span>。中斷點清單則像「設定清單」，不管程式有沒有跑到那裡，都會列出來。</p>
 <p class="indent">點選堆疊下面任何一層，編輯器會跳到那一層的程式位置，「變數」區塊也會切換成那一層的變數。</p>
 
-<h2>6. 怎麼關掉 PID 28484</h2>
+<h2 id="register-breakpoint-map">6. 註冊流程的斷點地圖：依功能下在 await 前後</h2>
+<p class="bridge">第 4 節說「最先被執行到的斷點先停」。所以斷點不能想放哪就放哪：要先知道那一行「什麼時候會被執行」。這一節用註冊流程（UI → 中間層 → 後端）示範怎麼依功能挑行號。</p>
+<h3>還沒送出表單，為什麼就停在 user.service.js 第 175 行？</h3>
+<p>第 175 行 export const createUser = async (data) =&gt; { 不是在「檢查會員資料」，而是在「定義 createUser 這個函式」。這行在 user.service.js 第一次被 import 時就會執行一次。</p>
+<table>
+<thead><tr><th>順序</th><th>發生什麼事</th><th>根據</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>瀏覽器開任何一頁，AuthProvider 都會送 GET /api/auth/verify 檢查登入</td><td>hooks/use-auth.js 第 353～356 行的 useEffect</td></tr>
+<tr><th scope="row">2</th><td>server 第一次處理這個請求，要先載入 app/(api)/api/auth/verify/route.js；這個檔案第 5 行 import 了 user.service.js 的 getUserById、getFavoritesByUserId</td><td>verify/route.js 第 5 行</td></tr>
+<tr><th scope="row">3</th><td>被 import 的模組，會在 import 它的檔案執行之前先評估（evaluate），也就是把 user.service.js 從第 1 行到最後一行的頂層程式碼跑一次</td><td class="fine">MDN import：the imported modules' side effects are produced before the rest of the module's code runs</td></tr>
+<tr><th scope="row">4</th><td>第 175 行屬於頂層程式碼。評估時執行的是「把箭頭函式存進 createUser 變數」，函式本體（第 176～286 行）不會執行</td><td>截圖：呼叫堆疊最上層是 __TURBOPACK__module__evaluation__，位置 services/user.service.js 175:27</td></tr>
+<tr><th scope="row">5</th><td>第 175 行有斷點，所以 start-server.js 停住。Node 用一條 JS 執行緒處理所有請求，停住後 GET /user/register 也沒人處理，註冊頁就打不開</td><td>第 3 節主軸圖</td></tr>
+</tbody></table>
+<p class="indent">同一個模組只會評估一次，所以第 175 行的斷點只在 server 第一次載入 user.service.js 時停。之後按「完成註冊」呼叫 createUser，也不會停在第 175 行，因為宣告行已經跑過了。<span class="fine">（MDN Module graph：the same module is only ever evaluated once；查證 2026-12-13）</span>截圖沒有顯示是哪一個請求觸發載入；以上是依程式碼推得的順序，verify/route.js 是每一頁都會呼叫、又 import 了 user.service.js 的那一支。</p>
+<p class="indent">那 export 可以拿掉嗎？不行。app/(api)/api/users/route.js 第 4 行 import { createUser } from '@/services/user.service'，沒有 export 就 import 不到，註冊 API 會壞掉。要拿掉的是第 175 行的斷點，不是 export。</p>
+<figure class="fig" id="shot-module-eval">
+<img src="../obsidian-attachment/VSCode偵錯-還沒送出就停在user.service.js第175行-module-evaluation-2026-12-13.webp" alt="VS Code 偵錯畫面停在 user.service.js 第 175 行 export const createUser；呼叫堆疊 start-server.js Paused On Breakpoint，最上層 __TURBOPACK__module__evaluation__ services/user.service.js 175:27">
+<figcaption>圖 4：還沒送出表單就停在 user.service.js 第 175 行。圖上看得到：變數區 Local: __TURBOPACK__module__evaluation__ 底下是 bcrypt、lib/prisma、lib/service-error.js、lib/utils.js 等 import 進來的模組；監看區 response = Uncaught ReferenceError: response is not defined（停在 server，這裡沒有 response 變數）；呼叫堆疊 next [6304] 正在執行、start-server.js [39604] Paused On Breakpoint，最上層 __TURBOPACK__module__evaluation__ services/user.service.js 175:27，下面是 global.instantiateModule 與 global.getOrInstantiateModuleFromParent；中斷點區塊 route.js 第 11、14、18 行與 use-fetcher.js 第 14、15 行是空心圓。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/13fa2e6bbaa05c5a4bab50b0285d451136a0aadc">13fa2e6</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/13fa2e6bbaa05c5a4bab50b0285d451136a0aadc/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E9%82%84%E6%B2%92%E9%80%81%E5%87%BA%E5%B0%B1%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC175%E8%A1%8C-module-evaluation-2026-12-13.webp">永久連結</a>）</span></figcaption>
+</figure>
+<p class="indent">偵錯中可以直接改斷點：在中斷點清單取消第 175 行，在第 190 行左邊點一下加新的，再按 F5 繼續。新斷點不用重開偵錯就會生效，下次執行到第 190 行就會停。第 190 行在 createUser 函式裡面，只有按「完成註冊」、route.js 第 14 行呼叫 createUser 時才會執行，所以有意義。</p>
+<h3>斷點圖示與工具列按鈕怎麼看</h3>
+<p>取消第 175 行、按 F5 繼續之後，呼叫堆疊每一列都顯示「正在執行」，代表沒有任何程序停住，伺服器可以正常回應，註冊頁就能打開了。這時中斷點清單裡，route.js 第 11、14、18 行是空心圓。空心圓不是「已經執行過」，斷點不會因為執行過而改變圖示。</p>
+<table>
+<thead><tr><th>圖示</th><th>意思</th><th>圖 5 裡的例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">實心紅點</th><td>啟用中的斷點，偵錯器已經登記好，執行到就會停</td><td>user.service.js 第 190 行；use-fetcher.js 第 14、16、18 行</td></tr>
+<tr><th scope="row">實心灰點</th><td>停用的斷點（取消勾選）</td><td>無</td></tr>
+<tr><th scope="row">空心灰圈</th><td>偵錯器沒辦法登記這個斷點。文件寫的原因是那一行沒有可執行的程式碼，或偵錯器不支援那個原始檔；把滑鼠移到空心圈上，可以看到這一個的原因</td><td>route.js 第 11、14、18 行</td></tr>
+</tbody></table>
+<p class="indent">route.js 第 11、14、18 行都是可執行的程式碼。開發模式下 /api/users 要等第一次被請求才會編譯，截圖當下還沒有人送 POST /api/users，所以推測是「檔案還沒載入，偵錯器找不到對應的程式碼」；這個推測沒有查證，請以滑鼠移上去看到的原因為準。按「完成註冊」之後，觀察這三個空心圈有沒有變成實心紅點。<span class="fine">（VS Code 文件 Debug code：A hollow gray circle indicates that the debugger could not register the breakpoint；查證 2026-12-13）</span></p>
+<table>
+<thead><tr><th>按鍵</th><th>名稱</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">F10</th><td>Step Over（跳過）</td><td>執行目前這一行，停在同一個函式的下一行；這一行裡呼叫的函式會整個跑完，不會走進去。停在 await 那行按 F10，就會等到 await 拿到值，停在下一行</td></tr>
+<tr><th scope="row">F11</th><td>Step Into（走進去）</td><td>走進目前這一行呼叫的函式，停在那個函式的第一行</td></tr>
+<tr><th scope="row">Shift+F11</th><td>Step Out（走出去）</td><td>把目前的函式跑完，停回呼叫它的那一層</td></tr>
+<tr><th scope="row">F5</th><td>Continue（繼續）</td><td>一直跑到下一個斷點才停；沒有斷點就跑到底</td></tr>
+</tbody></table>
+<p class="indent">監看區的 response 顯示「無法使用」，是因為現在沒有停在任何地方，監看運算式要等程式停住時才會計算。<span class="fine">（按鍵說明：VS Code 文件 Debug code 的 Debug actions 表，例如 Step Over：Run the current line without stepping into function calls on that line；查證 2026-12-13）</span></p>
+<figure class="fig" id="shot-hollow">
+<img src="../obsidian-attachment/VSCode偵錯-全部正在執行-route.js斷點空心圓-2026-12-13.png" alt="VS Code 偵錯面板：呼叫堆疊每一列都是正在執行；user.service.js 第 190 行有紅點；中斷點清單 route.js 第 11、14、18 行是空心圓，use-fetcher.js 第 14、16、18 行是紅點；監看區 response 顯示無法使用">
+<figcaption>圖 5：取消第 175 行、按 F5 繼續之後。圖上看得到：呼叫堆疊 next [6304]、start-server.js [39604]、webpack-loaders.js [37212]、webpack-loaders.js [26932]、localhost:3001/user/register 都顯示「正在執行」；編輯器 user.service.js 第 190 行 const validatedFields = newUserSchema.safeParse(data) 有紅點；中斷點清單 route.js 第 11、14、18 行是空心圓，use-fetcher.js 第 14、16、18 行是紅點；監看區 response = 無法使用；終端機最後一行是 /api/auth/refresh 401 in 706ms。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/6439b03144212cddbfea1759153caf4cfc85429f">6439b03</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/6439b03144212cddbfea1759153caf4cfc85429f/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%85%A8%E9%83%A8%E6%AD%A3%E5%9C%A8%E5%9F%B7%E8%A1%8C-route.js%E6%96%B7%E9%BB%9E%E7%A9%BA%E5%BF%83%E5%9C%93-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+<h3>挑行號的規則</h3>
+<table>
+<thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">伺服器檔案的函式宣告行</th><td>模組第一次被 import 時，只一次</td><td>不適合：停的時候函式還沒被呼叫，也沒有參數可看</td><td>user.service.js 175、route.js 9（export async function POST）</td></tr>
+<tr><th scope="row">元件裡的函式宣告行</th><td>每次 render（每打一個字）</td><td>不適合：會一直停，表單卡住</td><td>page.js 42、276；use-user.js 172、178</td></tr>
+<tr><th scope="row">await 那一行</th><td>呼叫之前</td><td>適合：看「要傳進去的參數」</td><td>user.service.js 218 看 email</td></tr>
+<tr><th scope="row">await 之後的下一個陳述式</th><td>await 拿到結果之後</td><td>適合：看「await 回來的值」</td><td>user.service.js 225 看 dbUser</td></tr>
+<tr><th scope="row">多行陳述式中間那幾行</th><td>不是一個獨立的陳述式</td><td>不適合：它只是參數物件的一部分</td><td>user.service.js 219（where: {，findFirst 參數的一部分）</td></tr>
+<tr><th scope="row">if 裡面的 return</th><td>只有條件成立時</td><td>想「只在特定情況停」時適合</td><td>user.service.js 226：只有 email 重複時才停</td></tr>
+</tbody></table>
+<p class="indent">所以 218 是重點，但要看查詢結果，下一個斷點放 225，不是 219。第 218～222 行是同一個陳述式 const dbUser = await prisma.user.findFirst({ where: { email } })，下一個陳述式是第 225 行 if (dbUser)。第 225 行要不要下：想知道 dbUser 是 null（沒重複）還是一筆會員資料（重複），就下 225，每次都會停；只想在重複時停，改下第 226 行的 return。</p>
+<h3>註冊流程的斷點地圖</h3>
+<table>
+<thead><tr><th>層</th><th>檔案:行</th><th>那一行的程式</th><th>停下時看什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:359</td><td>const response = await register(userData)</td><td>userData：送出的表單資料</td></tr>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:361</td><td>const resData = await response.json()</td><td>response：Response 物件的 status、ok</td></tr>
+<tr><th scope="row">1 UI（瀏覽器）</th><td>app/user/register/page.js:363</td><td>if (resData.status === 'success')</td><td>resData：後端回的 JSON</td></tr>
+<tr><th scope="row">2 中間層（瀏覽器）</th><td>services/rest-client/use-user.js:175</td><td>return await trigger({ data: data })</td><td>可以不下；在 page.js 359 按 F11 走進來就好</td></tr>
+<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:14</td><td>const response = await fetch(url, options)</td><td>url、options（method、headers、body）</td></tr>
+<tr><th scope="row">5 中間層（瀏覽器）</th><td>services/rest-client/use-fetcher.js:16</td><td>if (response.status !== 401 …)</td><td>response.status</td></tr>
+<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:14</td><td>const data = await createUser(body)</td><td>body：server 收到的 JSON</td></tr>
+<tr><th scope="row">6 後端 API</th><td>app/(api)/api/users/route.js:18</td><td>if (data?.status === 'success')</td><td>data：createUser 回傳的結果</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:193</td><td>if (!validatedFields.success)</td><td>validatedFields：zod 驗證結果，失敗時看 error</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:225</td><td>if (dbUser)</td><td>dbUser：null＝email 沒重複</td></tr>
+<tr><th scope="row">7 後端 service</th><td>services/user.service.js:251</td><td>if (!user)</td><td>user：剛寫進資料庫的那一筆</td></tr>
+</tbody></table>
+<p class="indent">表格裡每一行都在「按完成註冊之後」才會執行，打字和開頁面時不會停。層 3、4（SWR 的 trigger、mutateFetcher）不用下斷點，需要時從上一層按 F11 走進去。<span class="fine">（行號對照 next-one-main 分支 fix/login-http-status，2026-12-13）</span></p>
+
+<h2>7. 怎麼關掉 PID 28484</h2>
 <p class="bridge">中斷點的原因已經清楚了。如果想整個重來，就要把偵錯中的 server 關掉。</p>
 <table>
 <thead><tr><th>做法</th><th>指令或按鍵</th><th>結果</th></tr></thead>
@@ -236,7 +310,7 @@ Stop-Process -Id 28484
 Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <p class="fine">（Shift+F5＝Stop 出自 VS Code 文件的快捷鍵表；Stop-Process 的 -Id 參數型別是 Int32[]，出自 Microsoft Learn。PID 每次啟動都會改變，執行前要先查，不能照抄 28484。）</p>
 
-<h2>7. 自我測驗</h2>
+<h2>8. 自我測驗</h2>
 <div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
 <h3>填空</h3>
 <div id="fills"></div>
@@ -260,6 +334,7 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <tr><th scope="row">$_ 與 $PSItem</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables">Microsoft Learn：about_Automatic_Variables</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
 <tr><th scope="row">Get-Process -Id、Stop-Process</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process">Get-Process</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/stop-process">Stop-Process</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
 <tr><th scope="row">[pscustomobject] 與 hashtable 轉型、成員存取運算子 .</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pscustomobject">about_PSCustomObject</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_operators">about_Operators</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
+<tr><th scope="row">import 提升、被 import 的模組先評估、同一模組只評估一次</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import">MDN：import</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules/Module_graph">MDN：Module graph</a></td><td class="fine">import 頁 last modified 2026-11-17；Module graph 頁 2026-11-05；查證 2026-12-13</td></tr>
 <tr><th scope="row">debugger 陳述式（§14.16）</th><td><a href="https://tc39.es/ecma262/#sec-debugger-statement">ECMA-262</a></td><td class="fine">ECMAScript 2027 草案版（tc39.es），查證 2026-12-09</td></tr>
 </tbody></table>
 <figure class="fig">
