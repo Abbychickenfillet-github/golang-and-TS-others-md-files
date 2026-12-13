@@ -279,6 +279,23 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/DevTools-停在eval-cdp的debugger-js-debug的WebAssembly攔截-2026-12-13.webp" alt="Chrome DevTools 原始碼面板停在 eval-0c9d2555.cdp，程式碼包裝 WebAssembly 的 instantiate、instantiateStreaming、compile、compileStreaming，中間有 debugger；右側中斷點清單 page.js 第 359、361 行">
 <figcaption>圖 6：DevTools 停在 eval-0c9d2555.cdp。圖上看得到：分頁列 [turbopack]_bro…_c8c997ce._js、register、eval-0c9d2555.cdp；程式碼 let r = new WeakSet, e = ["instantiate", "instantiateStreaming", "compile", "compileStreaming"]，中間一行 debugger；行號欄是 1、一串 -、2、3、4；第 3 行 //# sourceURL=eval-0c9d2555.cdp；右側中斷點 page.js 勾選 const response = aw… 359、const resData = awa… 361；呼叫堆疊 (匿名) [turbopack]_bro…8c997ce._js:1、PendingScript、&lt;HotReload&gt;、&lt;Router&gt;、&lt;AppRouter&gt;、&lt;ServerRoot&gt;、await in registerChunk；左側樹狀清單 user 資料夾裡有 register、&lt;anonymous&gt;、eval-0c9d2555.cdp。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/e02ec8f375f70e2bb2eb585f9afdee0940e2e382">e02ec8f</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/e02ec8f375f70e2bb2eb585f9afdee0940e2e382/obsidian-attachment/DevTools-%E5%81%9C%E5%9C%A8eval-cdp%E7%9A%84debugger-js-debug%E7%9A%84WebAssembly%E6%94%94%E6%88%AA-2026-12-13.webp">永久連結</a>）</span></figcaption>
 </figure>
+<h3>填完信箱、還沒按下一步時，DevTools 右側看什麼</h3>
+<p>這一步還在填表的第 1 步。page.js 第 359、361 行在 handleSubmit 裡，要到第 3 步按「完成註冊」才會執行，所以現在不會停在那裡。這時右側能確認的是「斷點有沒有設對」，還看不到註冊的資料。</p>
+<table>
+<thead><tr><th>位置</th><th>圖 7 看到的</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">中斷點</th><td>page.js 勾選 const response = aw… 359、const resData = awa… 361</td><td>兩個斷點都在送出路線上，打字不會停；按「完成註冊」才會先停在 359</td></tr>
+<tr><th scope="row">編輯區</th><td>第 359、361 行的行號標成藍色；第 360 行是註解，第 362 行是空行</td><td>藍色行號就是斷點；註解和空行沒有可執行的程式碼，不適合下斷點</td></tr>
+<tr><th scope="row">狀態列</th><td>（來源：_169c528b._js）</td><td>page.js 是靠 source map 從打包後的 _169c528b._.js 對回來的；瀏覽器實際執行的是那個打包檔</td></tr>
+<tr><th scope="row">左側樹狀清單</th><td>file:// › C:/coding/next-one… › app › user/register › page.js</td><td>source map 對回的原始檔放在 file:// 底下，從這裡點開就是 page.js</td></tr>
+<tr><th scope="row">範圍</th><td>只有「全域 Window」</td><td>沒有停在任何一個你寫的函式裡，所以沒有區域變數可看</td></tr>
+<tr><th scope="row">呼叫堆疊</th><td>還是 (匿名) [turbopack]_bro…8c997ce._js:1、PendingScript、await in registerChunk</td><td>和圖 6 同一組，是之前停在 eval-0c9d2555.cdp 那一次；如果頁面不能操作，按 F8 繼續</td></tr>
+</tbody></table>
+<p class="indent">下一步要觀察的是：填完第 3 步按「完成註冊」，停在第 359 行，在「範圍」看 userData 有沒有剛才填的信箱；按 F10 到第 361 行看 response；再按 F10 到第 363 行看 resData。</p>
+<figure class="fig" id="shot-before-submit">
+<img src="../obsidian-attachment/DevTools-填完信箱還沒按下一步-page.js斷點359與361-2026-12-13.webp" alt="左邊 TimeLog 註冊表單第 1 步，帳號欄已填信箱，下一步按鈕還沒按；右邊 DevTools 原始碼面板開著 page.js，第 359、361 行行號標藍，中斷點清單勾選 359 與 361">
+<figcaption>圖 7：填完信箱、還沒按「下一步」。圖上看得到：左邊註冊表單在步驟 1「基本資訊」，帳號(信箱)欄已經填好，「下一步」還沒按；右邊原始碼面板開著 page.js，第 359 行 const response = await register(userData)、第 361 行 const resData = await response.json() 的行號標藍；搜尋框輸入 const response = await register(userData)，顯示 1 個相符項目；狀態列（來源：_169c528b._js）；左側樹狀清單 file:// › C:/coding/next-one… › app › user/register › page.js；中斷點 page.js 359、361 已勾選；範圍只有全域 Window；呼叫堆疊仍是 (匿名) [turbopack]_bro…8c997ce._js:1、PendingScript、await in registerChunk。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/eab821eb0a729d9e8007fbd09404ed5f704d0423">eab821e</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/eab821eb0a729d9e8007fbd09404ed5f704d0423/obsidian-attachment/DevTools-%E5%A1%AB%E5%AE%8C%E4%BF%A1%E7%AE%B1%E9%82%84%E6%B2%92%E6%8C%89%E4%B8%8B%E4%B8%80%E6%AD%A5-page.js%E6%96%B7%E9%BB%9E359%E8%88%87361-2026-12-13.webp">永久連結</a>）</span></figcaption>
+</figure>
 <h3>挑行號的規則</h3>
 <table>
 <thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>
