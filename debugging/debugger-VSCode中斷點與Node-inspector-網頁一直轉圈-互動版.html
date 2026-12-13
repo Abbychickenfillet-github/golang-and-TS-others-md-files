@@ -347,6 +347,15 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第190行-route.js斷點變實心-2026-12-13.png" alt="VS Code 停在 user.service.js 第 190 行，Local: createUser 有 data 與 this，呼叫堆疊 createUser 190:27 與 POST route 14:32，中斷點 route.js 11、14、18 為實心紅點">
 <figcaption>圖 10：再按一次繼續，VS Code 停在 user.service.js 第 190 行。圖上看得到：變數 Local: createUser 的 data = {name: '', email: '20261213te…'}、this = undefined；監看 response = Uncaught ReferenceError…；呼叫堆疊 next [6304] 正在執行、start-server.js Paused On Breakpoint、createUser services/user.ser… 190:27、POST app/(api)/api/users/route… 14:32、process.processTicksAndRejections；中斷點 route.js 第 11、14、18 行與 use-fetcher.js 第 14、16、18 行都是實心紅點；滑鼠停在工具列「不進入函式 (F10)」。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 102055.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC190%E8%A1%8C-route.js%E6%96%B7%E9%BB%9E%E8%AE%8A%E5%AF%A6%E5%BF%83-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
+<h3>停在 user.service.js 第 218 行：在伺服器上，資料庫查詢還沒送出</h3>
+<p>從第 190 行繼續往下跑，第 193 行的驗證通過，就會停在第 218 行 const dbUser = await prisma.user.findFirst({ where: { email } })。這時程式在 Node.js 伺服器行程裡（呼叫堆疊仍是 start-server.js），瀏覽器那邊的 fetch 還在等回應。</p>
+<table>
+<thead><tr><th>時間點</th><th>發生什麼事</th><th>在變數面板看得到什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">停在 218（還沒執行）</th><td>Prisma 還沒把查詢送給資料庫；資料庫是 PostgreSQL，連線網址取自 prisma/schema.prisma 的 env("SUPABASE_DATABASE_URL")</td><td>email 已經有值（第 205～214 行從 data 解構出來）；dbUser 還在 TDZ，顯示「已忽略值」或無法讀取</td></tr>
+<tr><th scope="row">按 F10 之後停在 225</th><td>Prisma 把 findFirst 轉成 SQL 送出，await 等資料庫回傳結果</td><td>dbUser 是 null：這個 email 沒註冊過，往下走到第 236 行 bcrypt 加密、第 238 行 create。dbUser 是一筆會員物件：email 重複，第 226 行 return「會員資料重覆」</td></tr>
+</tbody></table>
+<p class="indent">所以 218 是整條註冊路徑上第一個碰到資料庫的地方：前面的 page.js、use-fetcher.js、route.js、第 190 行驗證都還沒讀寫資料庫。</p>
 <h3>檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
 <p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
 <table>
