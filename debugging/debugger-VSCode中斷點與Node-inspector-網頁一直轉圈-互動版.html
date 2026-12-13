@@ -385,6 +385,36 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第225行dbUser為null-終端機POST耗時22693388ms-2026-12-13.png" alt="VS Code 停在 user.service.js 第 225 行，Block: createUser 的 dbUser = null，終端機顯示 POST /api/users 200 in 22693388ms">
 <figcaption>圖 12：VS Code 停在 user.service.js 第 225 行。圖上看得到：變數 Block: createUser 的 dbUser = null、this = undefined；Local: createUser 的 avatar = undefined；監看 response = Uncaught ReferenceError: response is not defined；呼叫堆疊 start-server.js [39604] Paused On Breakpoint、createUser services/user.service.js 225:5、POST app/(api)/api/users/route.js 14:32；終端機最後一行 POST /api/users 200 in 22693388ms；右下角時間 下午 04:39。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 163912.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/e94880d85d4cf1cd283b02d066106470afdd1aa3">e94880d</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/e94880d85d4cf1cd283b02d066106470afdd1aa3/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC225%E8%A1%8CdbUser%E7%82%BAnull-%E7%B5%82%E7%AB%AF%E6%A9%9FPOST%E8%80%97%E6%99%8222693388ms-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
+<h3>Failed to fetch 的時間順序，與 fetch 什麼時候會失敗</h3>
+<p>圖 11、圖 12 的時間順序是：瀏覽器先失敗，伺服器後回應。停住的是伺服器（Node.js）的 JavaScript，不是瀏覽器的 JavaScript。</p>
+<table>
+<thead><tr><th>時間</th><th>瀏覽器</th><th>伺服器（Node.js）</th></tr></thead>
+<tbody>
+<tr><th scope="row">10:20</th><td>fetch 送出 POST /api/users，開始等回應</td><td>停在 user.service.js 第 190 行（圖 10）</td></tr>
+<tr><th scope="row">16:36 前</th><td>連線斷了，fetch reject，畫面顯示 Failed to fetch（圖 11）</td><td>還停在斷點上</td></tr>
+<tr><th scope="row">16:39</th><td>已經沒有人在等</td><td>流程跑完，終端機印出 POST /api/users 200 in 22693388ms（圖 12）</td></tr>
+</tbody></table>
+<p>MDN 列出 fetch 拋出 TypeError 的情況<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#exceptions">MDN Window: fetch() 的 Exceptions</a>，2025-12-16 更新）</span>。瀏覽器顯示的訊息就是 Failed to fetch：</p>
+<table>
+<thead><tr><th>MDN 寫的情況</th><th>放到這個專案會是什麼樣子</th></tr></thead>
+<tbody>
+<tr><th scope="row">網路錯誤（network error）</th><td>這次的情況：連線在收到回應前就斷了。另一種是 3001 埠上沒有 dev server 在跑</td></tr>
+<tr><th scope="row">網址不合法</th><td>url 拼錯成無法解析的網址</td></tr>
+<tr><th scope="row">網址裡帶帳號密碼</th><td>例如 http://user:pass@localhost:3001/api/users</td></tr>
+<tr><th scope="row">options 的屬性值不合法</th><td>例如 method 寫成不合法的字</td></tr>
+<tr><th scope="row">被 Permissions Policy 擋下</th><td>這個專案沒有設定，不會發生</td></tr>
+</tbody></table>
+<p class="indent">伺服器回 404、500 這類狀態碼時，fetch 不會失敗，要自己檢查 response.ok 或 response.status。用 AbortController 取消請求時，錯誤是 AbortError，不是 TypeError。至於「伺服器已經回了 200、但瀏覽器的 JavaScript 停在斷點上」會不會失敗，沒有查到文件，所以不寫。可以自己試：在 page.js 第 361 行下斷點，等它停住，過幾分鐘再按繼續，看 response.json() 能不能拿到資料。</p>
+<h3>route.js 的 request 為什麼有 [[Handler]]、[[IsRevoked]]、[[Target]]</h3>
+<p>停在 route.js 時，變數面板裡的 request 展開後是 [[Handler]] = Object、[[IsRevoked]] = false、[[Target]] = NextRequest。這三個不是專案程式寫的變數，而是 Proxy 物件的內部資料：Next.js 沒有把 NextRequest 直接傳給 POST(request)，而是先用 new Proxy() 包一層。</p>
+<table>
+<thead><tr><th>欄位</th><th>規格裡的名稱</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">[[Target]] = NextRequest</th><td>[[ProxyTarget]]</td><td>被包起來的原本物件，就是 Next.js 的 NextRequest</td></tr>
+<tr><th scope="row">[[Handler]] = Object</th><td>[[ProxyHandler]]</td><td>攔截規則物件，裡面寫了「有人讀 json、headers、cookies、url… 時要先做什麼」</td></tr>
+<tr><th scope="row">[[IsRevoked]] = false</th><td>規格沒有這個名稱</td><td>這個 Proxy 還沒被撤銷。規格裡 Proxy.revocable 撤銷時，會把 [[ProxyTarget]] 和 [[ProxyHandler]] 都設成 null；[[IsRevoked]] 是偵錯器顯示用的名稱，沒有查到文件</td></tr>
+</tbody></table>
+<p class="indent">為什麼要包：route.js 沒有 export const dynamic，所以走 'auto' 分支。Next.js 15.5.28 的 node_modules/next/dist/server/route-modules/app-route/module.js 第 566～568 行的註解寫著「We proxy NextRequest to track dynamic access」，並呼叫 proxyNextRequest(req, workStore)；第 752 行 return new Proxy(request, nextRequestHandlers)。handler 攔截 headers、cookies、url、body、json、text、formData 等屬性，讀到時呼叫 trackDynamic(…)，記下「這個路由用到了請求才有的資料」，Next.js 就知道這個路由不能在 build 時先產生成靜態結果。所以 route.js 第 11 行 await request.json() 讀的是 Proxy，Proxy 再轉給裡面的 NextRequest。<span class="fine">（Proxy 內部槽的定義：<a href="https://tc39.es/ecma262/#sec-proxy-object-internal-methods-and-internal-slots">ECMA-262 §10.5</a>，從 tc39/ecma262 main 分支的 spec.html 讀取，2026-12-13 查證）</span></p>
 <h3>檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
 <p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
 <table>
