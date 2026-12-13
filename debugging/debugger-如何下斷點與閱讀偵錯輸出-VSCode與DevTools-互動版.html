@@ -115,7 +115,9 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <div class="fc-row"><a class="fc-node" data-lane="web" data-edge="否" href="#shot-failed-to-fetch"><span class="fc-no">B13</span><span class="fc-time">16:36</span>註冊頁顯示 Failed to fetch：fetch 沒收到任何 HTTP 回應，連線就斷了</a></div>
 <div class="fc-row"><a class="fc-node" data-lane="srv" href="#shot-service-225"><span class="fc-no">B14</span><span class="fc-time">16:39</span>停在第 225 行，dbUser = null；終端機印出 POST /api/users 200 in 22693388ms，這個 200 沒有人收到</a></div>
 <div class="fc-row"><a class="fc-node" data-lane="srv" href="#step-proxy"><span class="fc-no">B15</span>回頭看 route.js：request 是 Next.js 用 Proxy 包住的 NextRequest，所以有 [[Handler]]、[[Target]]</a></div>
-<div class="fc-row"><a class="fc-node fc-end" data-lane="mid" href="#step-map"><span class="fc-no">B16</span>下一步：user.service.js 第 251 行看 user，再回瀏覽器看 page.js 第 361、363 行</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="srv" href="#shot-route-18"><span class="fc-no">B16</span><span class="fc-time">17:21</span>用另一個信箱再註冊：停在 route.js 第 18 行，data 是「新增會員成功」；這個 POST 花了 540336ms（9 分鐘）</a></div>
+<div class="fc-row"><a class="fc-node" data-lane="web" href="#shot-register-failed"><span class="fc-no">B17</span><span class="fc-time">17:24</span>瀏覽器跳出「註冊失敗 Failed to fetch」：會員其實已建立，只是 fetch 沒等到回應</a></div>
+<div class="fc-row"><a class="fc-node fc-end" data-lane="mid" href="#step-map"><span class="fc-no">B18</span>下一步：user.service.js 第 251 行看 user，再回瀏覽器看 page.js 第 361、363 行</a></div>
 </div>
 
 <h2 id="sec-ports">1. 誰在用 3001、9229、9230</h2>
@@ -299,7 +301,7 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <p class="fine">（Shift+F5＝Stop 出自 VS Code 文件的快捷鍵表；Stop-Process 的 -Id 參數型別是 Int32[]，出自 Microsoft Learn。PID 每次啟動都會改變，執行前要先查，不能照抄 28484。）</p>
 
 <h2 id="register-breakpoint-map">7. 註冊流程：依時間一步一步下斷點、讀輸出</h2>
-<p class="bridge">第 4 節說「最先被執行到的斷點先停」。所以斷點不能想放哪就放哪：要先知道那一行「什麼時候會被執行」。這一節用註冊流程（UI → 中間層 → 後端）示範怎麼依功能挑行號。底下的小節照實際操作的時間排列，對應上方流程圖的 B1～B16。</p>
+<p class="bridge">第 4 節說「最先被執行到的斷點先停」。所以斷點不能想放哪就放哪：要先知道那一行「什麼時候會被執行」。這一節用註冊流程（UI → 中間層 → 後端）示範怎麼依功能挑行號。底下的小節照實際操作的時間排列，對應上方流程圖的 B1～B18。</p>
 <h3>還沒送出表單，為什麼就停在 user.service.js 第 175 行？</h3>
 <p>第 175 行 export const createUser = async (data) =&gt; { 不是在「檢查會員資料」，而是在「定義 createUser 這個函式」。這行在 user.service.js 第一次被 import 時就會執行一次。</p>
 <table>
@@ -538,6 +540,26 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <tr><th scope="row">[[IsRevoked]] = false</th><td>規格沒有這個名稱</td><td>這個 Proxy 還沒被撤銷。規格裡 Proxy.revocable 撤銷時，會把 [[ProxyTarget]] 和 [[ProxyHandler]] 都設成 null；[[IsRevoked]] 是偵錯器顯示用的名稱，沒有查到文件</td></tr>
 </tbody></table>
 <p class="indent">為什麼要包：route.js 沒有 export const dynamic，所以走 'auto' 分支。Next.js 15.5.28 的 node_modules/next/dist/server/route-modules/app-route/module.js 第 566～568 行的註解寫著「We proxy NextRequest to track dynamic access」，並呼叫 proxyNextRequest(req, workStore)；第 752 行 return new Proxy(request, nextRequestHandlers)。handler 攔截 headers、cookies、url、body、json、text、formData 等屬性，讀到時呼叫 trackDynamic(…)，記下「這個路由用到了請求才有的資料」，Next.js 就知道這個路由不能在 build 時先產生成靜態結果。所以 route.js 第 11 行 await request.json() 讀的是 Proxy，Proxy 再轉給裡面的 NextRequest。<span class="fine">（Proxy 內部槽的定義：<a href="https://tc39.es/ecma262/#sec-proxy-object-internal-methods-and-internal-slots">ECMA-262 §10.5</a>，從 tc39/ecma262 main 分支的 spec.html 讀取，2026-12-13 查證）</span></p>
+<h3 id="step-success-but-failed">第二次註冊：伺服器回「新增會員成功」，畫面卻是 Failed to fetch</h3>
+<p>用另一個信箱（20261213test2）再註冊一次。VS Code 停在 route.js 第 18 行時，createUser 已經回傳 {status: 'success', message: '新增會員成功'}；3 分鐘後，瀏覽器卻跳出「註冊失敗 Failed to fetch」。兩邊結果相反，是因為它們看的是同一個請求的不同時間點。</p>
+<table>
+<thead><tr><th>位置</th><th>看到的</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">VS Code 變數 › Local: POST</th><td>body = {name: '', email: '20261213test2@gmail.com', password: …}；data = {status: 'success', message: '新增會員成功', payload: {…}}；request = Proxy(NextRequest)</td><td>user.service.js 第 238 行的 prisma.user.create 已經做完，資料庫裡已經有這個會員。request 是 Next.js 包的 Proxy，見下面「route.js 的 request 為什麼有 [[Handler]]」</td></tr>
+<tr><th scope="row">VS Code 終端機</th><td>POST /api/users 200 in 540336ms</td><td>540336 ms 是 9 分鐘。這個請求從送出到回應花了 9 分鐘，因為中間停在好幾個斷點上</td></tr>
+<tr><th scope="row">瀏覽器（17:24）</th><td>SweetAlert 對話框「註冊失敗」「Failed to fetch」</td><td>這是 page.js 第 398 行 catch (error) 接到的錯誤：第 402 行用 error.message 當內文。也就是 use-fetcher.js 第 14 行的 fetch 沒拿到回應就 reject 了，不是後端回了失敗</td></tr>
+<tr><th scope="row">DevTools 原始碼分頁</th><td>_169c528b…js?…sourcemap 顯示 Please wait a bit. Compiled script is not shown while source map is being loaded!</td><td>DevTools 還在載入這個檔案的 source map，載完才會顯示原始程式碼</td></tr>
+</tbody></table>
+<p class="indent">結論和圖 11、圖 12 一樣：會員其實已經建立了，只是瀏覽器沒等到回應。所以用同一個信箱再註冊，會在 user.service.js 第 226 行回「會員資料重覆」。要看到成功畫面，就要在幾分鐘內把斷點走完，或先在中斷點清單取消勾選再送出。瀏覽器是等了多久才放棄，沒有查到文件，所以不寫；可以在 DevTools 網路分頁點開那筆 POST /api/users，看狀態欄寫的失敗原因與時間。</p>
+<figure class="fig" id="shot-route-18">
+<img src="../obsidian-attachment/VSCode偵錯-停在route.js第18行data新增會員成功-POST耗時540336ms-2026-12-13.png" alt="VS Code 停在 route.js 第 18 行，data 為新增會員成功，終端機 POST /api/users 200 in 540336ms">
+<figcaption>圖 13：VS Code 停在 route.js 第 18 行。圖上看得到：Local: POST 的 body（email 20261213test2@gmail.com，密碼已模糊）、data = {status: 'success', message: '新增會員成功', payload: {…}}、request = Proxy(NextRequest)；呼叫堆疊 start-server.js [37176] Paused On Breakpoint、POST route.js 18:3；終端機 GET /api/auth/verify 401、POST /api/auth/refresh 401、POST /api/users 200 in 540336ms；右下角時間 下午 05:21。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 172159.png，密碼那一段在提交前用高斯模糊處理）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/94e9b7e17ade694c4b6168114473371c6da50b2b">94e9b7e</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/94e9b7e17ade694c4b6168114473371c6da50b2b/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8route.js%E7%AC%AC18%E8%A1%8Cdata%E6%96%B0%E5%A2%9E%E6%9C%83%E5%93%A1%E6%88%90%E5%8A%9F-POST%E8%80%97%E6%99%82540336ms-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+<figure class="fig" id="shot-register-failed">
+<img src="../obsidian-attachment/註冊頁-註冊失敗Failed-to-fetch對話框-DevTools原始碼對應表載入中-2026-12-13.png" alt="註冊頁跳出註冊失敗 Failed to fetch 對話框，DevTools 原始碼分頁顯示 source map 載入中">
+<figcaption>圖 14：瀏覽器跳出「註冊失敗」對話框。圖上看得到：對話框標題 註冊失敗、內文 Failed to fetch、確定 按鈕；DevTools 原始碼分頁開著 _169c528b…js?…sourcemap，內容是 // Please wait a bit. 與 // Compiled script is not shown while source map is being loaded!；右側中斷點 page.js 359、361 已勾選，範圍與呼叫堆疊顯示「未暫停」；右下角時間 下午 05:24。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 172433.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/94e9b7e17ade694c4b6168114473371c6da50b2b">94e9b7e</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/94e9b7e17ade694c4b6168114473371c6da50b2b/obsidian-attachment/%E8%A8%BB%E5%86%8A%E9%A0%81-%E8%A8%BB%E5%86%8A%E5%A4%B1%E6%95%97Failed-to-fetch%E5%B0%8D%E8%A9%B1%E6%A1%86-DevTools%E5%8E%9F%E5%A7%8B%E7%A2%BC%E5%B0%8D%E6%87%89%E8%A1%A8%E8%BC%89%E5%85%A5%E4%B8%AD-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+
 <h2>8. 自我測驗</h2>
 <div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
 <h3>填空</h3>
