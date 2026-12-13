@@ -371,6 +371,20 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/DevTools-註冊頁Failed-to-fetch-use-fetcher.js第14行拋錯-2026-12-13.png" alt="註冊頁個人資料步驟顯示 Failed to fetch，DevTools 原始碼開著 use-fetcher.js，第 14 行旁有紅色叉叉，右側範圍與呼叫堆疊顯示未暫停">
 <figcaption>圖 11：註冊頁顯示 Failed to fetch。圖上看得到：左側註冊表單第 3 步「個人資料」上方紅框 Failed to fetch；DevTools 原始碼分頁開著 use-fetcher.js，第 14 行 const response = await fetch(url, options) // 第一次送出 後面有紅色 ✕；右側中斷點 page.js 359、361 已勾選，範圍與呼叫堆疊都顯示「未暫停」；右上角 5 個錯誤、1 個警告；左下角 1 Issue。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 163608.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/afd115c55d3ee81af07ffd832cb65dd3a371d560">afd115c</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/afd115c55d3ee81af07ffd832cb65dd3a371d560/obsidian-attachment/DevTools-%E8%A8%BB%E5%86%8A%E9%A0%81Failed-to-fetch-use-fetcher.js%E7%AC%AC14%E8%A1%8C%E6%8B%8B%E9%8C%AF-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
+<p>16:39 再看 VS Code，可以對照伺服器那一側的結果。終端機已經印出那個停了一整天的請求的結果，同時 VS Code 又停在第 225 行；圖上只看得到一個停住的 createUser，它是舊請求還是重新按「完成註冊」送出的新請求，從這張圖分辨不出來：</p>
+<table>
+<thead><tr><th>位置</th><th>看到的</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">編輯器</th><td>停在 user.service.js 第 225 行 if (dbUser)</td><td>第 218 行的資料庫查詢已經做完</td></tr>
+<tr><th scope="row">變數 › Block: createUser</th><td>dbUser = null</td><td>資料庫裡沒有這個 email，所以不會進第 226 行的「會員資料重覆」，接著會走到第 236 行加密密碼、第 238 行建立會員</td></tr>
+<tr><th scope="row">終端機</th><td>POST /api/users 200 in 22693388ms</td><td>22693388 ms 約是 6 小時 18 分。16:39 往回推是 10:21，就是圖 10 停在第 190 行的那個請求。Next.js 記下這個請求最後回了 200，但瀏覽器早就以 Failed to fetch 結束了，這個 200 沒有人收到</td></tr>
+<tr><th scope="row">監看</th><td>response = Uncaught ReferenceError: response is not defined</td><td>和圖 10 一樣，伺服器這層沒有 response 變數</td></tr>
+</tbody></table>
+<p class="indent">所以 Failed to fetch 不是註冊失敗：伺服器那邊照樣把流程跑完、回了 200，只是瀏覽器已經不等了。要確認這筆會員有沒有建立，要到資料庫查，或用同一個 email 再註冊一次，看會不會回「會員資料重覆」。</p>
+<figure class="fig" id="shot-service-225">
+<img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第225行dbUser為null-終端機POST耗時22693388ms-2026-12-13.png" alt="VS Code 停在 user.service.js 第 225 行，Block: createUser 的 dbUser = null，終端機顯示 POST /api/users 200 in 22693388ms">
+<figcaption>圖 12：VS Code 停在 user.service.js 第 225 行。圖上看得到：變數 Block: createUser 的 dbUser = null、this = undefined；Local: createUser 的 avatar = undefined；監看 response = Uncaught ReferenceError: response is not defined；呼叫堆疊 start-server.js [39604] Paused On Breakpoint、createUser services/user.service.js 225:5、POST app/(api)/api/users/route.js 14:32；終端機最後一行 POST /api/users 200 in 22693388ms；右下角時間 下午 04:39。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 163912.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/e94880d85d4cf1cd283b02d066106470afdd1aa3">e94880d</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/e94880d85d4cf1cd283b02d066106470afdd1aa3/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC225%E8%A1%8CdbUser%E7%82%BAnull-%E7%B5%82%E7%AB%AF%E6%A9%9FPOST%E8%80%97%E6%99%8222693388ms-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
 <h3>檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
 <p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
 <table>
