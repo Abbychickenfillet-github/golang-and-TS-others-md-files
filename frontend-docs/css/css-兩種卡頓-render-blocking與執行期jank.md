@@ -305,7 +305,7 @@ elements.forEach((el, i) => {
 | LCP 為什麼降 | 較可能是全視窗圖層與漸層的首次繪製，`infinite` 的影響在載入之後，不能直接歸因給它 | 推論 |
 | `pointer-events: none` 能省成本嗎 | 不能。它只管滑鼠點擊會不會被擋，和有沒有被畫出來無關 | MDN 屬性語意 |
 | `z-index` 比卡片低能省成本嗎 | 不能。只決定疊放順序；被蓋住仍要畫、要合成。卡片背景透明或半透明時漸層還會透出來 | 推論 |
-| 刪掉 `animation` 後 `@keyframes` 會自動消失嗎 | 不會，要手動刪 | 實測：`next dev` 產出與 Next 內建 `cssnano-simple` 都保留未使用的 `@keyframes`，見 [[css-建構期-Sass編譯-PostCSS-Autoprefixer-CSS-Modules雜湊]] 第五節 p |
+| 刪掉 `animation` 後 `@keyframes` 會自動消失嗎 | 不會，要手動刪 | 實測：`next dev` 產出與 Next 內建 `cssnano-simple` 都保留未使用的 `@keyframes`，見 [[CSS選擇器經過Sass編譯跟PostCSS-Autoprefixer造成CSS-Modules雜湊]] 第五節 p |
 
 - **判斷標準**：沒有功能的裝飾圖層，成本是「每次載入加每一幀」，而肉眼看不出效果，就該刪。
 - **還沒做**：用 DevTools Performance 錄 10 秒不操作的頁面，比較有無動畫的影格數與 GPU 時間，確認「閒置仍每幀更新」這個推論。

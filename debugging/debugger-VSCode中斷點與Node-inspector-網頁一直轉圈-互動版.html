@@ -265,6 +265,20 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/VSCode偵錯-全部正在執行-route.js斷點空心圓-2026-12-13.png" alt="VS Code 偵錯面板：呼叫堆疊每一列都是正在執行；user.service.js 第 190 行有紅點；中斷點清單 route.js 第 11、14、18 行是空心圓，use-fetcher.js 第 14、16、18 行是紅點；監看區 response 顯示無法使用">
 <figcaption>圖 5：取消第 175 行、按 F5 繼續之後。圖上看得到：呼叫堆疊 next [6304]、start-server.js [39604]、webpack-loaders.js [37212]、webpack-loaders.js [26932]、localhost:3001/user/register 都顯示「正在執行」；編輯器 user.service.js 第 190 行 const validatedFields = newUserSchema.safeParse(data) 有紅點；中斷點清單 route.js 第 11、14、18 行是空心圓，use-fetcher.js 第 14、16、18 行是紅點；監看區 response = 無法使用；終端機最後一行是 /api/auth/refresh 401 in 706ms。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/6439b03144212cddbfea1759153caf4cfc85429f">6439b03</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/6439b03144212cddbfea1759153caf4cfc85429f/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%85%A8%E9%83%A8%E6%AD%A3%E5%9C%A8%E5%9F%B7%E8%A1%8C-route.js%E6%96%B7%E9%BB%9E%E7%A9%BA%E5%BF%83%E5%9C%93-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
+<h3>DevTools 停在 eval-0c9d2555.cdp，找不到 page.js 第 359 行</h3>
+<p>停住的地方不是 page.js，而是 eval-0c9d2555.cdp 裡的 debugger 陳述式。這段程式碼不是專案寫的，是 VS Code 的 JavaScript 偵錯擴充套件（js-debug）注入到瀏覽器的：它把 WebAssembly.instantiate、instantiateStreaming、compile、compileStreaming 換成包裝過的版本，瀏覽器每編譯一個新的 WebAssembly 模組，就執行一次 debugger。cdp 是 Chrome DevTools Protocol（Chrome 開發人員工具協定）的縮寫，偵錯器就是透過這個協定把程式碼送進頁面的。</p>
+<table>
+<thead><tr><th>看到的現象</th><th>原因</th><th>怎麼做</th></tr></thead>
+<tbody>
+<tr><th scope="row">停在 eval-0c9d2555.cdp 的 debugger</th><td>js-debug 注入的 WebAssembly 攔截程式；呼叫堆疊最上層是 [turbopack]_bro…_js，代表是頁面載入程式碼時觸發的</td><td>在 DevTools 按 F8（繼續），不用理它</td></tr>
+<tr><th scope="row">行號只有 1、2、3、4，中間都是 -</th><td>原始碼整段寫在第 1 行，DevTools 把它排版成多行；- 是排版產生的行，不是原始檔的行號</td><td>不用處理</td></tr>
+<tr><th scope="row">找不到 page.js 第 359 行</th><td>目前開的分頁是 eval-0c9d2555.cdp；分頁列的 register 是 /user/register 這個網頁文件，不是 page.js</td><td>點右側「中斷點」區塊裡 page.js 底下的 const response = aw… 359，或按 Ctrl+P 輸入 register/page</td></tr>
+</tbody></table>
+<p class="indent">VS Code 和 Chrome DevTools 同時接在同一個分頁上時，兩邊都可能因為 debugger 陳述式停下，而且兩邊的斷點清單各自獨立：DevTools 的 page.js 359、361 是在 DevTools 裡設的，VS Code 的清單裡不一定有。只用其中一邊下斷點，比較不會搞混。<span class="fine">（注入的程式碼：本機 js-debug nightly 2026.12.1017 的 src/extension.js，裡面有同一段 new WeakSet 與 instantiate、instantiateStreaming、compile、compileStreaming 的包裝，同檔有 loadWasmSymbols；查證 2026-12-13。「兩邊都可能停下」是依截圖推得，沒有查證文件）</span></p>
+<figure class="fig" id="shot-cdp">
+<img src="../obsidian-attachment/DevTools-停在eval-cdp的debugger-js-debug的WebAssembly攔截-2026-12-13.webp" alt="Chrome DevTools 原始碼面板停在 eval-0c9d2555.cdp，程式碼包裝 WebAssembly 的 instantiate、instantiateStreaming、compile、compileStreaming，中間有 debugger；右側中斷點清單 page.js 第 359、361 行">
+<figcaption>圖 6：DevTools 停在 eval-0c9d2555.cdp。圖上看得到：分頁列 [turbopack]_bro…_c8c997ce._js、register、eval-0c9d2555.cdp；程式碼 let r = new WeakSet, e = ["instantiate", "instantiateStreaming", "compile", "compileStreaming"]，中間一行 debugger；行號欄是 1、一串 -、2、3、4；第 3 行 //# sourceURL=eval-0c9d2555.cdp；右側中斷點 page.js 勾選 const response = aw… 359、const resData = awa… 361；呼叫堆疊 (匿名) [turbopack]_bro…8c997ce._js:1、PendingScript、&lt;HotReload&gt;、&lt;Router&gt;、&lt;AppRouter&gt;、&lt;ServerRoot&gt;、await in registerChunk；左側樹狀清單 user 資料夾裡有 register、&lt;anonymous&gt;、eval-0c9d2555.cdp。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/e02ec8f375f70e2bb2eb585f9afdee0940e2e382">e02ec8f</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/e02ec8f375f70e2bb2eb585f9afdee0940e2e382/obsidian-attachment/DevTools-%E5%81%9C%E5%9C%A8eval-cdp%E7%9A%84debugger-js-debug%E7%9A%84WebAssembly%E6%94%94%E6%88%AA-2026-12-13.webp">永久連結</a>）</span></figcaption>
+</figure>
 <h3>挑行號的規則</h3>
 <table>
 <thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>

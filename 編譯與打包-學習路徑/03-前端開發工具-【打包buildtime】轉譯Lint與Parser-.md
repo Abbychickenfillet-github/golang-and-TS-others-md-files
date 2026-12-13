@@ -407,7 +407,7 @@ flowchart TB
 
 | 工具 | 是什麼 | 做什麼 | 查證 |
 |---|---|---|---|
-| **Sass（Dart Sass）** | CSS 預處理器 | `$變數`、巢狀、`@use` 編譯成純 CSS | 沿用 [[css-建構期-Sass編譯-PostCSS-Autoprefixer-CSS-Modules雜湊]] |
+| **Sass（Dart Sass）** | CSS 預處理器 | `$變數`、巢狀、`@use` 編譯成純 CSS | 沿用 [[CSS選擇器經過Sass編譯跟PostCSS-Autoprefixer造成CSS-Modules雜湊]] |
 | **PostCSS** | 用 JS 外掛轉換 CSS 的工具 | 把 CSS 字串解析成 AST（JS 物件樹），外掛在樹上找節點、增刪改，再轉回字串。例：找到 `.title`，在後面補 `[data-v-xxxx]`（Vue scoped 的做法）、補前綴、巢狀展開 | [PostCSS README](https://github.com/postcss/postcss)：「a tool for transforming styles with JS plugins」，解析成 AST、外掛改 AST。Vue scoped 那個例子是你貼的說明，我沒另外查證 |
 | **Autoprefixer** | **PostCSS 的一個外掛**（≠ PostCSS 本身） | 依 Browserslist 的目標瀏覽器 + Can I Use 資料，補或刪 `-webkit-`、`-moz-` 前綴 | [Autoprefixer README](https://github.com/postcss/autoprefixer)：「PostCSS plugin … using values from Can I Use」；目標來自 Browserslist |
 | **Lightning CSS** | Rust 寫的 CSS 解析／轉換／壓縮器，Turbopack 內建 | 依目標瀏覽器補與去前綴、轉新語法、處理 CSS Modules、壓縮 | [Lightning CSS 文件](https://lightningcss.dev/transpilation.html)：依 `targets`（可由 browserslist 組成）自動加前綴備援，並移除不需要的前綴 |

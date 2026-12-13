@@ -138,6 +138,18 @@ e-1. **改名是誰做的（2026-11-07 查證）**：**不是 Autoprefixer**（�
 | Turbopack（`next dev --turbopack`） | Lightning CSS 的 CSS Modules 功能 | [Next Turbopack 文件](https://nextjs.org/docs/app/api-reference/turbopack)：「CSS Modules … work natively (Lightning CSS)」；[Lightning CSS CSS Modules](https://lightningcss.dev/css-modules.html)：「Each class name or identifier is renamed to include a unique hash」，可用 `pattern`（`[name]`、`[hash]`、`[local]`）控制格式 |
 
 - 看到 `legal-module-scss-module__5RdC1W__section`（Turbopack 實測，`.next/static/chunks/styles_legal_module_scss_module_0a227e3f.css` 第 77 行）：可以拆成 `legal-module-scss-module`（來源檔名）、`5RdC1W`（雜湊）、`section`（你寫的原 class 名）。**注意是 `5RdC1W`，開頭有個 5。**
+- 同一個元素有兩個 class 的例子（next-one-main，`next dev --turbopack`，2026-12-13）：頁尾的 Email 按鈕在 DevTools 顯示 `class="footer-module-scss-module__cP-D2q__socialLink footer-module-scss-module__cP-D2q__emailLink"`。
+
+| 步驟 | 誰做了什麼 | 證據 |
+|---|---|---|
+| 1 | `styles/footer.module.scss` 第 249 行寫 `.socialLink`，第 296 行寫 `&.emailLink:hover` | 原始檔 |
+| 2 | sass-loader 把 `.scss` 編譯成純 CSS，Turbopack 再把它當成 CSS Module 處理，替每個 class 加上檔名前綴與雜湊 | 產出檔名 `.next/static/chunks/styles_footer_module_scss_module_css_bad6b30c._.single.css`，裡面的規則是 `.footer-module-scss-module__cP-D2q__socialLinks {` 這種形式 |
+| 3 | Turbopack 產生對照表交給 JS：`styles.socialLink` 的值是 `"footer-module-scss-module__cP-D2q__socialLink"` | `.next/static/chunks/[root-of-the-server]__6eaafb1e._.js` 裡的 `"socialLink": "footer-module-scss-module__cP-D2q__socialLink"` |
+| 4 | `components/footer.tsx` 第 130 行 ``className={`${styles.socialLink} ${styles.emailLink}`}`` 用樣板字串把兩個值以空白接起來 | 原始檔 |
+| 5 | 瀏覽器看到的 class 屬性就是兩個改名後的 class，中間一個空白 | DevTools Elements |
+
+	- 名字拆開來是：`footer-module-scss-module`（來源檔 footer.module.scss 的點換成 -，後面多一個 -module）＋ `cP-D2q`（同一個檔案共用的雜湊，所以 socialLink 和 emailLink 是同一串）＋ `socialLink`（原 class 名）。雜湊是用什麼算出來的，Turbopack 文件沒有寫，沒有查證。
+	- 為什麼要改名：Next.js 文件寫 CSS Modules locally scope CSS by generating unique class names，別的檔案也有 `.socialLink` 時不會互相覆蓋。`.module.scss` 也算 CSS Modules（Next.js Sass 指南）。
 - DevTools Elements 面板實際看到的樣子（`/terms` 頁，`next dev --turbopack`，2026-11-07；紅框與編號是我加的標註）：
 
 ![DevTools Elements：legalCard 與 section 被改名，card-body 沒有](images/devtools-Elements-CSS-Modules-雜湊class名-標註.png)
@@ -333,7 +345,8 @@ e. 題單入口：[NeetCode Practice](https://neetcode.io/practice)。
 | [Autoprefixer GitHub](https://github.com/postcss/autoprefixer) | Browserslist 加 Can I Use、`remove` 預設 true、`autoprefixer: off` | 2026-10-25 查證 |
 | [css-loader GitHub](https://github.com/webpack-contrib/css-loader) | `localIdentName` 預設 `[hash:base64]`、`:local`/`:global` | 2026-10-25 查證 |
 | [Next.js：Turbopack](https://nextjs.org/docs/app/api-reference/turbopack) | Lightning CSS、`:global(...)` 限制、PostCSS 自動處理 | 頁面標示 2026-10-06 |
-| [Next.js：Sass 指南](https://nextjs.org/docs/app/guides/sass) | `sass`、`sassOptions`、`:export` | 頁面標示 2026-09-28 |
+| [Next.js：Sass 指南](https://nextjs.org/docs/app/guides/sass) | `sass`、`sassOptions`、`:export`；`.module.scss` 可當 CSS Modules | 頁面標示 2026-09-28；2026-12-13 再查證 |
+| [Next.js：CSS](https://nextjs.org/docs/app/getting-started/css) | CSS Modules locally scope CSS by generating unique class names | 頁面標示 2026-11-23；2026-12-13 查證 |
 | [Next.js：PostCSS 指南](https://nextjs.org/docs/pages/guides/post-css) | 預設外掛組合、自訂設定取代預設 | 搜尋摘錄，頁面日期未查證 |
 | [MDN：Property accessors](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Property_accessors) | 點記法要求合法識別字，中括號可接任何字串 | MDN 最後修改 2025-07-08；2026-11-07 查證 |
 | 本機原始碼 `getCssModuleLocalIdent.js` | 雜湊公式，手算驗證 | 2026-10-25 讀取 |
