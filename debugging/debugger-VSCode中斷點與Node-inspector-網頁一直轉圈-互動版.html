@@ -296,6 +296,73 @@ PS&gt; Invoke-WebRequest http://127.0.0.1:9230/json/list
 <img src="../obsidian-attachment/DevTools-填完信箱還沒按下一步-page.js斷點359與361-2026-12-13.webp" alt="左邊 TimeLog 註冊表單第 1 步，帳號欄已填信箱，下一步按鈕還沒按；右邊 DevTools 原始碼面板開著 page.js，第 359、361 行行號標藍，中斷點清單勾選 359 與 361">
 <figcaption>圖 7：填完信箱、還沒按「下一步」。圖上看得到：左邊註冊表單在步驟 1「基本資訊」，帳號(信箱)欄已經填好，「下一步」還沒按；右邊原始碼面板開著 page.js，第 359 行 const response = await register(userData)、第 361 行 const resData = await response.json() 的行號標藍；搜尋框輸入 const response = await register(userData)，顯示 1 個相符項目；狀態列（來源：_169c528b._js）；左側樹狀清單 file:// › C:/coding/next-one… › app › user/register › page.js；中斷點 page.js 359、361 已勾選；範圍只有全域 Window；呼叫堆疊仍是 (匿名) [turbopack]_bro…8c997ce._js:1、PendingScript、await in registerChunk。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/eab821eb0a729d9e8007fbd09404ed5f704d0423">eab821e</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/eab821eb0a729d9e8007fbd09404ed5f704d0423/obsidian-attachment/DevTools-%E5%A1%AB%E5%AE%8C%E4%BF%A1%E7%AE%B1%E9%82%84%E6%B2%92%E6%8C%89%E4%B8%8B%E4%B8%80%E6%AD%A5-page.js%E6%96%B7%E9%BB%9E359%E8%88%87361-2026-12-13.webp">永久連結</a>）</span></figcaption>
 </figure>
+<h3>按下「完成註冊」：停在 page.js 第 359 行</h3>
+<p>第 359 行是 handleSubmit 裡第一個 await。停在這裡代表 register 還沒被呼叫，請求還沒送出：這時打開 Network 面板，不會有 POST /api/users。</p>
+<table>
+<thead><tr><th>位置</th><th>圖 8 看到的</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">頁面上方</th><td>「已在偵錯工具中暫停」與繼續、跳過兩個按鈕</td><td>整頁 JavaScript 停住，表單不能操作</td></tr>
+<tr><th scope="row">範圍 › 區塊</th><td>agree: true、confirmpassword（截圖已模糊）、passwordErrors: []、resData: &lt;已忽略值&gt;、response: &lt;已忽略值&gt;、userData: {name: '', email: '20261213test1@g…'}</td><td>第 298 行 const { confirmpassword, agree, ...userData } = user 把 confirmpassword、agree 拆出來，剩下的放進 userData，所以 userData 裡沒有這兩個欄位；passwordErrors 是空陣列，代表第 285 行 validatePassword 的密碼檢查通過；response、resData 還沒執行到宣告行，在 temporal dead zone（暫時性死區），中文介面顯示 &lt;已忽略值&gt;，英文介面是 &lt;value unavailable&gt;</td></tr>
+<tr><th scope="row">範圍 › 本機</th><td>this: undefined；e: SyntheticBaseEvent {_reactName: 'onSubmit'}</td><td>e 是 React 包裝過的送出事件，也就是 handleSubmit 的參數；handleSubmit 是箭頭函式，所以 this 是 undefined</td></tr>
+<tr><th scope="row">呼叫堆疊</th><td>(匿名) page.js:359 → &lt;form&gt; → RegisterPage page.js:847</td><td>handleSubmit 沒有名字（const handleSubmit = async (e) =&gt; {}），所以顯示 (匿名)；是第 848 行 &lt;form onSubmit={handleSubmit}&gt; 觸發的</td></tr>
+</tbody></table>
+<p class="indent">要看的重點：展開 userData，確認 email、password 就是剛才填的值。看完按 F10（不進入函式），會執行 register(userData)。</p>
+<figure class="fig" id="shot-paused-359">
+<img src="../obsidian-attachment/DevTools-按下完成註冊停在page.js第359行-範圍區塊userData-2026-12-13.webp" alt="按下完成註冊後 DevTools 停在 page.js 第 359 行，右側範圍區塊列出 agree、confirmpassword、passwordErrors、resData、response、userData，本機列出 this 與 e；呼叫堆疊最上層 (匿名) page.js:359">
+<figcaption>圖 8：按下「完成註冊」後停在 page.js 第 359 行。圖上看得到：左邊表單在步驟 3「個人資料」，已勾選同意條款；頁面上方「已在偵錯工具中暫停」；右側「已在中斷點暫停」；中斷點 page.js 359 標黃、361 勾選；範圍 › 區塊 agree: true、confirmpassword（值已由筆記作者模糊處理）、passwordErrors: []、resData: &lt;已忽略值&gt;、response: &lt;已忽略值&gt;、userData: {name: '', email: '20261213test1@g…'}；本機 this: undefined、e: SyntheticBaseEvent {_reactName: 'onSubmit'}；呼叫堆疊 (匿名) page.js:359、&lt;form&gt;、RegisterPage page.js:847、"use client"、Promise.all VM63、"use server"、await in registerChunk。截圖由使用者提供，密碼欄位在提交前以高斯模糊遮蓋。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/1b2aa7340e72c75210bd17747238025f432ae709">1b2aa73</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/1b2aa7340e72c75210bd17747238025f432ae709/obsidian-attachment/DevTools-%E6%8C%89%E4%B8%8B%E5%AE%8C%E6%88%90%E8%A8%BB%E5%86%8A%E5%81%9C%E5%9C%A8page.js%E7%AC%AC359%E8%A1%8C-%E7%AF%84%E5%9C%8D%E5%8D%80%E5%A1%8AuserData-2026-12-13.webp">永久連結</a>）</span></figcaption>
+</figure>
+<h3>再按繼續（F8）：停在 use-fetcher.js 第 14 行</h3>
+<p>從第 359 行按繼續，沒有停在第 361 行，而是先停在 use-fetcher.js 第 14 行。因為 register(userData) 一路往下呼叫到 fetch，use-fetcher.js 第 14 行有斷點（在 VS Code 設的），比第 361 行先被執行到。右側顯示「偵錯工具已暫停」，不是「已在中斷點暫停」，因為這個斷點不在 DevTools 自己的清單裡。</p>
+<table>
+<thead><tr><th>呼叫堆疊（由上往下）</th><th>對應第幾層</th></tr></thead>
+<tbody>
+<tr><th scope="row">(匿名) use-fetcher.js:14</th><td>第 5 層 fetchWithRefresh：await fetch(url, options)</td></tr>
+<tr><th scope="row">(匿名) use-fetcher.js:89</th><td>第 4 層 mutateFetcher：return fetchWithRefresh(…)</td></tr>
+<tr><th scope="row">(匿名) createSWRDevTools.ts:192</th><td>swr-devtools 套件包在 SWR 外面的一層；app/providers.js 第 20 行 import { SWRDevTools } from 'swr-devtools'，所以每個 SWR 請求都會經過它</td></tr>
+<tr><th scope="row">(匿名) use-user.js:175</th><td>第 2 層 register：return await trigger({ data })</td></tr>
+<tr><th scope="row">(匿名) page.js:359</th><td>第 1 層 handleSubmit：await register(userData)</td></tr>
+<tr><th scope="row">&lt;form&gt; → RegisterPage page.js:847</th><td>送出事件的來源</td></tr>
+</tbody></table>
+<p class="indent">範圍 › 本機看得到 url: "http://localhost:3001/api/users"、options: {method: 'POST', credentials: 'include', …}、response: &lt;已忽略值&gt;。這一張把「第 1 層到第 5 層是同一瞬間、一層呼叫一層」直接畫出來了：每一層都還停在自己的 await 上，等最底下的 fetch 回來。</p>
+<figure class="fig" id="shot-fetcher-14">
+<img src="../obsidian-attachment/DevTools-再按繼續停在use-fetcher.js第14行-呼叫堆疊五層-2026-12-13.png" alt="DevTools 停在 use-fetcher.js 第 14 行，右側本機變數 url 與 options，呼叫堆疊由 use-fetcher.js:14、use-fetcher.js:89、createSWRDevTools.ts:192、use-user.js:175、page.js:359 往下">
+<figcaption>圖 9：從第 359 行按繼續後，停在 use-fetcher.js 第 14 行。圖上看得到：右側「偵錯工具已暫停」；本機 this: undefined、options: {method: 'POST', credentials: 'incl…'}、response: &lt;已忽略值&gt;、url: "http://localhost:3001/api/users"；呼叫堆疊 (匿名) use-fetcher.js:14、use-fetcher.js:89、createSWRDevTools.ts:192、use-user.js:175、page.js:359、&lt;form&gt;、RegisterPage page.js:847；左側樹狀清單多了 eval-027a5f76.cdp、eval-55d05206.cdp、eval-154faf9d.cdp、eval-ccbbdc74.cdp。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 101847.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/DevTools-%E5%86%8D%E6%8C%89%E7%B9%BC%E7%BA%8C%E5%81%9C%E5%9C%A8use-fetcher.js%E7%AC%AC14%E8%A1%8C-%E5%91%BC%E5%8F%AB%E5%A0%86%E7%96%8A%E4%BA%94%E5%B1%A4-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+<figure class="fig" id="shot-options-chat">
+<img src="../obsidian-attachment/對話截圖-use-fetcher.js第14行options從哪裡來-2026-12-13.png" alt="對話截圖：說明停在 use-fetcher.js 第 14 行是第 5 層，以及 options 的 method、credentials、headers 各從哪裡來">
+<figcaption>圖 9-1：停在 use-fetcher.js 第 14 行時，options 各欄位從哪裡來的說明（對話截圖，標示了 method: "POST" 來自 useMutation('POST')、credentials: "include" 來自 use-fetcher.js 第 92 行、headers 來自第 45 行與第 60～63 行）。詳細內容在 <a href="../frontend-docs/web-platform/fetch-Response-ok與HTTP狀態碼-Request-url-互動版.html#register-breakpoints">fetch 筆記</a>。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 092934.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/%E5%B0%8D%E8%A9%B1%E6%88%AA%E5%9C%96-use-fetcher.js%E7%AC%AC14%E8%A1%8Coptions%E5%BE%9E%E5%93%AA%E8%A3%A1%E4%BE%86-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+<h3>再按一次繼續（play）：VS Code 停在 user.service.js 第 190 行</h3>
+<p>瀏覽器端的 fetch 送出 POST /api/users 之後，請求進到伺服器，換成 VS Code 這邊停住：呼叫堆疊 start-server.js 標 Paused On Breakpoint，編輯器停在 user.service.js 第 190 行 const validatedFields = newUserSchema.safeParse(data)。這時瀏覽器那邊的 fetch 還在等回應。</p>
+<table>
+<thead><tr><th>位置</th><th>看到的</th><th>代表什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">變數 › Local: createUser</th><td>data = {name: '', email: '20261213te…'}、this = undefined</td><td>data 就是 route.js 第 11 行 request.json() 解析出來的 body，和瀏覽器的 userData 同一份內容；第 190 行還沒執行，所以 validatedFields 還沒出現</td></tr>
+<tr><th scope="row">呼叫堆疊</th><td>createUser services/user.service.js 190:27 → POST app/(api)/api/users/route… 14:32 → process.processTicksAndRejections</td><td>第 7 層 createUser 是第 6 層 route.js 第 14 行 await createUser(body) 呼叫的；processTicksAndRejections 是 Node 處理 Promise 的地方</td></tr>
+<tr><th scope="row">中斷點 › route.js</th><td>第 11、14、18 行變成實心紅點</td><td>圖 5 時是空心圈；這次 /api/users 被請求、route.js 編譯載入後，偵錯器就能登記了，和圖 5 的推測一致</td></tr>
+<tr><th scope="row">監看</th><td>response = Uncaught ReferenceError…</td><td>伺服器這一層沒有 response 變數</td></tr>
+<tr><th scope="row">工具列</th><td>滑鼠停在「不進入函式 (F10)」</td><td>按 F10 會執行 safeParse，停到第 193 行，就能看 validatedFields.success</td></tr>
+</tbody></table>
+<figure class="fig" id="shot-service-190">
+<img src="../obsidian-attachment/VSCode偵錯-停在user.service.js第190行-route.js斷點變實心-2026-12-13.png" alt="VS Code 停在 user.service.js 第 190 行，Local: createUser 有 data 與 this，呼叫堆疊 createUser 190:27 與 POST route 14:32，中斷點 route.js 11、14、18 為實心紅點">
+<figcaption>圖 10：再按一次繼續，VS Code 停在 user.service.js 第 190 行。圖上看得到：變數 Local: createUser 的 data = {name: '', email: '20261213te…'}、this = undefined；監看 response = Uncaught ReferenceError…；呼叫堆疊 next [6304] 正在執行、start-server.js Paused On Breakpoint、createUser services/user.ser… 190:27、POST app/(api)/api/users/route… 14:32、process.processTicksAndRejections；中斷點 route.js 第 11、14、18 行與 use-fetcher.js 第 14、16、18 行都是實心紅點；滑鼠停在工具列「不進入函式 (F10)」。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 102055.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8user.service.js%E7%AC%AC190%E8%A1%8C-route.js%E6%96%B7%E9%BB%9E%E8%AE%8A%E5%AF%A6%E5%BF%83-2026-12-13.png">永久連結</a>）</span></figcaption>
+</figure>
+<h3>檢查：目前的斷點是不是都在註冊必經的路徑上</h3>
+<p>VS Code 的斷點清單存在 %APPDATA%\Code\User\workspaceStorage\&lt;編號&gt;\state.vscdb（SQLite 資料庫）的 debug.breakpoint 這個 key。2026-12-13 10:22 讀出來的清單，加上 DevTools 自己的 page.js 359、361，逐一對照程式碼：</p>
+<table>
+<thead><tr><th>斷點</th><th>那一行</th><th>註冊一定會經過嗎</th></tr></thead>
+<tbody>
+<tr><th scope="row">page.js 359、361（DevTools）</th><td>await register(userData)、await response.json()</td><td>會</td></tr>
+<tr><th scope="row">use-fetcher.js 14</th><td>const response = await fetch(url, options)</td><td>會</td></tr>
+<tr><th scope="row">use-fetcher.js 15（畫面顯示 16）</th><td>第 15 行是註解；偵錯器把它移到下一個可執行的第 16 行 if (response.status !== 401 …) return response</td><td>會。不過斷點應該直接下在 16，不要下在註解行</td></tr>
+<tr><th scope="row">use-fetcher.js 17（畫面顯示 18）</th><td>第 17 行是註解；實際停在第 18 行 if (await refreshOnce())</td><td>不會。只有回應是 401 才會走到；註冊成功或失敗，後端都回 200（lib/utils.js 的 errorResponse 預設 200，見 issue #23）</td></tr>
+<tr><th scope="row">use-fetcher.js 19（畫面顯示 20）</th><td>第 19 行是註解；實際停在第 20 行 return response（換發失敗時）</td><td>不會，理由同上</td></tr>
+<tr><th scope="row">route.js 11、14、18</th><td>request.json()、await createUser(body)、if (data?.status === 'success')</td><td>會</td></tr>
+<tr><th scope="row">user.service.js 190</th><td>newUserSchema.safeParse(data)</td><td>會</td></tr>
+<tr><th scope="row">user.service.js 218、225</th><td>await prisma.user.findFirst(…)、if (dbUser)</td><td>驗證通過才會。newUserSchema（services/definitions/user.js）：name 選填、最多 20 字；email 必填且要是信箱格式；password 8～30 字。這次的資料符合，所以會經過</td></tr>
+<tr><th scope="row">user.service.js 238</th><td>await prisma.user.create(…)</td><td>email 沒被註冊過才會；同一個信箱第二次註冊，會在第 226 行 return「會員資料重覆」，不會到 238</td></tr>
+</tbody></table>
+<p class="indent">結論：use-fetcher.js 第 17、19 行（畫面上的 18、20）不在註冊路徑上，可以拿掉；第 15 行改下在第 16 行。建議補上 page.js 第 363 行（看 resData）與 user.service.js 第 251 行（看建立好的 user），這樣每個 await 後面都有一個斷點。「註解行的斷點會被移到下一個可執行行」是依圖 10 畫面顯示 16、18 推得，沒有查到文件。</p>
 <h3>挑行號的規則</h3>
 <table>
 <thead><tr><th>那一行是</th><th>什麼時候執行</th><th>適不適合下斷點</th><th>例子</th></tr></thead>
