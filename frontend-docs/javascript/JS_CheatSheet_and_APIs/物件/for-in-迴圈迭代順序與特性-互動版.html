@@ -97,6 +97,158 @@ for (let key in myObj) console.log(key);
 </table>
 <p>傳統 for 無法直接遍歷物件(物件沒有 <code>.length</code> 與數字索引),要先 <code>Object.keys(obj)</code> 轉成陣列。</p>
 <p>⚠️ 更正（2026-12-14 查 <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...in">MDN for...in</a>）：上面「不保證順序」是舊說法。現在的 MDN 寫明順序已經由 ECMAScript 規格定義、各實作一致：在原型鏈的每一層，先走非負整數 key（由小到大），再依屬性建立的先後走其他字串 key。</p>
+<h3>主軸圖：for...in 沿著原型鏈一層一層走</h3>
+<p>讀 MDN Standard built-in objects 時看到「幾乎所有物件都是 Object 的實例，會繼承屬性」，所以把「繼承」和「for...in 的順序」畫在同一張圖：for...in 先走物件自己這一層，再往上走原型，每一層裡先整數 key、再依建立先後走字串 key，不可列舉的跳過。</p>
+<pre><code>const parent = { p: 'from parent' }   // 當作原型的物件
+const obj = Object.create(parent)     // obj 的原型是 parent
+obj.b = 1; obj[2] = 'x'; obj.a = 2; obj[1] = 'y'   // 撰寫順序：b、2、a、1
+for (const k in obj) console.log(k)   // Node 實測（2026-12-14）：1、2、b、a、p，型別都是 string</code></pre>
+<div class="fi-chain">
+<svg viewBox="0 0 760 330" role="img" aria-label="for...in 走訪原型鏈流程圖：obj 自有屬性、parent、Object.prototype、null">
+  <!-- 第 1 層：obj 自有屬性 -->
+  <rect class="fi-layer" x="10" y="20" width="230" height="250" rx="12"/>
+  <text class="fi-title" x="125" y="46">① obj 自己這一層</text>
+  <g class="fi-key" data-step="1"><rect x="30" y="64" width="90" height="38" rx="8"/><text x="75" y="88">'1'</text></g>
+  <g class="fi-key" data-step="2"><rect x="130" y="64" width="90" height="38" rx="8"/><text x="175" y="88">'2'</text></g>
+  <text class="fi-note" x="125" y="122">整數 key 先走，由小到大</text>
+  <g class="fi-key" data-step="3"><rect x="30" y="138" width="90" height="38" rx="8"/><text x="75" y="162">'b'</text></g>
+  <g class="fi-key" data-step="4"><rect x="130" y="138" width="90" height="38" rx="8"/><text x="175" y="162">'a'</text></g>
+  <text class="fi-note" x="125" y="196">字串 key 再走，依建立先後</text>
+  <text class="fi-note" x="125" y="222">（撰寫順序是 b、2、a、1）</text>
+  <!-- 往上一層的箭頭 -->
+  <line class="fi-arrow" x1="240" y1="145" x2="272" y2="145" marker-end="url(#fi-head)"/>
+  <!-- 第 2 層：parent -->
+  <rect class="fi-layer" x="275" y="20" width="200" height="250" rx="12"/>
+  <text class="fi-title" x="375" y="46">② 原型 parent</text>
+  <g class="fi-key" data-step="5"><rect x="320" y="64" width="110" height="38" rx="8"/><text x="375" y="88">'p'</text></g>
+  <text class="fi-note" x="375" y="122">可列舉的繼承屬性</text>
+  <text class="fi-note" x="375" y="140">也會被走到</text>
+  <line class="fi-arrow" x1="475" y1="145" x2="507" y2="145" marker-end="url(#fi-head)"/>
+  <!-- 第 3 層：Object.prototype -->
+  <rect class="fi-layer" x="510" y="20" width="160" height="250" rx="12"/>
+  <text class="fi-title" x="590" y="46">③ Object.prototype</text>
+  <g class="fi-skip" data-step="6"><rect x="530" y="64" width="120" height="38" rx="8"/><text x="590" y="88">toString</text></g>
+  <g class="fi-skip" data-step="6"><rect x="530" y="112" width="120" height="38" rx="8"/><text x="590" y="136">hasOwnProperty</text></g>
+  <text class="fi-note" x="590" y="174">不可列舉 → 跳過</text>
+  <line class="fi-arrow" x1="670" y1="145" x2="702" y2="145" marker-end="url(#fi-head)"/>
+  <!-- 終點 -->
+  <g class="fi-end" data-step="7"><rect x="705" y="126" width="48" height="38" rx="8"/><text x="729" y="150">null</text></g>
+  <!-- 輸出列 -->
+  <text class="fi-out" x="10" y="306">輸出：<tspan id="fi-out-text">（按「下一步」開始）</tspan></text>
+  <defs><marker id="fi-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+</svg>
+<div class="fi-ctrl"><button type="button" class="btn" id="fi-prev">上一步</button><button type="button" class="btn" id="fi-next">下一步</button><span id="fi-msg" class="fine"></span></div>
+</div>
+<style>
+.fi-chain svg{width:100%;height:auto;max-width:760px;display:block}
+.fi-layer{fill:var(--card);stroke:var(--line);stroke-width:2}
+.fi-title{font-size:15px;font-weight:700;text-anchor:middle;fill:currentColor}
+.fi-note{font-size:12.5px;text-anchor:middle;fill:var(--sub)}
+.fi-key rect,.fi-end rect{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+.fi-skip rect{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:5 4}
+.fi-key text,.fi-skip text,.fi-end text{font-size:14px;text-anchor:middle;fill:currentColor;font-family:ui-monospace,Consolas,monospace}
+.fi-skip text{fill:var(--sub)}
+.fi-arrow{stroke:var(--sub);stroke-width:2}
+#fi-head path{fill:var(--sub)}
+.fi-out{font-size:14px;fill:currentColor;font-family:ui-monospace,Consolas,monospace}
+.fi-chain .is-on rect{stroke:oklch(0.688 0.197 30);stroke-width:3;fill:oklch(0.87 0.178 92)}
+.fi-chain .is-on text{fill:oklch(0.22 0.03 260)}
+.fi-chain .is-done rect{stroke:oklch(0.688 0.197 30);stroke-width:2}
+.fi-ctrl{display:flex;gap:10px;align-items:center;margin-top:8px}
+</style>
+<script>
+/**
+ * for...in 原型鏈流程圖：按「下一步」依序點亮 key，輸出列同步顯示已走到的 key
+ * @returns {void}
+ */
+(function () {
+  var MAX = 7;                                         // 共 7 步：4 個自有 key、1 個繼承 key、跳過 Object.prototype、走到 null
+  var step = 0;                                        // 目前走到第幾步，0 代表還沒開始
+  var ORDER = ['1', '2', 'b', 'a', 'p'];               // for...in 實際輸出的順序（Node 實測）
+  var MSG = ['', '整數 key 1 先走', '整數 key 2', '字串 key b（最早建立）', '字串 key a', '往上到原型 parent，走可列舉的 p', 'Object.prototype 的 toString、hasOwnProperty 不可列舉，跳過', '原型是 null，迴圈結束'];
+  var root = document.querySelector('.fi-chain');      // 整張圖的容器
+  var out = document.getElementById('fi-out-text');    // 輸出列的文字節點
+  var msg = document.getElementById('fi-msg');         // 按鈕旁的說明文字
+
+  /**
+   * 依目前 step 更新每個方塊的樣式與輸出文字
+   * @returns {void}
+   */
+  function render() {
+    root.querySelectorAll('[data-step]').forEach(function (g) {
+      var s = Number(g.dataset.step);                  // 這個方塊屬於第幾步
+      g.classList.toggle('is-on', s === step);         // 正在走的那一步：螢光黃底
+      g.classList.toggle('is-done', s < step);         // 已經走過的：只留珊瑚色框
+    });
+    var shown = ORDER.slice(0, Math.min(step, 5));     // 第 6、7 步沒有新的輸出，所以最多 5 個
+    out.textContent = step === 0 ? '（按「下一步」開始）' : shown.map(function (k) { return "'" + k + "'"; }).join('、');
+    msg.textContent = MSG[step];                       // 顯示這一步在做什麼
+  }
+
+  document.getElementById('fi-next').addEventListener('click', function () {
+    step = step >= MAX ? 0 : step + 1;                 // 走完再按就從頭開始
+    render();
+  });
+  document.getElementById('fi-prev').addEventListener('click', function () {
+    step = Math.max(0, step - 1);                      // 不會退到 0 以下
+    render();
+  });
+  render();                                            // 載入時先畫出初始狀態
+})();
+</script>
+<h3>繼承與遮蔽（property shadowing，又稱 overriding）</h3>
+<p>上一張圖的第 ③ 層 Object.prototype 放的是屬性與方法；物件會繼承它們。物件自己如果有同名屬性，就會「遮住」原型上的那一個：讀取時先找到自己的，就不再往上找。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Inheritance_and_the_prototype_chain">MDN Inheritance and the prototype chain</a>，2026-11-23 更新，2026-12-14 查證：方法被遮蔽是「a form of method overriding」）</span></p>
+<div class="fi-shadow">
+<svg viewBox="0 0 760 360" role="img" aria-label="Object.prototype 在上方，連到屬性與方法；下方物件 obj 有自己的 toString，遮住繼承的 toString">
+  <defs><marker id="fs-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+  <!-- 上層：Object.prototype 橢圓 -->
+  <ellipse class="fs-proto" cx="380" cy="60" rx="140" ry="38"/>
+  <text class="fs-big" x="380" y="66">Object.prototype</text>
+  <!-- 兩條線拉到「屬性」「方法」 -->
+  <line class="fs-line" x1="250" y1="75" x2="150" y2="120"/>
+  <line class="fs-line" x1="510" y1="75" x2="620" y2="120"/>
+  <rect class="fs-box" x="60" y="120" width="180" height="58" rx="10"/>
+  <text class="fs-label" x="150" y="143">屬性</text>
+  <text class="fs-mono" x="150" y="165">constructor</text>
+  <rect class="fs-box" x="500" y="120" width="240" height="58" rx="10"/>
+  <text class="fs-label" x="620" y="143">方法</text>
+  <text class="fs-mono" x="620" y="165">toString()、hasOwnProperty()</text>
+  <!-- 繼承箭頭：obj 往上指到原型 -->
+  <line class="fs-inherit" x1="380" y1="250" x2="380" y2="102" marker-end="url(#fs-head)"/>
+  <text class="fs-note" x="392" y="200" text-anchor="start">[[Prototype]]：讀不到才往上找</text>
+  <!-- 下層：物件 obj -->
+  <rect class="fs-obj" x="230" y="250" width="300" height="90" rx="12"/>
+  <text class="fs-big" x="380" y="276">obj（Object 的實例）</text>
+  <rect class="fs-own" x="270" y="290" width="220" height="38" rx="8"/>
+  <text class="fs-mono" x="380" y="314">toString = () =&gt; 'mine'</text>
+  <!-- 遮蔽：自有 toString 擋住繼承的 toString -->
+  <path class="fs-shadow" d="M490 309 C 640 300, 690 240, 640 180"/>
+  <text class="fs-warn" x="640" y="292">shadow：先找到自己的</text>
+  <text class="fs-warn" x="640" y="310">原型上的 toString</text><text class="fs-warn" x="640" y="328">不會被用到</text>
+</svg>
+</div>
+<style>
+.fi-shadow svg{width:100%;height:auto;max-width:760px;display:block}
+.fs-proto{fill:var(--card);stroke:var(--sub);stroke-width:2}
+.fs-box,.fs-obj{fill:var(--card);stroke:var(--line);stroke-width:2}
+.fs-own{fill:oklch(0.87 0.178 92);stroke:oklch(0.688 0.197 30);stroke-width:2.5}
+.fs-line,.fs-inherit{stroke:var(--sub);stroke-width:2}
+.fs-shadow{fill:none;stroke:oklch(0.688 0.197 30);stroke-width:2.5;stroke-dasharray:6 4}
+#fs-head path{fill:var(--sub)}
+.fs-big{font-size:15px;font-weight:700;text-anchor:middle;fill:currentColor}
+.fs-label{font-size:13px;font-weight:700;text-anchor:middle;fill:var(--sub)}
+.fs-mono{font-size:13px;text-anchor:middle;fill:currentColor;font-family:ui-monospace,Consolas,monospace}
+.fs-own + .fs-mono{fill:oklch(0.22 0.03 260)}
+.fs-note{font-size:12.5px;fill:var(--sub)}
+.fs-warn{font-size:12.5px;text-anchor:middle;fill:oklch(0.55 0.20 30)}
+</style>
+<table>
+<thead><tr><th>怎麼遮蔽</th><th>寫法</th><th>什麼時候會失敗</th></tr></thead>
+<tbody>
+<tr><td>一般賦值</td><td>obj.toString = () =&gt; 'mine'</td><td>原型上那個屬性是 writable: false 時：strict mode 丟 TypeError，非 strict 模式靜默失敗</td></tr>
+<tr><td>Object.defineProperty</td><td>Object.defineProperty(obj, 'x', { value: 2, writable: true, enumerable: true, configurable: true })</td><td>直接在 obj 上建立自有屬性，不受原型那一個的 writable 影響</td></tr>
+</tbody></table>
+<p class="indent">writable（能不能改值）、enumerable（for...in、Object.keys 看不看得到）、configurable（能不能刪除或改設定）這三個合稱屬性描述器（property descriptor），可以用 Object.getOwnPropertyDescriptor 查。Node 實測（2026-12-14）：Object.prototype.toString 的描述器是 writable: true、enumerable: false、configurable: true，所以一般賦值就能遮住它，而且它不會出現在 for...in 裡；原型上的 x 設成 writable: false 後，strict mode 下 child.x = 2 丟出 TypeError，改用 Object.defineProperty 才成功，原型上的 x 仍是 1。</p>
 <h3>for...in 拿到的是 key，要 value 就寫 obj[key]</h3>
 <p>在專案 next-one-main 的 <code>lib/utils.js</code> 第 71～74 行看到 <code>isEmpty</code> 用 for...in 判斷物件是不是空的，所以回頭查 for...in 每一輪到底拿到什麼。</p>
 <table>
