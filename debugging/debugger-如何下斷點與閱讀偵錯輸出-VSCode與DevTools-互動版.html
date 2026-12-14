@@ -441,6 +441,17 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <img src="../obsidian-attachment/對話截圖-use-fetcher.js第14行options從哪裡來-2026-12-13.png" alt="對話截圖：說明停在 use-fetcher.js 第 14 行是第 5 層，以及 options 的 method、credentials、headers 各從哪裡來">
 <figcaption>圖 9-1：停在 use-fetcher.js 第 14 行時，options 各欄位從哪裡來的說明（對話截圖，標示了 method: "POST" 來自 useMutation('POST')、credentials: "include" 來自 use-fetcher.js 第 92 行、headers 來自第 45 行與第 60～63 行）。詳細內容在 <a href="../frontend-docs/web-platform/fetch-Response-ok與HTTP狀態碼-Request-url-互動版.html#register-breakpoints">fetch 筆記</a>。截圖由使用者提供（原檔名 螢幕擷取畫面 2026-12-13 092934.png）。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2">39de6dd</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/39de6dde9dcc6fcdf0919cf52e5404fc6ce7aad2/obsidian-attachment/%E5%B0%8D%E8%A9%B1%E6%88%AA%E5%9C%96-use-fetcher.js%E7%AC%AC14%E8%A1%8Coptions%E5%BE%9E%E5%93%AA%E8%A3%A1%E4%BE%86-2026-12-13.png">永久連結</a>）</span></figcaption>
 </figure>
+<h3>use-fetcher.js 是誰在用：它包著 SWR，也包著 fetch</h3>
+<p>停在 use-fetcher.js 第 14 行時會想問：這個檔案只給註冊用嗎？不是。use-fetcher.js 第 1、2 行 import 了 swr 的 useSWR 與 swr/mutation 的 useSWRMutation，整個專案的會員與部落格請求都經過它。</p>
+<table>
+<thead><tr><th>use-fetcher.js 的匯出</th><th>包了什麼</th><th>用在哪種請求</th></tr></thead>
+<tbody>
+<tr><th scope="row">useQuery(url)（第 134 行）</th><td>useSWR(url, fetcher)</td><td>GET：讀資料，SWR 會快取並自動重新抓取</td></tr>
+<tr><th scope="row">useMutation(url, method)（第 117 行）</th><td>useSWRMutation(url, mutateFetcher(method))</td><td>POST、PUT、DELETE：改資料，要呼叫 trigger 才會送出</td></tr>
+<tr><th scope="row">fetcher、mutateFetcher</th><td>fetchWithRefresh(url, options)</td><td>真正送請求的函式，交給 SWR 呼叫</td></tr>
+<tr><th scope="row">fetchWithRefresh（第 13 行）</th><td>fetch(url, options)</td><td>送出請求；回 401 時先換發 token 再重送一次</td></tr>
+</tbody></table>
+<p class="indent">分層：頁面 → use-user.js 或 use-blog.js（useUserRegister、useAuthLogin、useGetBlogList 等具名 hook）→ use-fetcher.js 的 useMutation／useQuery → SWR → fetcher → fetchWithRefresh → fetch。2026-12-14 用 grep 查，直接 import use-fetcher.js 的只有 use-user.js 與 use-blog.js；再透過這兩個檔案用到它的頁面有 16 個，例如登入合併頁 app/user/combination、忘記密碼、Google 與 LINE 登入、個人資料、部落格的列表、新增與編輯。所以第 14 行的斷點不只註冊會停，開這些頁面也會停。</p>
 <h3>再按一次繼續（play）：VS Code 停在 user.service.js 第 190 行</h3>
 <p>瀏覽器端的 fetch 送出 POST /api/users 之後，請求進到伺服器，換成 VS Code 這邊停住：呼叫堆疊 start-server.js 標 Paused On Breakpoint，編輯器停在 user.service.js 第 190 行 const validatedFields = newUserSchema.safeParse(data)。這時瀏覽器那邊的 fetch 還在等回應。</p>
 <table>
