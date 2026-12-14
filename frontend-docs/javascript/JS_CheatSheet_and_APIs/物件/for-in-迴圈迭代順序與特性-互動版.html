@@ -96,6 +96,26 @@ for (let key in myObj) console.log(key);
 </tbody>
 </table>
 <p>傳統 for 無法直接遍歷物件(物件沒有 <code>.length</code> 與數字索引),要先 <code>Object.keys(obj)</code> 轉成陣列。</p>
+<p>⚠️ 更正（2026-12-14 查 <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...in">MDN for...in</a>）：上面「不保證順序」是舊說法。現在的 MDN 寫明順序已經由 ECMAScript 規格定義、各實作一致：在原型鏈的每一層，先走非負整數 key（由小到大），再依屬性建立的先後走其他字串 key。</p>
+<h3>for...in 拿到的是 key，要 value 就寫 obj[key]</h3>
+<p>在專案 next-one-main 的 <code>lib/utils.js</code> 第 71～74 行看到 <code>isEmpty</code> 用 for...in 判斷物件是不是空的，所以回頭查 for...in 每一輪到底拿到什麼。</p>
+<table>
+<thead><tr><th>問題</th><th>答案</th><th>出處</th></tr></thead>
+<tbody>
+<tr><td>每一輪拿到什麼</td><td>屬性名稱，型別一定是字串（陣列索引也是字串 '0'）。要拿值，自己寫 obj[key]</td><td class="fine">MDN：variable「Receives a string property name on each iteration」</td></tr>
+<tr><td>會走哪些屬性</td><td>自己的與原型鏈繼承來的「可列舉、非 Symbol」屬性；Array、Object 內建方法（indexOf、toString）不可列舉，所以不會出現</td><td class="fine">MDN Description</td></tr>
+<tr><td>只想走自己的屬性</td><td>Object.keys()（只列可列舉的自有屬性）；Object.getOwnPropertyNames() 連不可列舉的也列</td><td class="fine">MDN Iterating over own properties only</td></tr>
+<tr><td>陣列能不能用</td><td>不建議：索引會變成字串，還會走到非索引屬性；改用傳統 for、forEach() 或 for...of</td><td class="fine">MDN Array iteration and for...in</td></tr>
+</tbody></table>
+<p>專案裡的 <code>isEmpty</code> 只看 key、不看 value：</p>
+<pre><code>// lib/utils.js 第 71～74 行
+export const isEmpty = (obj) => {
+  for (var i in obj) return false // 只要走到任何一個 key，就代表不是空的，立刻回傳 false
+  return true                     // 一個 key 都沒走到，才是空物件
+}
+// isEmpty({})              → true
+// isEmpty({ id: undefined }) → false：key 存在，值是 undefined 也算不空</code></pre>
+<p class="indent">注意：它也會走到繼承來的可列舉屬性，所以和「只檢查自有屬性」的 Object.keys(obj).length === 0 不完全相同；一般用物件字面值 {} 建立的物件，兩者結果一樣。user.service.js 第 117 行用它擋掉空的 where，見 <span class="wikilink">debugger-如何下斷點與閱讀偵錯輸出-VSCode與DevTools-互動版</span>。</p>
 <h3>MDN 範例的 showProps 不是內建函式</h3>
 <ul>
 <li><code>show_props(obj, objName)</code> 是 MDN 為了示範自己寫的自訂函式。</li>
@@ -152,6 +172,11 @@ for (let key in myObj) console.log(key);
 <td>MDN Baseline 概念(外部來源)</td>
 <td>https://developer.mozilla.org/en-US/docs/Glossary/Baseline/Compatibility</td>
 <td>Gemini 回覆未附版本號,建議日後自行核對 MDN 頁面更新時間</td>
+</tr>
+<tr>
+<td>MDN for...in（每輪拿到字串 key、走原型鏈、迭代順序已定義）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...in</td>
+<td>2026-12-14 查證（英文版；繁中版是較舊的社群翻譯）</td>
 </tr>
 </tbody>
 </table>
