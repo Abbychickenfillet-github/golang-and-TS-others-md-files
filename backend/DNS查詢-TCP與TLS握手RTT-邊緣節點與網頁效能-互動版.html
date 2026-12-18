@@ -59,8 +59,8 @@ pre{overflow:auto}
 <div class="content">
 <header class="hero">
 <h1>DNS 查詢、TCP 與 TLS 握手 RTT、邊緣節點與網頁效能</h1>
-<div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#cdn</span><span class="pill">#edge</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span></div>
-<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-11-01 · 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
+<div class="pills"><span class="pill term" tabindex="0" data-def="整個分送網路：很多地點的伺服器合作，把內容更有效地送給使用者。" data-link="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" data-link-text="RFC 6707 §1.1（Informational，2012-09）">CDN（內容傳遞網路）</span><span class="pill gl-term" data-gl="edge location">edge location（邊緣節點）</span><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span></div>
+<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-18（CDN 段落同日查證）· 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
 </header>
 
 <div class="toolbar">
@@ -121,8 +121,65 @@ pre{overflow:auto}
 
 <article class="card">
 <h2 id="s3">三、邊緣節點（Edge Nodes）的物理實體</h2>
-<p>(l) 邊緣節點確實是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">分布在世界各地城市的實體機房</mark>，術語叫 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">PoP（Point of Presence）</mark>，一個 PoP 可能有幾台到幾百台機架式伺服器，比起佔地數十萬平方公尺的 Hyper-scale Data Center 精簡許多。</p>
-<p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡飛一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，實體傳輸時間從 100 ms 降到 1～5 ms。</p>
+<p class="bridge">遇到的問題：CDN（Content Delivery Network）與邊緣節點（edge node）常被混著講，這裡回答兩者差在哪。</p>
+<div class="callout note"><b>一句話</b>
+<p><b>CDN 是整個分送網路；邊緣節點是這個網路裡靠近使用者的一個據點。</b></p>
+</div>
+<figure>
+<!-- CDN 與邊緣節點：外框包內框表示「屬於」，橢圓＝起點、菱形＝判斷、矩形＝處理 -->
+<svg viewBox="0 0 880 330" role="img" aria-label="使用者的請求被導到 CDN 的一個邊緣節點，有快取就直接回應，沒有就回源站拿" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="cdnArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+<!-- 外框：整個 CDN -->
+<rect x="180" y="12" width="464" height="306" rx="12" fill="none" stroke="currentColor" stroke-dasharray="6 5"/>
+<text x="196" y="36" fill="currentColor" font-size="15" font-weight="700">CDN：整個分送網路</text>
+<!-- 內框：一個邊緣節點 -->
+<rect x="200" y="58" width="290" height="240" rx="10" style="fill:var(--soft)" stroke="currentColor"/>
+<text x="214" y="80" fill="currentColor" font-size="14" font-weight="700">邊緣節點（一個資料中心）</text>
+<!-- 其他邊緣節點：說明節點有很多個 -->
+<rect x="510" y="52" width="120" height="42" rx="8" fill="none" stroke="currentColor"/>
+<text x="570" y="78" fill="currentColor" font-size="13" text-anchor="middle">其他邊緣節點</text>
+<rect x="510" y="260" width="120" height="42" rx="8" fill="none" stroke="currentColor"/>
+<text x="570" y="286" fill="currentColor" font-size="13" text-anchor="middle">其他邊緣節點</text>
+<!-- 起點：使用者 -->
+<rect x="20" y="116" width="112" height="48" rx="24" style="fill:var(--card)" stroke="currentColor"/>
+<text x="76" y="145" fill="currentColor" font-size="14" text-anchor="middle">使用者</text>
+<!-- 判斷：節點裡有沒有快取 -->
+<polygon points="345,100 425,140 345,180 265,140" style="fill:var(--card)" stroke="currentColor"/>
+<text x="345" y="145" fill="currentColor" font-size="14" text-anchor="middle">有快取嗎？</text>
+<!-- 處理：回應使用者 -->
+<rect x="285" y="232" width="120" height="40" style="fill:var(--card)" stroke="currentColor"/>
+<text x="345" y="257" fill="currentColor" font-size="14" text-anchor="middle">回應使用者</text>
+<!-- 源站：在 CDN 外面 -->
+<rect x="700" y="112" width="164" height="100" style="fill:var(--card)" stroke="currentColor"/>
+<text x="782" y="155" fill="currentColor" font-size="14" font-weight="700" text-anchor="middle">origin server</text>
+<text x="782" y="180" fill="currentColor" font-size="13" text-anchor="middle">源站：內容原本的地方</text>
+<!-- 箭頭：依請求順序 -->
+<g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#cdnArrow)">
+<path d="M132 140 H263"/>
+<path d="M345 180 V230"/>
+<path d="M425 140 H698"/>
+<path d="M700 195 H470 V252 H407"/>
+<path d="M285 252 H76 V166"/>
+</g>
+<text x="156" y="132" fill="currentColor" font-size="13">請求</text>
+<text x="353" y="210" fill="currentColor" font-size="13">有</text>
+<text x="494" y="132" fill="currentColor" font-size="13">沒有：回源站拿</text>
+<text x="488" y="212" fill="currentColor" font-size="13">拿回來，再回應</text>
+</svg>
+<figcaption>使用者的請求由 DNS 導到延遲最低的邊緣節點（通常也是比較近的）。CloudFront 在節點與源站之間還有一層區域邊緣快取（regional edge cache）。<span class="fine">（<a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/HowCloudFrontWorks.html" target="_blank" rel="noopener">AWS：How CloudFront delivers content</a>）</span></figcaption>
+</figure>
+<table>
+<thead><tr><th>說法</th><th>指哪一層</th><th>比喻</th><th>出處</th></tr></thead>
+<tbody>
+<tr><th scope="row">CDN</th><td><b>整個分送網路</b></td><td>整個連鎖便利商店</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a></td></tr>
+<tr><th scope="row">edge location＝POP（邊緣節點）</th><td><b>一個據點（資料中心）</b></td><td>住家附近的分店</td><td class="fine"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/HowCloudFrontWorks.html" target="_blank" rel="noopener">AWS</a></td></tr>
+<tr><th scope="row">Surrogate</th><td><b>做快取、直接服務使用者的裝置或功能</b></td><td>分店裡拿貨給客人的店員</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a></td></tr>
+<tr><th scope="row">origin server（源站）</th><td><b>內容原本的地方</b></td><td>總倉庫</td><td class="fine"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html" target="_blank" rel="noopener">AWS</a></td></tr>
+</tbody>
+</table>
+<p>口頭版：<b>CDN 是分布在很多地點的一群伺服器。使用者的請求會被導到延遲最低的邊緣節點：節點有快取就直接回，沒有就回源站拿。</b></p>
+<p>(l) 邊緣節點確實是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">分布在世界各地城市的實體機房</mark>，術語叫 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">PoP（Point of Presence）</mark>，一個 PoP 可能有幾台到幾百台機架式伺服器，比起佔地數十萬平方公尺的 Hyper-scale Data Center 精簡許多。<span class="fine">（⚠️ 存疑：台數與面積的比較沒有查到出處）</span></p>
+<p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡飛一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，光纖傳輸本身（來回）從約 100 ms 降到約 0.1 ms（20 公里 ÷ 每秒 20 萬公里）；實際 RTT 量級見下表。</p>
 <table>
 <thead><tr><th>架構</th><th>使用者到伺服器距離</th><th>純光纖傳輸時間</th><th>實際 RTT 量級</th></tr></thead>
 <tbody>
@@ -520,6 +577,9 @@ HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-lab
 <tr><th scope="row"><a href="https://gemini.google.com/app/d3170a12b286f9b1" target="_blank" rel="noopener">https://gemini.google.com/app/d3170a12b286f9b1</a></th><td>Gemini 對話</td></tr>
 <tr><th scope="row"><a href="https://gemini.google.com/app/3adc7c0aa29f8a2d" target="_blank" rel="noopener">https://gemini.google.com/app/3adc7c0aa29f8a2d</a></th><td>Gemini 對話</td></tr>
 <tr><th scope="row"><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></th><td>MDN 原文</td></tr>
+<tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a></th><td>CDN 與 Surrogate 的定義；Informational，2012-09，未被更新或取代</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/HowCloudFrontWorks.html" target="_blank" rel="noopener">AWS：How CloudFront delivers content</a></th><td>POP＝edge location、請求導向、區域邊緣快取（頁面未標日期）</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html" target="_blank" rel="noopener">AWS：What is Amazon CloudFront</a></th><td>邊緣節點是資料中心、有快取與沒快取的處理（頁面未標日期）</td></tr>
 <tr><th scope="row">原筆記更新日期</th><td>2026-11-01</td></tr>
 <tr><th scope="row">轉成互動版</th><td>2026-11-23，內容由原 .md 轉換，文字未刪減</td></tr>
 </tbody>
