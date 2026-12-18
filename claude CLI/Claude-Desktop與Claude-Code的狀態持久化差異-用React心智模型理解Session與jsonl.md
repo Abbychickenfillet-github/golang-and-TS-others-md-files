@@ -7,12 +7,12 @@ tags: [gemini, claude-code, claude-desktop, electron, nodejs, react, 狀態管�
 sources:
   - https://gemini.google.com/app/0bca4ba4fd05f3fe
   - https://gemini.google.com/app/10f9c54f35984248
-updated: 2026-08-29
+updated: 2026-12-07
 ---
 
 # Claude Desktop 與 Claude Code 的狀態持久化差異：用 React 心智模型理解 Session 與 jsonl
 
-> 本篇重點 a–r，共 18 個。兩段 Gemini 對話合併：為什麼關掉 Terminal 對話就不見、`claude -c` 與 `claude -r` 到底在做什麼、對話記錄實際存在哪個檔案、以及怎麼把自己的提問撈出來做成日誌。
+> 本篇重點 a–s，共 19 個。兩段 Gemini 對話合併：為什麼關掉 Terminal 對話就不見、`claude -c` 與 `claude -r` 到底在做什麼、對話記錄實際存在哪個檔案、以及怎麼把自己的提問撈出來做成日誌。
 
 ---
 
@@ -133,6 +133,25 @@ python show-my-prompts.py --date 2026-05-19
 
 (r) <mark style="background: #D2B3FFA6;">另一則對話的除錯情境</mark>：在 Antigravity 編輯器裡對話標題被設成 `futuresign / Locating Text Editor`、AI 回「雖然這裡沒有編輯器」，代表它把該對話當成純文字 Chat 視窗，底層的檔案系統連結（Language Server／Workspace）在建立對話時斷開了。修復步驟是回到正確的 Workspace（主選單 → Open Folder 選 `C:\coding\futuresign`），再點 New Conversation 重開一個對話，並確認底下的模型與 Agent 設定正確。
 
+(s) <mark style="background: #BBFABBA6;">`~/.claude/bridge-spawn/` 是 Remote Control 啟動 session 時用的暫存資料夾</mark>。
+	[Remote Control](https://code.claude.com/docs/en/remote-control) 讓 claude.ai/code 或手機的 Claude App 連到自己電腦上的 Claude Code，程式內部把這條連線叫做 bridge（橋），spawn 是「生出」一個新的 session。
+
+```mermaid
+flowchart TD
+    A([手機或 claude.ai/code 要開一個工作]) --> B["電腦上的 bridge 收到要求"]
+    B --> C["bridge 在 bridge-spawn/ 底下建一個暫存子資料夾"]
+    C --> D[/"寫入這個 session 的啟動設定：可用的外部工具、附加的 system prompt"/]
+    D --> E["用這些設定啟動 session"]
+    E --> F([過舊的子資料夾之後由程式清掉])
+```
+
+| 問題 | 答案 |
+| --- | --- |
+| 資料夾存在，代表用過 Remote Control 嗎 | 不代表。程式有一個步驟會自己先建立它，沙箱（sandbox）的禁止存取清單也包含它 |
+| 佔多少空間 | 查看的這台電腦上是空資料夾，0 bytes |
+| 要刪掉嗎 | 不用。清理程序刪的是裡面的舊項目，外層資料夾會保留 |
+| 官方文件有寫嗎 | 沒有。Remote Control 與 `.claude` 目錄兩份官方頁面都沒提到這個名稱；上面的行為是從 Claude Code 2.1.335 執行檔裡的字串讀出來的，改版後可能不同 |
+
 ---
 
 ## 一句話總結
@@ -211,5 +230,8 @@ Gemini：這是因為該對話不小心觸發了「純 Agent 聊天（無專案�
 | Electron 官方架構文件（Main／Renderer Process） | https://www.electronjs.org/docs/latest/tutorial/process-model | 官方文件持續更新 |
 | Node.js Process 與訊號處理（SIGINT／SIGHUP） | https://nodejs.org/api/process.html#signal-events | 官方文件隨 Node.js 版本更新 |
 | React 官方：state 應以不可變方式更新 | https://react.dev/learn/updating-arrays-in-state | 官方文件持續更新 |
+| Claude Code Remote Control 與 `--spawn` 模式 | https://code.claude.com/docs/en/remote-control | 查證 2026-12-07；頁面沒有標更新日期，未提到 `bridge-spawn` |
+| `.claude` 目錄的官方說明 | https://code.claude.com/docs/en/claude-directory | 查證 2026-12-07；未提到 `bridge-spawn` |
+| `bridge-spawn` 的行為、bridge 指 Remote Control | Claude Code 2.1.335 執行檔內的字串（本機檢視，非官方文件） | 查證 2026-12-07 |
 
 > 註：Gemini 給的 `~/.claude/session.json` 為示意路徑，真實路徑以本篇 (m) 為準，並以官方文件與 `claude --help` 實測結果為最終依據。本次執行因本機磁碟空間吃緊，未額外擷取新截圖。
