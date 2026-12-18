@@ -368,3 +368,168 @@ table.compare-table th[scope=row]{white-space:nowrap;text-align:left}
 .js-label { color: var(--juice-text); } /* 貼紙的中文標籤也用珊瑚文字色（覆蓋上面的 var(--ink)） */
 /* 單獨一段文字想用橙汁紅：<span class="juice-red">…</span> */
 .juice-red { color: var(--juice-text); font-weight: 600; }
+
+/* ==========================================================================
+   同一個字同一個顏色（只改文字色）：notes.js 的 initWordColors() 讀該篇筆記的
+   <script type="application/json" id="word-colors">{"Node":"red","標頭":"blue"}</script>，
+   把指定的字包成 <span class="word-color word-color-色名">，這裡決定每個色名的顏色。
+   規則：只改文字顏色，不加底色、不加粗；一個字一個色，整篇不變；新顏色用 oklch，淺色與深色模式各一個值，對比 4.5:1 以上。 */
+:root {
+  --word-color-red: oklch(0.50 0.20 25);     /* 紅：淺色底上的文字色；順序依彩虹：紅、橘、綠、藍、紫，最後粉紅 */
+  --word-color-orange: oklch(0.52 0.13 55);  /* 橘（亮度略高，色相 55 在 0.50 看起來偏褐） */
+  --word-color-green: oklch(0.50 0.13 150);  /* 綠 */
+  --word-color-blue: oklch(0.50 0.17 255);   /* 藍 */
+  --word-color-purple: oklch(0.50 0.19 305); /* 紫 */
+  --word-color-pink: oklch(0.52 0.19 350);   /* 粉紅 */
+}
+@media (prefers-color-scheme: dark) {
+  :root { /* 深色底改用淺色版；亮度是實際算過的：在深色卡片（--card）與淡底（--soft）上對比 4.5:1 以上，在表頭底（--head，最亮的底）上約 4.1～4.2:1 */
+    --word-color-red: oklch(0.90 0.14 25);
+    --word-color-orange: oklch(0.86 0.13 65);
+    --word-color-green: oklch(0.83 0.14 150);
+    --word-color-blue: oklch(0.85 0.12 255);
+    --word-color-purple: oklch(0.86 0.13 305);
+    --word-color-pink: oklch(0.88 0.13 350);
+  }
+}
+.word-color-red { color: var(--word-color-red); }
+.word-color-orange { color: var(--word-color-orange); }
+.word-color-green { color: var(--word-color-green); }
+.word-color-blue { color: var(--word-color-blue); }
+.word-color-purple { color: var(--word-color-purple); }
+.word-color-pink { color: var(--word-color-pink); }
+
+/* ==========================================================================
+   左右對照卡（.duo）：兩個東西對照時用，取代老式表格。
+   結構：
+     <div class="duo">
+       <div class="duo-head">A</div><div class="duo-head">B</div>        ← 兩欄的欄名
+       <div class="duo-row">                                             ← 一列＝同一個比較項目
+         <p class="duo-label">預設 port：</p>                            ← 列標題，橫跨兩欄
+         <div class="duo-cell" data-side="A"><ul>…</ul></div>           ← 左格（data-side 給手機版顯示欄名）
+         <div class="duo-cell" data-side="B"><ul>…</ul></div>           ← 右格
+       </div>
+       <div class="duo-row"><p class="duo-label">兩者相同：…</p><div class="duo-cell duo-both">…</div></div>  ← 兩邊一樣時合成一格
+     </div>
+   階層：格子裡的 <ul> 每多一層 <ul>，就是上一句的解釋，往右縮一格並畫點線。
+   顏色：外框用 --line，欄名用 --soft 底；滑過某一列時，該列左右兩格同時加珊瑚邊（同一個意思一個顏色：「正在看這一列」）。 */
+.duo {
+  display: grid;                                   /* 用 Grid 排兩欄，左右格子的高度會自動對齊 */
+  grid-template-columns: 1fr 1fr;                  /* 兩欄等寬 */
+  gap: 0 16px;                                     /* 列距 0（列距交給 .duo-label 的上邊距），欄距 16px */
+  margin: 16px 0 22px;
+}
+.duo-row { display: contents; }                    /* 列容器本身不佔格子，讓裡面的 label 與兩格直接排進 Grid；:hover 仍會作用在它身上 */
+.duo-head {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  font-family: ui-monospace, Consolas, monospace;  /* 欄名多半是程式字（http、https），用等寬字 */
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-align: center;
+  position: sticky; top: 0; z-index: 2;            /* 捲動時欄名黏在上方，看到下面幾列也知道左右是誰 */
+}
+.duo-label {
+  grid-column: 1 / -1;                             /* 列標題橫跨兩欄 */
+  display: flex; align-items: center; gap: 10px;
+  margin: 18px 0 6px;
+  font-size: .88rem;
+  color: var(--sub);
+  letter-spacing: 0;                               /* 標籤是短字，不繼承內文的寬字距 */
+}
+.duo-label::after {                                /* 標籤右邊拉一條點線到底，當作列的分隔 */
+  content: ""; flex: 1;
+  border-top: 1px dotted var(--juice-berry);
+}
+.duo-cell {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);                         /* 底色用頁面的卡片色，深色模式也不刺眼 */
+  padding: 10px 14px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.duo-both { grid-column: 1 / -1; }                 /* 兩邊相同的列：合成一格橫跨兩欄 */
+.duo-row:hover .duo-cell {                         /* 滑過一列：左右兩格一起亮，方便左右對看 */
+  border-color: var(--juice-coral);
+  box-shadow: 0 0 0 3px oklch(0.688 0.197 30 / .12);
+}
+.duo-cell ul { list-style: none; margin: 0; padding: 0; }
+.duo-cell li { margin: 3px 0; line-height: 1.7; }
+.duo-cell li > ul {                                /* 下一層＝上一句的解釋：縮排並畫點線 */
+  margin: 2px 0 4px .35em;
+  padding-left: 1em;
+  border-left: 2px dotted var(--juice-berry);
+  color: var(--sub);
+  font-size: .94em;
+}
+.duo-cell .fine { display: inline; }               /* 出處小字接在句尾，不換行 */
+@media (max-width: 640px) {                        /* 手機：改成一欄，每格上方用 data-side 補欄名 */
+  .duo { grid-template-columns: 1fr; }
+  .duo-head { display: none; }
+  .duo-cell { margin-bottom: 8px; }
+  .duo-cell[data-side]::before {
+    content: attr(data-side);
+    display: block; margin-bottom: 4px;
+    font: 700 .85rem ui-monospace, Consolas, monospace;
+    color: var(--juice-text);
+  }
+}
+@supports (animation-timeline: view()) {           /* 支援捲動時間軸的瀏覽器：格子捲進畫面時淡入；不支援的直接顯示 */
+  @media (prefers-reduced-motion: no-preference) { /* 使用者關掉動畫時不播 */
+    .duo-cell {
+      animation: duo-in linear both;
+      animation-timeline: view();                  /* 動畫進度跟著「這一格在畫面中的位置」走 */
+      animation-range: entry 0% entry 60%;         /* 從剛露出到露出六成之間播完 */
+    }
+  }
+}
+@keyframes duo-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ── 表頭裡的說明小字 .th-def（2026-12-17 Abby 指示：把三個 parser 的介紹放進表頭）──
+   用法：<th>new URL<span class="th-def">一句介紹</span></th>
+   為什麼要這個 class：note-theme.css 的 th 設了 white-space:nowrap（表頭不換行），
+   white-space 是會被子元素繼承的屬性，所以 th 裡的任何文字都不會折行；
+   word-wrap:break-word 只負責「太長的單字要不要斷」，蓋不過 nowrap。
+   這裡在說明小字上把 white-space 改回 normal，只讓說明折行，欄名本身仍不換行。 */
+th .th-def {
+  display: block;                 /* 獨佔一行，排在欄名下面 */
+  margin-top: 4px;                /* 和欄名留一點距離 */
+  white-space: normal;            /* 取消從 th 繼承來的 nowrap，說明才能折行 */
+  font-weight: 400;               /* 說明用一般字重，欄名才是重點 */
+  font-size: .82em;               /* 比欄名小一級 */
+  line-height: 1.5;               /* 多行時行距鬆一點 */
+  letter-spacing: 0;              /* 不繼承內文的寬字距，小字才不會被撐開 */
+  color: var(--sub, var(--ink));  /* 次要文字色；頁面沒有 --sub 時退回主文字色 */
+  min-width: 11em;                /* 欄寬下限，避免說明被擠成一字一行 */
+}
+
+/* ── 物件對照圖 .objmap（2026-12-17 Abby 指示：回傳物件要畫出來，不要只用表格）──
+   用法：<div class="objmap"> 裡依序放「左物件頭、中間空、右物件頭」，再一列一列放
+   <div class="om-row"><div class="om-l">左屬性</div><div class="om-rel">關係</div><div class="om-r">右屬性</div></div>
+   同一列＝同一個比較項目（左右對照）；.om-none 表示這一邊沒有這個屬性。 */
+.objmap { display: grid; grid-template-columns: minmax(0,1fr) 7.5em minmax(0,1fr); gap: 0 10px; margin: 14px 0; letter-spacing: 0; } /* 三欄：左物件、關係、右物件 */
+.om-head { padding: 10px 14px; border: 2px solid var(--juice-coral); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--card); font-weight: 700; } /* 物件的開頭：像寫 const o = { 的那一行 */
+.om-head .fine { display: block; font-weight: 400; margin-top: 2px; } /* 物件頭下面的灰色小字說明 */
+.om-gap { } /* 中間欄的表頭位置留空 */
+.om-row { display: contents; } /* 讓列裡的三格直接參加外層 grid，左右才會對齊 */
+.om-l, .om-r { padding: 6px 14px; border-left: 2px solid var(--juice-coral); border-right: 2px solid var(--juice-coral); background: var(--card); font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; font-size: .9em; overflow-wrap: anywhere; } /* 物件本體：左右兩條邊框接成一個框 */
+.om-l b, .om-r b { color: var(--juice-text); } /* 屬性名稱用珊瑚文字色 */
+.om-none { color: var(--sub, var(--ink)); opacity: .55; font-style: italic; } /* 這一邊沒有這個屬性 */
+.om-rel { align-self: center; text-align: center; font-size: .8em; padding: 2px 4px; border-radius: 999px; border: 1px dashed var(--juice-berry); } /* 中間的關係標籤，虛線框表示「連到兩邊」 */
+.om-rel.same { color: var(--sub, var(--ink)); border-color: var(--line, currentColor); } /* 同名同值：不是重點，用灰字灰框；不用 opacity，因為淡入動畫結束時會把 opacity 設回 1 */
+.om-rel.diff { border-style: solid; background: var(--juice-sakura); color: var(--juice-ink, #222); font-weight: 600; } /* 不一樣：實線框加淡粉底，要看這裡 */
+.om-foot { padding: 6px 14px 10px; border: 2px solid var(--juice-coral); border-top: 0; border-radius: 0 0 14px 14px; background: var(--card); } /* 物件的結尾 } */
+.om-proto { margin-top: 6px; padding: 6px 10px; border: 2px dashed var(--juice-coral); border-radius: 10px; font-size: .85em; } /* 原型（prototype）框：虛線，表示屬性不在物件自己身上 */
+.om-row:hover > .om-l, .om-row:hover > .om-r { background: color-mix(in srgb, var(--juice-lemon) 35%, var(--card)); } /* 滑過一列，左右兩格一起亮，方便對照 */
+@media (prefers-reduced-motion: no-preference) {
+  .om-row > * { animation: om-in .4s ease both; } /* 每列淡入 */
+}
+@keyframes om-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .objmap { grid-template-columns: minmax(0,1fr) 5em minmax(0,1fr); font-size: .85em; } } /* 手機：中間欄窄一點 */
+.objmap.right-proto .om-r { border-left-style: dashed; border-right-style: dashed; } /* 右邊物件的屬性都在原型上：用虛線邊框畫，和左邊「自己身上」的實線區分 */
+
+/* ===== 縮排（2026-12-18）：HTML 會把連續空格與 tab 合併成一個，所以不能用空格縮排，要用 margin-left ===== */
+:root { --indent: 4ch; } /* 一層縮排的寬度：4 個字元寬（等於四個空格）；改這個數字，所有用到它的縮排一起變 */
+.in { display: block; margin-left: var(--indent); } /* 一行內層說明：表格格子或段落裡寫成 <span class="in">…</span>，自成一行並縮排一層 */

@@ -4,6 +4,7 @@
    2. 統一把大綱放到左側 sidepanel（不管原本是 article / .wrap / 什麼都沒有）
    3. .term 名詞：滑過預覽（CSS）、點擊釘成可拖曳說明卡；有 data-link 的詞滑過會浮出可點連結的卡片
    4. 「各對話來源」「追加回合」（Gemini 對話備查）預設收合
+   5. 同一個字同一個顏色：該篇筆記放 <script type="application/json" id="word-colors">{"字":"色名"}</script> 才啟用（色名見 notes.css 的 --word-color-*）
    ========================================================================== */
 (function () {
   'use strict';
@@ -56,7 +57,7 @@
   /* ---------- 1. 從內容區產生大綱 ---------- */
   function buildTOC(main) {
     var hs = Array.prototype.filter.call(main.querySelectorAll('h2, h3'), function (h) {
-      return !h.closest('nav.toc, .auto-toc, .tipcard') && h.textContent.trim();
+      return !h.closest('nav.toc, .auto-toc, .tipcard, .toc-skip') && h.textContent.trim(); // .toc-skip：延伸、細節區塊裡的標題不列進左側大綱
     });
     if (hs.length < 2) return null;        // 太短就不做大綱
 
@@ -415,6 +416,7 @@
       if (t) show(t);
       else if (inCard(e.target)) clearTimeout(timer);
     });
+    // assets/notes.js:364 def show function in the initTermLinks function
     document.addEventListener('mouseout', function (e) {
       if (!termOf(e.target) && !inCard(e.target)) return;
       var to = e.relatedTarget;
@@ -521,19 +523,79 @@
       rest.forEach(function (x) { d.appendChild(x); });
     });
 
-    // 目標標題在收合區塊裡時（點大綱連結、或網址帶 #hash），先展開再跳過去
+    // 目標標題在收合區塊裡時（點頁內任何 # 連結、或網址帶 #hash），先展開再跳過去
     function reveal(id) {
       var t = id && document.getElementById(id);
+      if (t && t.tagName === 'DETAILS') t.open = true;   // 連結的目標本身就是收合區塊（例如 #extension）時，也要把它展開
       for (var p = t && t.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
       return t;
     }
     document.addEventListener('click', function (e) {
-      var a = e.target.closest && e.target.closest('nav.toc a[href^="#"]');
+      var a = e.target.closest && e.target.closest('a[href^="#"]'); // 頁內任何 # 連結（不只大綱），目標在收合區塊裡也要先展開
       if (a) reveal(decodeURIComponent(a.getAttribute('href').slice(1)));
     });
     var t0 = location.hash && reveal(decodeURIComponent(location.hash.slice(1)));
     if (t0) t0.scrollIntoView();
   }
 
+  /* ---------- 5. 同一個字同一個顏色（該篇筆記放了設定才會執行）---------- */
+  /**
+   * 把內文裡指定的字包成 <span class="word-color word-color-色名">，讓同一個字在整篇都是同一個顏色，掃過去就能靠顏色辨認
+   * 設定方式：筆記放 <script type="application/json" id="word-colors">{"Node":"red","標頭":"blue"}</script>
+   *   key＝要上色的字（區分大小寫）；value＝色名，對應 notes.css 的 --word-color-色名 與 .word-color-色名
+   * 沒有這個 <script> 的頁面什麼都不做，所以不影響其他筆記
+   * 不處理的地方：程式碼區塊 pre、連結 a、標題 h1～h4、大綱 nav、pill 與 .term 名詞、svg、按鈕與輸入框
+   * @returns {void} 沒有回傳值，直接改頁面
+   */
+  function initWordColors() {
+    var cfg = document.getElementById('word-colors'); // 找設定用的 <script>
+    if (!cfg) return; // 找不到＝這頁沒開啟這個功能，直接結束
+    var map; // 字 → 色名 的對照表
+    try { map = JSON.parse(cfg.textContent); } catch (e) { return; } // JSON 寫錯時放棄，不讓整頁壞掉
+    var words = Object.keys(map); // 取出所有要上色的字
+    if (!words.length) return; // 設定是空的就結束
+    words.sort(function (a, b) { return b.length - a.length; }); // 長的字排前面，比對時才會先比長的（例如先比 res.ok 再比 res）
+    var re = new RegExp(words.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'g'); // 把每個字跳脫成安全的正規表達式，用 | 接起來；g＝找出全部
+    var SKIP_WORD_COLOR = 'pre,script,style,svg,textarea,input,button,select,a,h1,h2,h3,h4,nav,.toc,.pill,.term,.tc-term,.gl-term,.word-color'; // 這些地方底下的文字不處理；.gl-term 在最後另外處理，.word-color 是已經上過色的
+    var root = document.querySelector('main') || document.body; // 處理範圍：和詞典一樣，有 <main> 就用 <main>，否則整頁
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { // 走訪文字節點；acceptNode 決定這個節點要不要收
+      var p = n.parentElement; // 這段文字的上一層元素
+      return p && n.nodeValue.trim() && !p.closest(SKIP_WORD_COLOR) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; // 有上層、不是空白、不在跳過區域才收
+    } });
+    var nodes = []; // 先把要處理的文字節點全部收集起來（邊走邊改會讓 walker 迷路）
+    while (walker.nextNode()) nodes.push(walker.currentNode); // 一個一個放進陣列
+    nodes.forEach(function (node) { // 逐一處理每個文字節點
+      var text = node.nodeValue; // 這個節點的文字
+      var frag = null; // 要換上去的新內容（有找到字才會建立）
+      var last = 0; // 上一次切到哪個位置
+      var m; // 每次比對到的結果
+      re.lastIndex = 0; // 全域正規表達式會記住比對到哪，每個節點開始前歸零
+      while ((m = re.exec(text))) { // 一直找下一個符合的字，找不到就結束
+        var w = m[0]; // 比對到的字
+        var i = m.index; // 這個字在 text 裡的起點
+        var j = i + w.length; // 這個字的終點（不含）
+        if (/^[A-Za-z]/.test(w) && i > 0 && /[A-Za-z]/.test(text.charAt(i - 1))) continue; // 英文字前面還連著英文字母（例如 refetch 裡的 fetch）就不算
+        if (/[A-Za-z]$/.test(w) && /[A-Za-z]/.test(text.charAt(j))) continue; // 英文字後面還連著英文字母（例如 fetcher 裡的 fetch）就不算
+        frag = frag || document.createDocumentFragment(); // 第一次找到時才建立容器
+        frag.appendChild(document.createTextNode(text.slice(last, i))); // 放進這個字前面沒上色的部分
+        var span = document.createElement('span'); // 建一個 <span> 來包這個字
+        span.className = 'word-color word-color-' + map[w]; // class：word-color（共用標記）與 word-color-色名（決定顏色）
+        span.textContent = w; // 字本身
+        frag.appendChild(span); // 放進容器
+        last = j; // 記下已經處理到哪
+      }
+      if (frag) { // 這個節點有字被上色
+        frag.appendChild(document.createTextNode(text.slice(last))); // 放進最後剩下的文字
+        node.parentNode.replaceChild(frag, node); // 用新內容換掉原本的文字節點
+      }
+    });
+    root.querySelectorAll('.gl-term').forEach(function (el) { // 詞典已包好的單字（點開有說明卡）：整個字剛好是設定的字，就也上同一個顏色
+      var c = map[el.textContent.trim()]; // 查這個字有沒有設定色名
+      if (c) el.classList.add('word-color', 'word-color-' + c); // 有就加上同樣的 class
+    });
+  }
+
   ready(function () { layout(); initLeadArrow(); initFold(); initGlossary(); initTerms(); initTermLinks(); initScrollSpy(); });
+  // 同字同色要等詞典（glossary.js 動態載入）把單字包完才做，才知道哪些字已經是 .gl-term；window 的 load 事件會等動態插入的 <script> 執行完才發出
+  if (document.readyState === 'complete') initWordColors(); else window.addEventListener('load', initWordColors);
 })();
