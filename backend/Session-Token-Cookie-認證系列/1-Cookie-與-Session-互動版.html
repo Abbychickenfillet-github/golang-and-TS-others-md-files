@@ -81,6 +81,7 @@ mark.hl-data{background:var(--hl-data)} mark.hl-note{background:var(--hl-note)}
 <h2 id="s1">1. 為什麼需要 Cookie / Session</h2>
 <a href="https://youtu.be/fyTxwIa-1U0?si=oI-i65x1njwa2D9N">cookie vs session</a>
 <p>HTTP 協定本身是<mark class="hl hl-term" tabindex="0">無狀態的(Stateless)</mark>：<br>伺服器<mark class="hl hl-core" tabindex="0">把每個請求都當成獨立事件，沒有內建機制把「同一個客戶端的前後兩個請求」關聯起來。每個請求訊息的語意可以單獨理解」。看這一則請求就夠，不必先看上一則。</mark>(這比「伺服器不記得你是誰」精確)。</p>
+有狀態stateful 可以指的是伺服器存著誰登入了這份資料(一張sessions表或記憶體session ID)，得把session放在共享倉庫(e.g. Redis)讓大家查。
 <p><b>無狀態指的是什麼</b>：<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">RFC 9110 §3.3</a> 把 HTTP 定義成無狀態協定，意思有兩層。第一層，每個請求訊息的語意可以單獨理解，看這一則就夠，不必先看上一則。第二層，連線與連線上訊息的關係不影響訊息的解釋，所以伺服器不能假設同一條連線上的兩個請求來自同一個 user agent，除非那條連線有保護、而且專屬那個 agent。</p>
 <p><b>有 request URL、response 的狀態碼、標頭，為什麼還是無狀態</b>：它們都寫在各自那則訊息裡，讀這一則就能懂，不必靠別則訊息。無狀態沒有說訊息裡沒有資訊，它只管「這則訊息要不要靠別則訊息才讀得懂」。下表逐項對照：</p>
 <table>
@@ -695,6 +696,54 @@ model Session {
 <li><code>revoked</code> 或直接刪列 ＝ <mark class="hl hl-core" tabindex="0">強制登出</mark>——有狀態 session 勝過 JWT 的地方(能即時踢人)。</li>
 </ul>
 <blockquote><p>注意:你 next-one 現在用的 <b>iron-session 是加密 cookie 派(stateless、沒這張表)</b>;只有想「即時撤銷、server 端查表」才需要建它。</p></blockquote>
+
+<h3 id="s11-fields">欄位設計：自建概念版 vs 現成套件</h3>
+<p class="bridge">上面的 Prisma model 是概念版。實務上常直接用現成套件建表，欄位更精簡；兩邊對照就看得出每個欄位負責什麼。</p>
+<table>
+<thead><tr><th>概念欄位（自建）</th><th>connect-pg-simple table.sql 的欄位</th><th>這個欄位負責什麼</th></tr></thead>
+<tbody>
+<tr><td>id ／ session_id（主鍵）</td><td>sid（varchar，主鍵）</td><td>session 的識別碼；建議存它的 SHA-256 雜湊，不存原文（DB 外洩也不能直接冒用）</td></tr>
+<tr><td>data（JSON）</td><td>sess（json）</td><td>這段 session 要記住的狀態（例如 user_id、購物車）</td></tr>
+<tr><td>expires_at</td><td>expire（timestamp(6)）</td><td>到期時間；清掉過期列、判斷是否失效都靠它</td></tr>
+<tr><td>user_id ／ revoked</td><td>這份 table.sql 沒有，要自己加</td><td>綁哪個使用者、即時撤銷（軟刪）</td></tr>
+</tbody>
+</table>
+<p class="fine">connect-pg-simple 的 <code>table.sql</code>：<code>CREATE TABLE "session"</code> 只有三欄 <code>sid</code>（varchar）、<code>sess</code>（json）、<code>expire</code>（timestamp(6)），主鍵在 <code>sid</code>；這份 fork 的 table.sql 沒有在 <code>expire</code> 上建索引（<a href="https://github.com/mindis/node-connect-pg-simple/blob/master/table.sql" target="_blank" rel="noopener">table.sql</a>，2026-12-07 查證）。</p>
+
+<h3 id="s11-sql">登入怎麼新增、登出怎麼刪除</h3>
+<pre><code><span class="cmt">-- 登入：新增一列 session（INSERT）</span>
+INSERT INTO sessions (id, user_id, data, created_at, expires_at)
+VALUES ($1, $2, $3, now(), now() + interval '7 days');
+<span class="cmt">-- $1 放 session_id 的 SHA-256 雜湊，不是原文</span>
+
+<span class="cmt">-- 登出（硬刪）：直接刪掉那一列</span>
+DELETE FROM sessions WHERE id = $1;
+
+<span class="cmt">-- 登出（軟刪）：留稽核紀錄，只標記失效</span>
+UPDATE sessions SET revoked = true WHERE id = $1;</code></pre>
+<p class="plain"><b>白話：</b>登入 <code>INSERT</code> 一列；登出 <code>DELETE</code> 那列，或把 <code>revoked</code> 設 true。下一個請求拿 <span class="ll-src" data-link-to="#s11-fields">那個 id 欄位</span>（上面表格第 1 列）去 <code>SELECT</code> 查不到、或查到 revoked <mark class="hl hl-core" tabindex="0">→ 等於登出</mark>。這就是有狀態 session「能即時踢人」的地方。</p>
+
+<h3 id="s11-sid">session_id 怎麼生成（要用密碼學安全亂數）</h3>
+<pre><code><span class="cmt">// Node 內建 crypto：密碼學安全亂數（CSPRNG）</span>
+const sid = crypto.randomBytes(32).toString('hex')
+<span class="cmt">// 32 bytes = 256 bits 熵，遠超 OWASP 的門檻</span></code></pre>
+<p><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP Session Management Cheat Sheet</a> 對 session_id 的要求（2026-12-07 查證）：</p>
+<ul>
+<li>至少要有 <mark class="hl hl-core" tabindex="0">64 bits 熵</mark>（防暴力猜）；自己實作 CSPRNG 時，輸出長度至少 128 bits。</li>
+<li>不能含 <span class="term" tabindex="0" data-def="Personally Identifiable Information，個人可識別資訊，例如姓名、email。session_id 裡放這些會外洩，也降低隨機性。">PII</span> 或敏感資料，也不能有「可預測的固定部分」（會降低有效熵）。</li>
+<li>cookie 名用通用的（例如 <code>id</code>），不要用會洩漏框架的名字（例如 <code>PHPSESSID</code>）。</li>
+<li><mark class="hl hl-warn" tabindex="0">不要用 <code>Math.random()</code></mark>（不是密碼學安全）或「user_id ＋ 時間」這種可枚舉組合。</li>
+</ul>
+
+<h3 id="s11-vs-refresh">這張 session 表，跟 Refresh Token 表是同一個點子</h3>
+<p>本篇 <span class="ll-src" data-link-to="#s10-two-tokens">第 10 節的 Refresh Token</span> 也存一張伺服器端的表。兩張表都是「<mark class="hl hl-ok" tabindex="0">把憑證存在伺服器 → 可刪、可撤銷</mark>」這一個點子，差別只在查的頻率：</p>
+<ul>
+<li>純 session-based 的 session 表：<b>每一個請求</b>都拿 session_id 去查它 → 全程有狀態。</li>
+<li>JWT 的 Refresh Token 表：access token 無狀態、不查表；<b>只有換發 token 那一刻</b>才查 refresh 表。所以它像「一張只為了換發這一步而存在的 session 表」。</li>
+</ul>
+<p class="plain"><b>白話：</b>兩者用同一套路（隨機亂數 ＋ 存雜湊 ＋ 刪列即登出）。next-one 現在是 JWT，沒有 session 表；<span class="wikilink">[[4-jwt-signing-algorithms-and-access-refresh-flow]]</span> 規劃的 refresh 表，就是補回「能即時撤銷」那塊有狀態能力。</p>
+
+<blockquote><p><b>別混淆：Redis 共享倉庫 ≠ 驗章公鑰。</b>session-based 要跑多台伺服器時，session 存在 Redis 這種<mark class="hl hl-core" tabindex="0">共享倉庫</mark>讓每台都查得到；token-based 的「驗章公鑰」<mark class="hl hl-warn" tabindex="0">不是存在 Redis</mark>，而是放在設定／環境變數，<b>每台伺服器各自拿公鑰驗 JWT</b>，不需要共享倉庫。所以 Redis（存 session）跟公鑰（驗 token）是兩件事；token-based 擴展容易，正是因為「不必共享倉庫」。</p></blockquote>
 </article>
 
 <article class="card">
@@ -862,6 +911,8 @@ model Session {
 <tr><th scope="row">Referer 標頭內容；Referrer-Policy 預設與各政策送什麼</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy" target="_blank" rel="noopener">MDN Referrer-Policy</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referer" target="_blank" rel="noopener">MDN Referer</a></td><td>Referrer-Policy 頁面標示 2026-09-04（讀到約 39.9k／55.9k 字，指令與範例在讀到的部分），Referer 頁面標示 2025-12-03，2026-12-01 查證</td></tr>
 <tr><th scope="row">DevTools Network 面板：Provisional headers 警告、Initiator、Disable cache</th><td><a href="https://developer.chrome.com/docs/devtools/network/reference" target="_blank" rel="noopener">Chrome DevTools Network reference</a></td><td>頁面沒有標示修改日期，2026-12-01 查證</td></tr>
 <tr><th scope="row">OAuth 2.1 草案</th><td><a href="https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1" target="_blank" rel="noopener">draft-ietf-oauth-v2-1</a></td><td>2026-10 為 draft-17，標示若通過將取代 6749、6750，2026-12-01 查證</td></tr>
+<tr><th scope="row">session_id 生成：至少 64 bits 熵、自建 CSPRNG 至少 128 bits、不含 PII、cookie 名用通用名</th><td><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP Session Management Cheat Sheet</a></td><td>OWASP Cheat Sheet Series（Session ID Properties），2026-12-07 查證</td></tr>
+<tr><th scope="row">session 表欄位：sid（varchar，主鍵）、sess（json）、expire（timestamp(6)）</th><td><a href="https://github.com/mindis/node-connect-pg-simple/blob/master/table.sql" target="_blank" rel="noopener">connect-pg-simple table.sql</a></td><td>Express/Connect 的 PostgreSQL session store，此 fork 的 table.sql 無 expire 索引，2026-12-07 逐行查證</td></tr>
 </tbody>
 </table>
 </article>

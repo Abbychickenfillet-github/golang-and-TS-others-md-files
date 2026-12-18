@@ -44,6 +44,7 @@ pre{overflow:auto}
 <li><a href="#s2">二、先分清楚：Wi-Fi、區域網路、路由器各是什麼</a></li>
 <li><a href="#s3">三、ARP 是什麼：為什麼要問，又為什麼不驗證</a></li>
 <li><a href="#s4">四、WPA2-Personal 是什麼</a></li>
+<li><a href="#s4-profile">　└ netsh 讀 Wi-Fi 設定檔、MAC 隨機化</a></li>
 <li><a href="#s5">五、跟 next-one 的關係</a></li>
 <li><a href="#s6">六、資料來源（含查證時間）</a></li>
 <li><a href="#s7">資料來源與轉換紀錄</a></li>
@@ -53,8 +54,8 @@ pre{overflow:auto}
 <div class="content">
 <header class="hero">
 <h1>公用 Wi-Fi 為什麼能偷看 Cookie｜明文 HTTP、ARP 欺騙與 WPA2-Personal</h1>
-<div class="pills"><span class="pill">#network</span><span class="pill">#security</span><span class="pill">#cookie</span><span class="pill">#wifi</span><span class="pill">#arp</span><span class="pill">#tls</span></div>
-<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-11-24 · 相關 <span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span>　<span class="wikilink">[[SonarLint憑證警告-CaptivePortal攔截與MITM誤判]]</span></div>
+<div class="pills"><span class="pill">#network</span><span class="pill">#security</span><span class="pill">#cookie</span><span class="pill">#wifi</span><span class="pill">#arp</span><span class="pill">#tls</span><span class="pill gl-term" tabindex="0" data-gl="SSID">SSID</span><span class="pill gl-term" tabindex="0" data-gl="WPA2-Personal">WPA2-Personal（WPA2-個人）</span><span class="pill gl-term" tabindex="0" data-gl="WPA3-Personal">WPA3-Personal（WPA3-個人）</span><span class="pill gl-term" tabindex="0" data-gl="CCMP">CCMP</span><span class="pill gl-term" tabindex="0" data-gl="GCMP">GCMP</span><span class="pill gl-term" tabindex="0" data-gl="MAC 隨機化">MAC Randomization（MAC 隨機化）</span><span class="pill term" tabindex="0" data-def="ARP 的規格：用 IP 位址問出同一個區域網路裡的 MAC 位址" data-link="https://www.rfc-editor.org/rfc/rfc826" data-link-text="RFC 826">RFC 826（ARP）</span><span class="pill term" tabindex="0" data-def="CAPWAP 的 IEEE 802.11 綁定，本篇用它查 SSID 與 AES-CCMP 的全名" data-link="https://www.rfc-editor.org/rfc/rfc5416" data-link-text="RFC 5416（Standards Track，2009-03）">RFC 5416（CAPWAP 802.11）</span><span class="pill term" tabindex="0" data-def="整理 MAC 位址隨機化的現況：為什麼做、有哪些做法" data-link="https://www.rfc-editor.org/rfc/rfc9724" data-link-text="RFC 9724（Informational，2025-03）">RFC 9724（MAC 隨機化現況）</span><span class="pill term" tabindex="0" data-def="MAC 位址會變動時，對網路服務的影響與使用情境" data-link="https://www.rfc-editor.org/rfc/rfc9797" data-link-text="RFC 9797（Informational，2025-06）">RFC 9797（MAC 隨機化影響）</span></div>
+<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-13 · 相關 <span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能]]</span>　<span class="wikilink">[[SonarLint憑證警告-CaptivePortal攔截與MITM誤判]]</span></div>
 </header>
 
 <div class="toolbar">
@@ -167,7 +168,7 @@ pre{overflow:auto}
 <thead><tr><th>問題</th><th>答案</th></tr></thead>
 <tbody>
 <tr><th scope="row">為什麼要「問」</th><td>區域網路用 MAC 位址投遞封包，電腦只知道路由器的 IP 位址，所以要廣播問「192.168.1.1 是誰？」，路由器回答自己的 MAC 位址，電腦記進 ARP 快取</td></tr>
-<tr><th scope="row">ARP 為什麼不驗證回答的人</th><td>ARP 在 1982 年（RFC 826，Request for Comments，網際網路標準文件）設計，目標是簡單、快速，給彼此信任的小型網路用；封包裡沒有「證明我是真的」的欄位</td></tr>
+<tr><th scope="row">ARP 為什麼不驗證回答的人</th><td>ARP 在 1982 年（<a href="https://www.rfc-editor.org/rfc/rfc826">RFC 826</a>，Request for Comments，網際網路標準文件）設計，目標是簡單、快速，給彼此信任的小型網路用；封包裡沒有「證明我是真的」的欄位</td></tr>
 <tr><th scope="row">什麼時候不驗證</th><td>每一次都不驗證。誰回答、回答幾次都照收，通常用最新收到的回答更新快取；有些系統連沒人問的「主動宣告」（gratuitous ARP）也會接受</td></tr>
 <tr><th scope="row">所以攻擊者怎麼做</th><td>不斷對你說「192.168.1.1 的 MAC 位址是我的」，你的快取被改寫，之後要送給路由器的封包都先送給他，他看完再轉給真的路由器，你不會察覺（ARP 欺騙，一種 MITM，Man-In-The-Middle，中間人攻擊）</td></tr>
 <tr><th scope="row">能做到的範圍</th><td>只限同一個區域網路</td></tr>
@@ -190,6 +191,86 @@ pre{overflow:auto}
 </tbody>
 </table>
 <p>白話：WPA2-Personal 像整棟大樓共用一把大門鑰匙，鑰匙加密只擋「沒有鑰匙的外人」，擋不了「也有鑰匙的鄰居」。咖啡廳牆上貼的密碼，每位客人都是有鑰匙的鄰居。</p>
+
+<h3 id="s4-profile">用 netsh 讀電腦存的 Wi-Fi 設定檔</h3>
+<p><b>遇到的問題：</b>在 Windows 用 <code>netsh wlan show profiles name="devfest_attendee" key=clear</code> 查活動 Wi-Fi，畫面列出一長串值，其中「MAC 隨機化：已停用」。這段回答每個值是什麼意思，以及為什麼有 MAC 隨機化這個設定。</p>
+<div class="callout warn"><b>⚠️ <code>key=clear</code> 會把 Wi-Fi 密碼用明文印出來</b>
+<p>貼給別人或截圖之前，要先遮掉「金鑰內容」那一列。只想看設定就不要加 <code>key=clear</code>：同一台電腦不加它執行，金鑰那一列只顯示 <code>Security key : Present</code>，沒有內容<span class="fine">（2026-12-13 在 Windows 11 執行結果）</span>。<a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-wlan">Microsoft 的 netsh wlan 文件</a>把 <code>key=clear</code> 寫在 <code>export profile</code> 底下，用途是以明文顯示安全性金鑰。</p>
+</div>
+<table>
+<thead><tr><th>畫面上的那一列</th><th>這份輸出的值</th><th>意思</th><th>出處</th></tr></thead>
+<tbody>
+<tr><th scope="row">已套用</th><td>所有使用者設定檔</td><td>這個設定檔給這台電腦的所有使用者用；另一種是只給目前使用者（<code>user=all</code> 與 <code>user=current</code>）</td><td class="fine">Microsoft netsh wlan</td></tr>
+<tr><th scope="row">名稱、SSID 名稱、SSID 數目</th><td>devfest_attendee、1 個</td><td>SSID（Service Set Identifier）是無線網路對外的名稱，這個設定檔記了 1 個</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc5416.html">RFC 5416</a></td></tr>
+<tr><th scope="row">類型、網路類型</th><td>無線區域網路、基礎結構</td><td>基礎結構（ESS）是裝置透過基地台上網；另一種 ad-hoc（IBSS）是裝置之間直接連</td><td class="fine">Microsoft WLANProfile</td></tr>
+<tr><th scope="row">連線模式</th><td>自動連線</td><td>訊號在範圍內就自動連，不用手動按（<code>connectionMode=auto</code>）</td><td class="fine">Microsoft WLANProfile</td></tr>
+<tr><th scope="row">網路廣播</th><td>只有此網路正在廣播時才連線</td><td>設定檔把它當成會廣播 SSID 的網路（<code>nonBroadcast</code> 這個欄位記的是網路有沒有廣播 SSID）</td><td class="fine">Microsoft SSIDConfig</td></tr>
+<tr><th scope="row">AutoSwitch</th><td>不切換到其他網路</td><td>自動連上之後，就算有更優先的網路進入範圍，也不換過去（<code>autoSwitch</code>）</td><td class="fine">Microsoft WLANProfile</td></tr>
+<tr><th scope="row">MAC 隨機化</th><td>已停用</td><td>連這個網路時不換隨機位址，用網卡原本的 MAC 位址（下面的流程圖）</td><td class="fine">Microsoft MacRandomization</td></tr>
+<tr><th scope="row">安全性金鑰</th><td>現在</td><td>中文翻譯容易誤會。英文版這一列是 <code>Present</code>，意思是「設定檔裡有存密碼」</td><td class="fine">同一台電腦的英文輸出</td></tr>
+<tr><th scope="row">成本</th><td>不受限制</td><td>這個連線沒有用量限制（不是計量付費的網路）</td><td class="fine">Microsoft WCM_CONNECTION_COST</td></tr>
+<tr><th scope="row">壅塞、接近資料限制、超過資料限制、漫遊</th><td>都是「否」</td><td>依序是：沒有因流量大被限速、沒有快到用量上限、沒有超過上限、沒有在原本網路之外漫遊</td><td class="fine">Microsoft WCM_CONNECTION_COST</td></tr>
+<tr><th scope="row">成本來源</th><td>預設值</td><td>上面的成本不是群組原則、使用者或電信業者指定的，是預設來源</td><td class="fine">Microsoft WCM_CONNECTION_COST_SOURCE</td></tr>
+<tr><th scope="row">版本、無線電波類型、廠商擴充</th><td>1、任何、不存在</td><td>照字面讀；版本號代表什麼，這次沒有查到官方說明</td><td class="fine">輸出本身</td></tr>
+</tbody>
+</table>
+<p>成本那幾列的名稱對得上 Windows 的 <a href="https://learn.microsoft.com/en-us/windows/win32/api/wcmapi/ne-wcmapi-wcm_connection_cost">WCM_CONNECTION_COST</a> 與 <a href="https://learn.microsoft.com/en-us/windows/win32/api/wcmapi/ne-wcmapi-wcm_connection_cost_source">WCM_CONNECTION_COST_SOURCE</a> 定義；netsh 文件沒有寫它用的就是這兩組，對應關係是依名稱判斷。</p>
+
+<h4>安全性設定那五行：設定檔列出的「驗證方式＋加密演算法」組合</h4>
+<table>
+<thead><tr><th>畫面寫法</th><th>驗證方式（怎麼用密碼證明身分）</th><th>加密演算法（資料怎麼加密）</th></tr></thead>
+<tbody>
+<tr><th scope="row">WPA3-個人＋GCMP-256</th><td>SAE（Simultaneous Authentication of Equals）</td><td>GCMP-256</td></tr>
+<tr><th scope="row">WPA3-個人＋GCMP</th><td>SAE</td><td>GCMP</td></tr>
+<tr><th scope="row">WPA3-個人＋CCMP</th><td>SAE</td><td>AES-CCMP</td></tr>
+<tr><th scope="row">WPA2-Personal＋GCMP</th><td>PSK（共用密碼）</td><td>GCMP</td></tr>
+<tr><th scope="row">WPA2-Personal＋CCMP</th><td>PSK（共用密碼）</td><td>AES-CCMP</td></tr>
+</tbody>
+</table>
+<p>清單是「可以用哪些」，不是「現在用哪一個」。要看這次實際用的組合，執行 <code>netsh wlan show interfaces</code> 看「驗證」與「加密」兩列。同一台電腦 2026-12-13 連著 <code>devfest_attendee</code> 時，實際是 <b>WPA2-Personal＋CCMP</b>；為什麼沒有用到 WPA3，這次沒有查。</p>
+<p class="fine">SAE 與 WPA3、PSK 與 WPA2-Personal 的對應：Microsoft 的 <a href="https://learn.microsoft.com/en-us/windows/win32/nativewifi/wlan-profileschema-authencryption-security-element">authEncryption 欄位</a>（<code>WPA3SAE</code>、<code>WPA2PSK</code>）。CCMP 全名 Counter Mode with CBC-MAC Protocol：<a href="https://www.rfc-editor.org/rfc/rfc5416.html">RFC 5416</a>。GCMP、GCMP-256 在 Microsoft 的欄位值清單裡有列，沒有附說明。</p>
+
+<h4 id="s4-mac">為什麼有 MAC 隨機化</h4>
+<p>網卡出廠的 MAC 位址在全世界是唯一的。在附近收無線訊號的人，看到同一個位址出現在不同地點，就能把同一台裝置串起來追蹤。MAC 隨機化讓裝置改用隨機產生的位址，提高追蹤的難度<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9724.html#section-2.2">RFC 9724 §2.2</a>）</span>。</p>
+<figure><svg viewBox="0 0 640 300" role="img" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;max-width:640px;margin:0 auto;font-family:inherit">
+<title>連線時用哪一個 MAC 位址</title>
+<desc>開始連線後判斷這個設定檔有沒有開 MAC 隨機化：有開就用隨機位址，停用就用網卡原本的位址，最後用選出的位址跟基地台通訊。</desc>
+<defs><marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+<g stroke="var(--ink)" stroke-width="1.5" fill="none">
+<line x1="320" y1="46" x2="320" y2="68" marker-end="url(#a3)"/>
+<path d="M210 120 L130 120 L130 168" marker-end="url(#a3)"/>
+<path d="M430 120 L510 120 L510 168" marker-end="url(#a3)"/>
+<path d="M130 224 L130 262 L198 262" marker-end="url(#a3)"/>
+<path d="M510 224 L510 262 L442 262" marker-end="url(#a3)"/>
+</g>
+<rect x="240" y="10" width="160" height="36" rx="18" fill="var(--soft)" stroke="var(--accent)"/>
+<path d="M320 72 L430 120 L320 168 L210 120 Z" fill="var(--card)" stroke="var(--juice-coral)" stroke-width="2"/>
+<rect x="30" y="170" width="200" height="54" fill="var(--soft)" stroke="var(--accent)"/>
+<rect x="410" y="170" width="200" height="54" fill="var(--soft)" stroke="var(--juice-coral)" stroke-width="2"/>
+<rect x="200" y="244" width="240" height="36" rx="18" fill="var(--soft)" stroke="var(--accent)"/>
+<g fill="var(--ink)" font-size="13" text-anchor="middle">
+<text x="320" y="33">開始連這個 Wi-Fi</text>
+<text x="320" y="117">設定檔有開</text>
+<text x="320" y="136">MAC 隨機化？</text>
+<text x="165" y="110">有開</text>
+<text x="474" y="110">已停用</text>
+<text x="130" y="202">用隨機產生的 MAC</text>
+<text x="510" y="194">用網卡原本的 MAC</text>
+<text x="510" y="212">（這份輸出走這條）</text>
+<text x="320" y="267">用這個位址跟基地台通訊</text>
+</g>
+</svg><figcaption>圖 3：MAC 隨機化開或關，決定基地台看到哪一個位址</figcaption></figure>
+<table>
+<thead><tr><th>疑問</th><th>答案</th><th>出處</th></tr></thead>
+<tbody>
+<tr><th scope="row">隨機是多久換一次？</th><td>做法不只一種。例如「每個網路一個」（同一個網路固定用同一個隨機位址）、「定期更換」（通常約每 12 小時）。Windows 的設定檔另有「每天換」的欄位 <code>randomizeEveryday</code></td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9724.html#section-6">RFC 9724 §6</a>；Microsoft MacRandomization</td></tr>
+<tr><th scope="row">為什麼做成可以關？</th><td>有些網路靠固定的 MAC 運作。位址一換，802.1X 要重新認證，DHCP 的位址池可能被佔滿；用 MAC 做過濾或認證的網路也會受影響</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9797.html#section-6.1">RFC 9797 §6.1</a>；<a href="https://www.rfc-editor.org/rfc/rfc9724.html#section-5">RFC 9724 §5</a></td></tr>
+<tr><th scope="row">這份輸出為什麼是「已停用」？</th><td>從輸出看不出是預設、原則還是手動關的。Microsoft 只寫預設值由原則決定</td><td class="fine">Microsoft MacRandomization</td></tr>
+<tr><th scope="row">想打開要去哪裡？</th><td>設定 → 網路和網際網路 → Wi-Fi → 管理已知的網路 → 選這個網路 → 開啟「隨機硬體位址」（Random hardware addresses）。同一個 Wi-Fi 頁面也能對所有網路開啟</td><td class="fine"><a href="https://support.microsoft.com/en-us/windows/how-to-use-random-hardware-addresses-ac58de34-35fc-31ff-c650-823fc48eb1bc">Microsoft 支援頁</a>（英文版路徑）</td></tr>
+</tbody>
+</table>
+<p>自我測驗（點一下看答案）：畫面上的「安全性金鑰：現在」是指 <span class="ans" tabindex="0">有存密碼（Present）</span>。MAC 隨機化主要防的是 <span class="ans" tabindex="0">用固定的 MAC 位址追蹤裝置</span>。</p>
+<p>MAC 位址本身的編號方式見 <a href="../%E7%B6%B2%E8%B7%AF%E5%9F%BA%E7%A4%8E/%E7%B6%B2%E9%9A%9B%E7%B6%B2%E8%B7%AF%E5%A6%82%E4%BD%95%E9%81%8B%E4%BD%9C-%E5%BE%9E%E6%89%8B%E6%A9%9F%E5%88%B0%E4%BC%BA%E6%9C%8D%E5%99%A8%E7%9A%84%E5%B0%81%E5%8C%85%E6%97%85%E7%A8%8B-%E4%BA%92%E5%8B%95%E7%89%88.html#s3-flat">網際網路如何運作</a>。</p>
 </article>
 
 <article class="card">
@@ -210,9 +291,18 @@ pre{overflow:auto}
 <table>
 <thead><tr><th>主題</th><th>來源</th><th>時間</th></tr></thead>
 <tbody>
-<tr><th scope="row">ARP、ARP 欺騙、動態 ARP 檢查、WPA2-Personal、WPA3、Enterprise 的差別</th><td>依一般網路安全知識整理，未重讀 RFC 826、IEEE 802.11i、Wi-Fi Alliance 文件 ⚠</td><td>2026-11-24</td></tr>
+<tr><th scope="row">ARP、ARP 欺騙、動態 ARP 檢查、WPA2-Personal、WPA3、Enterprise 的差別</th><td>依一般網路安全知識整理，未重讀 <a href="https://www.rfc-editor.org/rfc/rfc826">RFC 826</a>、IEEE 802.11i、Wi-Fi Alliance 文件 ⚠</td><td>2026-11-24</td></tr>
 <tr><th scope="row"><code>Secure</code> 旗標只在 HTTPS 送出</th><td>MDN Set-Cookie 頁面</td><td>2026-11-23</td></tr>
 <tr><th scope="row">專案設定</th><td>本機 <code>lib/jwt-session.js</code></td><td>2026-11-23</td></tr>
+<tr><th scope="row">MAC 位址隨機化的目的與做法</th><td><a href="https://www.rfc-editor.org/rfc/rfc9724.html">RFC 9724</a>（Informational，IETF；讀 §2.2、§5、§6、§7、§9）</td><td>2025-03；查證 2026-12-13</td></tr>
+<tr><th scope="row">MAC 位址變動對網路服務的影響</th><td><a href="https://www.rfc-editor.org/rfc/rfc9797.html">RFC 9797</a>（Informational，IETF；讀 §2.1、§3.1、§6.1）</td><td>2025-06；查證 2026-12-13</td></tr>
+<tr><th scope="row">SSID、AES-CCMP 全名</th><td><a href="https://www.rfc-editor.org/rfc/rfc5416.html">RFC 5416</a>（Standards Track）§2.2.1、§3.1</td><td>2009-03；查證 2026-12-13</td></tr>
+<tr><th scope="row">Wi-Fi 設定檔欄位（連線模式、AutoSwitch、廣播、網路類型）</th><td><a href="https://learn.microsoft.com/en-us/windows/win32/nativewifi/wlan-profileschema-wlanprofile-element">Microsoft WLANProfile</a>、<a href="https://learn.microsoft.com/en-us/windows/win32/nativewifi/wlan-profileschema-ssidconfig-wlanprofile-element">SSIDConfig</a></td><td>查證 2026-12-13</td></tr>
+<tr><th scope="row">MAC 隨機化欄位</th><td><a href="https://learn.microsoft.com/en-us/windows/win32/nativewifi/wlan-profileschema-macrandomization-wlanprofile-element">Microsoft MacRandomization</a></td><td>頁面 2023-06-26；查證 2026-12-13</td></tr>
+<tr><th scope="row">隨機硬體位址的設定路徑</th><td><a href="https://support.microsoft.com/en-us/windows/how-to-use-random-hardware-addresses-ac58de34-35fc-31ff-c650-823fc48eb1bc">Microsoft 支援頁</a></td><td>查證 2026-12-13</td></tr>
+<tr><th scope="row">驗證與加密的欄位值</th><td><a href="https://learn.microsoft.com/en-us/windows/win32/nativewifi/wlan-profileschema-authencryption-security-element">Microsoft authEncryption</a></td><td>查證 2026-12-13</td></tr>
+<tr><th scope="row">netsh wlan 指令、key=clear</th><td><a href="https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-wlan">Microsoft netsh wlan</a></td><td>頁面 2025-10-23；查證 2026-12-13</td></tr>
+<tr><th scope="row">成本與成本來源</th><td><a href="https://learn.microsoft.com/en-us/windows/win32/api/wcmapi/ne-wcmapi-wcm_connection_cost">WCM_CONNECTION_COST</a>、<a href="https://learn.microsoft.com/en-us/windows/win32/api/wcmapi/ne-wcmapi-wcm_connection_cost_source">SOURCE</a></td><td>頁面 2024-02-22；查證 2026-12-13</td></tr>
 </tbody>
 </table>
 </article>

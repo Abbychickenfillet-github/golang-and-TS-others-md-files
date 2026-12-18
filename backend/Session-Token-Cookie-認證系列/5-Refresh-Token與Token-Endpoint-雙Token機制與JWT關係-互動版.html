@@ -70,7 +70,7 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 <div class="wrap">
 <header class="hero">
   <h1>Refresh Token 與 Token Endpoint — 雙 Token 機制與 JWT 的關係</h1>
-  <div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#auth</span><span class="pill">#jwt</span><span class="pill">#refresh-token</span><span class="pill">#oauth</span><span class="pill">#資安</span></div>
+  <div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#auth</span><span class="pill">#jwt</span><span class="pill">#refresh-token</span><span class="pill">#oauth</span><span class="pill">#資安</span><span class="pill term" tabindex="0" data-def="OAuth 2.0 的安全最佳實務文件；第 4.14.2 節講 refresh token 輪替與重用偵測" data-link="https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2" data-link-text="RFC 9700（BCP 240，2025-01）">RFC 9700（OAuth 2.0 Security BCP）</span></div>
   <div class="meta">
     <a href="../../index.html">← 筆記首頁</a>
     <span>更新於 2026-08-27</span>
@@ -98,7 +98,7 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 
 <article class="card">
 <h1 id="refresh-token-token-endpoint-token-jwt">Refresh Token 與 Token Endpoint — 雙 Token 機制與 JWT 的關係</h1>
-<p>本篇重點 a–n，共 14 個</p>
+<p>本篇重點 a–p，共 16 個</p>
 <h2 id="_1">重點整理</h2>
 <h3 id="_2">一、兩個名詞根本是不同種類的東西</h3>
 <p>a. <mark style="background: #FF5582;color: oklch(0.22 0.03 260);">最容易混淆的點</mark>：Refresh Token 是「一串資料」，Token Endpoint 是「一個網址」。它們的關係像<mark style="background: #FFF3A3;color: oklch(0.22 0.03 260);">鑰匙與門</mark>，或是<mark style="background: #FFF3A3;color: oklch(0.22 0.03 260);">會員卡與櫃檯窗口</mark>：你把會員卡（Refresh Token）交給櫃檯（Token Endpoint），換取今日入場券（新的 Access Token）。</p>
@@ -249,6 +249,47 @@ Content-Type: application/json
 </table>
 <p style="margin-left:1.5em">以上 next-one 兩欄的內容來自專案的 <code>lib/refresh-token.js</code> 檔頭的比較表與 <code>issueRefreshToken</code>、<code>rotateRefreshToken</code> 函式；「傳統 session-based 典型做法每個請求都查」是一般做法，沒有逐一核對特定框架。</p>
 <p>n. <b>Refresh Token 必須存資料表，是因為它是隨機字串，本身不帶任何資訊</b>。JWT 的內容與簽章能自己證明「我是誰、何時過期」，隨機字串不行，伺服器只能拿它去資料表查。換來的好處有三個：能撤銷（revokedAt）、能輪替（每次換發作廢舊的、發新的）、能偵測被偷（已作廢的又被拿來用，就把同一個 familyId 整組作廢）。這三件事無狀態的 JWT 都做不到，所以雙 Token 是把「需要撤銷的部分」交給有狀態的 Refresh Token，把「高頻驗證的部分」留給無狀態的 Access Token。</p>
+<div id="family-id" style="margin-left:1.5em">
+<p class="bridge">n. 的最後一招「整組作廢」要靠 familyId。familyId 是「這一次登入」的編號，像一個家族的姓氏。</p>
+<p>登入時，伺服器產生一個新的 familyId。<span class="fine">（<code>lib/auth-session.js</code> 第 38 行沒有傳 familyId，<code>lib/refresh-token.js</code> 第 95 行就用 <code>crypto.randomUUID()</code> 產生新的）</span><br />
+之後每次換發，舊 token 作廢、發一顆新 token，新 token 抄舊的 familyId。<span class="fine">（<code>lib/auth-session.js</code> 第 70、71 行）</span><br />
+所以一次登入會在 RefreshToken 表累積很多列，這些列的 familyId 都相同，同一時間只有最新那一列有效。</p>
+<table>
+<thead><tr><th>時間（示意）</th><th>發生什麼事</th><th>token</th><th>familyId</th><th>10:40 時的 revokedAt</th></tr></thead>
+<tbody>
+<tr><th scope="row">10:00</th><td>筆電登入</td><td>A</td><td>F1</td><td>10:15（已換掉）</td></tr>
+<tr><th scope="row">10:15</th><td>筆電換發</td><td>B</td><td>F1</td><td>10:30（已換掉）</td></tr>
+<tr><th scope="row">10:30</th><td>筆電換發</td><td>C</td><td>F1</td><td>空，還有效</td></tr>
+<tr><th scope="row">10:40</th><td>手機登入（另一次登入）</td><td>D</td><td>F2</td><td>空，還有效</td></tr>
+</tbody>
+</table>
+<p><b>為什麼要整串作廢，而不是只作廢被重用的那一顆</b>：被重用的那一顆本來就已經作廢了。真正還能用的是它換出來的下一顆，而下一顆可能在小偷手上。伺服器靠 familyId 找到那一顆。</p>
+<table>
+<thead><tr><th>步驟</th><th>誰做什麼</th><th>伺服器的反應</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>小偷偷到筆電的 token C</td><td>不知道</td></tr>
+<tr><th scope="row">2</th><td>小偷先拿 C 去換發</td><td>C 還有效，照常換發：C 作廢，小偷拿到 E（F1）</td></tr>
+<tr><th scope="row">3</th><td>筆電後來拿 C 去換發</td><td>C 已作廢超過 10 秒：F1 裡還沒作廢的全部作廢，E 跟著失效</td></tr>
+<tr><th scope="row">4</th><td>筆電和小偷</td><td>F1 都換不到新 token；筆電重新登入會拿到新的 familyId。手機的 F2 不受影響</td></tr>
+</tbody>
+</table>
+<svg class="rf-seq" viewBox="0 0 900 370" role="img" aria-labelledby="fam-flow-title" style="width:100%;height:auto;display:block;max-width:100%">
+  <title id="fam-flow-title">換發時怎麼決定要不要把整個 familyId 作廢的流程圖</title>
+  <defs><marker id="fam-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" style="fill:var(--sub)"/></marker></defs>
+  <rect class="rf-box" x="260" y="10" width="380" height="40" rx="10"/><text x="450" y="35" text-anchor="middle">換發請求帶來一顆 token（查得到、而且沒過期）</text>
+  <path class="rf-a" d="M450 50 L450 70" marker-end="url(#fam-arr)"/>
+  <polygon class="rf-box" points="450,70 600,110 450,150 300,110"/><text x="450" y="115" text-anchor="middle">這顆的 revokedAt 有值嗎？</text>
+  <path class="rf-a" d="M600 110 L652 110" marker-end="url(#fam-arr)"/><text class="rf-sub" x="624" y="102" text-anchor="middle">沒有</text>
+  <rect class="rf-box" x="656" y="82" width="232" height="56" rx="10"/><text x="772" y="105" text-anchor="middle">正常換發：這顆作廢，</text><text x="772" y="124" text-anchor="middle">發新的（同一個 familyId）</text>
+  <path class="rf-a" d="M450 150 L450 180" marker-end="url(#fam-arr)"/><text class="rf-sub" x="462" y="170">有</text>
+  <polygon class="rf-box" points="450,180 600,220 450,260 300,220"/><text x="450" y="225" text-anchor="middle">作廢超過 10 秒了嗎？</text>
+  <path class="rf-a" d="M600 220 L652 220" marker-end="url(#fam-arr)"/><text class="rf-sub" x="624" y="212" text-anchor="middle">沒有</text>
+  <rect class="rf-box" x="656" y="192" width="232" height="56" rx="10"/><text x="772" y="215" text-anchor="middle">回 409，其他都不動</text><text x="772" y="234" text-anchor="middle">（可能是兩個分頁同時換發）</text>
+  <path class="rf-a" d="M450 260 L450 296" marker-end="url(#fam-arr)"/><text class="rf-sub" x="462" y="282">超過</text>
+  <rect class="rf-note" x="260" y="300" width="380" height="56" rx="10"/><text x="450" y="323" text-anchor="middle">revokeFamily：同一個 familyId 全部作廢</text><text x="450" y="342" text-anchor="middle">回 401，要重新登入</text>
+</svg>
+<p class="fine">OAuth 2.0 的安全最佳實務 <a href="https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2">RFC 9700 §4.14.2</a> 描述同一個做法：輪替時伺服器保留新舊 token 的關係；攻擊者和正牌用戶端其中一方會交出已作廢的 token，伺服器分不出是誰，就撤銷目前有效的那顆。next-one 用 familyId 記這個關係，欄位名稱是專案自己取的。流程圖依 <code>lib/refresh-token.js</code> 第 114 到 150 行；已經發出去的 Access Token 不受影響，要等它過期（見 p.）。表格的時間與 token 代號是示意，不是真實資料。查證日 2026-12-07。</p>
+</div>
 <p>o. <b>後端踢人的做法：把這個使用者所有還沒作廢的 RefreshToken 都填上 revokedAt</b>（可選擇同時把 User 的 valid 設成 false）。上面 n. 講的「能撤銷」就是靠這個動作：管理員在後端按下踢人 → 後端對 RefreshToken 表執行一次 <code>updateMany</code>（條件是 userId 等於被踢者且 revokedAt 為空，內容是把 revokedAt 填成現在時間）→ 被踢者手上的 Access Token 還能用到過期 → 過期後前端打 <code>/api/auth/refresh</code> 換發 → <code>rotateRefreshToken</code> 查表發現 revokedAt 已有值，不核發新的 Access Token → 前端被迫回到登入頁。</p>
 <table>
 <thead>
@@ -331,6 +372,11 @@ Content-Type: application/json
 <td>RFC 6750 — Bearer Token Usage（第 3.1 節：invalid_token 回 401；用戶端可再要新的 Access Token 後重試）</td>
 <td>https://www.rfc-editor.org/rfc/rfc6750.html</td>
 <td>2012-10 發布，Proposed Standard；rfc-editor.org 資訊頁標示被 RFC 8996、RFC 9700 更新（內容沒有讀）；2026-12-03 逐字讀</td>
+</tr>
+<tr>
+<td>RFC 9700 — Best Current Practice for OAuth 2.0 Security（第 4.14.2 節：refresh token 輪替與重用偵測）</td>
+<td>https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2</td>
+<td>2025-01 發布，Best Current Practice（BCP 240）；更新 RFC 6749、6750、6819；資訊頁沒有列出被誰更新或取代；2026-12-07 讀第 4.14.2 節</td>
 </tr>
 <tr>
 <td>RFC 1812 — Requirements for IP Version 4 Routers（第 5.2.1.1 節看目的 IP；第 5.3.1 節 TTL）</td>

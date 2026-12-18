@@ -56,10 +56,10 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 <div class="wrap">
 <header class="hero">
   <h1>Cookie 的隔離邊界與跨站請求安全 — Origin、SameSite、CSRF Token 與 Bearer 的分工</h1>
-  <div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#資安</span><span class="pill">#cookie</span><span class="pill">#samesite</span><span class="pill">#csrf</span><span class="pill">#cors</span><span class="pill">#jwt</span><span class="pill">#devtools</span></div>
+  <div class="pills"><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#資安</span><span class="pill">#cookie</span><span class="pill">#samesite</span><span class="pill">#csrf</span><span class="pill">#cors</span><span class="pill">#jwt</span><span class="pill">#devtools</span><span class="pill term" tabindex="0" data-def="RFC 9110 是 HTTP 的語意規格，§4.2 為 http 與 https 兩個 URI scheme 訂語法、預設 port、比對方式，§4.3 訂怎麼確認伺服器身分。" data-link="https://www.rfc-editor.org/rfc/rfc9110#section-4.2" data-link-text="RFC 9110 §4.2（Internet Standard，STD 97，2022-06；2026-12-17 查無 Updated by）">HTTP Semantics（HTTP 語意，RFC 9110）</span><span class="pill term" tabindex="0" data-def="網址最前面 :// 之前的名稱，加上規格為這個名稱訂的整套規則。http 與 https 是兩個不同的 scheme。" data-link="https://www.rfc-editor.org/rfc/rfc9110#section-4.2" data-link-text="RFC 9110 §4.2 HTTP-Related URI Schemes">URI scheme（URI 協定名稱）</span></div>
   <div class="meta">
     <a href="../../index.html">← 筆記首頁</a>
-    <span>更新於 2026-11-30</span>
+    <span>更新於 2026-12-17</span>
     <span>來源：Gemini</span>
     <a href="https://gemini.google.com/app/e0228a3107b0433a" target="_blank" rel="noopener">原始對話 1</a><a href="https://gemini.google.com/app/3d4429ab61f43591" target="_blank" rel="noopener">原始對話 2</a>
   </div>
@@ -150,19 +150,87 @@ textarea.essay{width:100%;border:1px solid var(--line);border-radius:9px;padding
 </tbody>
 </table>
 <p style="margin-left:1.5em">來源：<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>（2026-01-08 修改）、<a href="https://developer.mozilla.org/en-US/docs/Glossary/Domain_name" target="_blank" rel="noopener">MDN Glossary〈Domain name〉</a>（2025-11-19 修改）、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie" target="_blank" rel="noopener">MDN〈Set-Cookie〉</a>（2026-09-01 修改），查證於 2026-12-01。</p>
-<p style="margin-left:1.5em"><b>scheme 是網址最前面、<code>://</code> 之前的整個字</b>，例如 <code>https</code>，不是其中的 s。scheme 就是 protocol：MDN 說 scheme 指出瀏覽器要用哪個 protocol 請求資源，JS 的 <code>location.protocol</code> 回傳 scheme 加冒號（<code>"https:"</code>）。<code>https</code> 的 s 是 Secure，表示走 TLS 加密的 http。<code>http</code> 與 <code>https</code> 是兩個不同的 scheme，所以 <code>http://example.com</code> 與 <code>https://example.com</code> 是不同 origin。</p>
-<p style="margin-left:1.5em">scheme 不只有網頁用的 <code>http</code> 與 <code>https</code>。MDN 另外舉了 <code>mailto:</code>，所以常見的 scheme 可以分成三類。<b>點圖上的 scheme，會展開「http 在同一個區域網路（LAN）裡怎麼被偷 token」的討論。</b></p>
-<table>
-<thead>
-<tr><th>scheme</th><th>瀏覽器會做什麼</th><th>路上的人看不看得到內容</th></tr>
-</thead>
-<tbody>
-<tr><th scope="row"><code>http</code></th><td>向網站伺服器請求網頁，預設 port 80</td><td>看得到，內容是明文</td></tr>
-<tr><th scope="row"><code>https</code></th><td>向網站伺服器請求網頁，先建立 TLS 加密連線，預設 port 443</td><td>看不到，也不能偷改</td></tr>
-<tr><th scope="row"><code>mailto</code></th><td>開啟郵件程式，不是向網站要網頁</td><td>不適用：沒有對網站送出請求</td></tr>
-</tbody>
-</table>
-<p style="margin-left:1.5em">來源：<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>只說 mailto 用來開啟郵件程式；「看不看得到」欄來自 <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security" target="_blank" rel="noopener">MDN〈Transport Layer Security〉</a>（2026-02-28 修改），查證於 2026-12-01。</p>
+<p style="margin-left:1.5em"><b>遇到的問題：</b>讀 <a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2" target="_blank" rel="noopener">RFC 9110 §4.2</a> 時，標題寫的是「HTTP-Related URI Schemes」。<code>http</code> 與 <code>https</code> 看起來只是兩個字，為什麼規格要專門寫一整節？這一段回答兩件事：scheme 到底是網址的哪幾個字元，以及 RFC 為這兩個 scheme 各訂了哪些規則。</p>
+<p style="margin-left:1.5em"><b>scheme 是網址最前面、<code>://</code> 之前的那個字</b>，例如 <code>https</code>，不是其中的 s。
+RFC 9110 的語法把 scheme 名稱和 <code>://</code> 分開寫：<code>http-URI = "http" "://" authority path-abempty [ "?" query ]</code>（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1" target="_blank" rel="noopener">§4.2.1</a>）。所以 scheme 名稱只有引號裡的 <code>http</code>，<code>://</code> 是後面另外的符號。
+MDN 說 scheme 指出瀏覽器要用哪個 protocol 請求資源，JS 的 <code>location.protocol</code> 回傳 scheme 加冒號（<code>"https:"</code>）。<code>https</code> 的 s 是 Secure，表示走 TLS 加密的 http。<code>http</code> 與 <code>https</code> 是兩個不同的 scheme，所以 <code>http://example.com</code> 與 <code>https://example.com</code> 是不同 origin。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>，2026-01-08 修改）</span></p>
+<p style="margin-left:1.5em"><b>URI scheme 不只是名字，還帶著一套規則</b>：RFC 9110 §4.2 到 §4.3 為 <code>http</code> 與 <code>https</code> 各訂了語法、預設 port、網址怎麼比對、怎麼確認伺服器身分。下面左右對照，每一列是同一個比較項目；縮排的那一層是上一句的解釋。滑鼠移到某一列，左右兩格會一起亮。</p>
+<div class="duo" style="margin-left:1.5em">
+  <div class="duo-head">http</div>
+  <div class="duo-head">https</div>
+
+  <div class="duo-row">
+    <p class="duo-label">語法寫成：</p>
+    <div class="duo-cell" data-side="http"><ul>
+      <li><code>"http" "://" authority path-abempty [ "?" query ]</code> <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1" target="_blank" rel="noopener">§4.2.1</a>）</span>
+        <ul><li>scheme 名稱只有 <code>http</code> 四個字母，<code>://</code> 不算在裡面。</li></ul></li>
+    </ul></div>
+    <div class="duo-cell" data-side="https"><ul>
+      <li><code>"https" "://" authority path-abempty [ "?" query ]</code> <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.2" target="_blank" rel="noopener">§4.2.2</a>）</span>
+        <ul><li>語法和 http 一樣，只有名稱換成 <code>https</code>。</li></ul></li>
+    </ul></div>
+  </div>
+
+  <div class="duo-row">
+    <p class="duo-label">網址沒寫 port 時連到：</p>
+    <div class="duo-cell" data-side="http"><ul>
+      <li>TCP port <b>80</b></li>
+      <li>RFC 稱 80 是保留給 WWW 服務的 port。<span class="fine">（§4.2.1）</span></li>
+    </ul></div>
+    <div class="duo-cell" data-side="https"><ul>
+      <li>TCP port <b>443</b></li>
+      <li>RFC 稱 443 是保留給「HTTP over TLS」的 port。<span class="fine">（§4.2.2）</span></li>
+    </ul></div>
+  </div>
+
+  <div class="duo-row">
+    <p class="duo-label">送出請求前：</p>
+    <div class="duo-cell" data-side="http"><ul>
+      <li>請求以明文送出。
+        <ul><li>路上的人看得到內容，也能偷改。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security" target="_blank" rel="noopener">MDN〈Transport Layer Security〉</a>，2026-02-28 修改）</span></li></ul></li>
+    </ul></div>
+    <div class="duo-cell" data-side="https"><ul>
+      <li>客戶端 <b>MUST</b> 先確保請求已經 secured，才能送出。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.2" target="_blank" rel="noopener">§4.2.2</a>）</span>
+        <ul><li>secured 指三件事：驗證伺服器身分、內容保密、內容不被竄改。
+          <ul><li>所以路上的人看不到內容，也不能偷改。</li></ul></li></ul></li>
+    </ul></div>
+  </div>
+
+  <div class="duo-row">
+    <p class="duo-label">誰算「正牌」伺服器（origin server）：</p>
+    <div class="duo-cell" data-side="http"><ul>
+      <li>那個 IP 位址上、在指定 TCP port 監聽的程式。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.3.2" target="_blank" rel="noopener">§4.3.2</a>）</span>
+        <ul><li>RFC 自己說這是「很弱的權威」。
+          <ul><li>只有在可信的環境裡，這樣才算夠用的最低標準。</li></ul></li></ul></li>
+    </ul></div>
+    <div class="duo-cell" data-side="https"><ul>
+      <li>能使用某張憑證所對應私鑰的伺服器，而且客戶端認為這張憑證可信。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.3.3" target="_blank" rel="noopener">§4.3.3</a>）</span>
+        <ul><li>客戶端 <b>MUST</b> 驗證伺服器的身分符合網址裡的 origin server。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.3.4" target="_blank" rel="noopener">§4.3.4</a>）</span>
+          <ul><li>自動化的客戶端驗證失敗時，<b>MUST</b> 把錯誤寫進稽核紀錄（audit log）。<span class="fine">（§4.3.4）</span></li></ul></li></ul></li>
+    </ul></div>
+  </div>
+
+  <div class="duo-row">
+    <p class="duo-label">兩者相同：網址怎麼比對</p>
+    <div class="duo-cell duo-both"><ul>
+      <li>scheme 與 host 不分大小寫；其他部分都分大小寫。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.3" target="_blank" rel="noopener">§4.2.3</a>）</span>
+        <ul><li>所以 <code>HTTP://EXAMPLE.COM/a</code> 與 <code>http://example.com/a</code> 相同，但 <code>/a</code> 與 <code>/A</code> 是不同路徑。</li></ul></li>
+      <li>path 是空的時候，等同於 <code>/</code>。
+        <ul><li>例外：當作 OPTIONS 請求的目標時不適用。</li></ul></li>
+    </ul></div>
+  </div>
+
+  <div class="duo-row">
+    <p class="duo-label">兩者相同：帳號密碼不能寫進網址</p>
+    <div class="duo-cell duo-both"><ul>
+      <li>送出端 <b>MUST NOT</b> 產生 userinfo（<code>user:password@</code> 這一段，含 <code>@</code>）。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.4" target="_blank" rel="noopener">§4.2.4</a>）</span>
+        <ul><li>接收端 <b>SHOULD</b> 檢查 userinfo，有的話當作錯誤。
+          <ul><li>這條只針對「來自不可信來源」的網址。</li>
+          <li>原因：userinfo 很可能是用來遮掩真正的 authority，拿來做釣魚。</li></ul></li></ul></li>
+    </ul></div>
+  </div>
+</div>
+<p style="margin-left:1.5em">scheme 不只有網頁用的 <code>http</code> 與 <code>https</code>。MDN 另外舉了 <code>mailto:</code>：它不向網站要網頁，而是開啟郵件程式，所以沒有「路上的人看不看得到」的問題。<b>點圖上的 scheme，會展開「http 在同一個區域網路（LAN）裡怎麼被偷 token」的討論。</b></p>
 <p style="margin-left:1.5em">延伸閱讀：<a href="../公用Wi-Fi為什麼能偷看Cookie-明文HTTP-ARP欺騙與WPA2-Personal-互動版.html">公用 Wi-Fi 為什麼能偷看 Cookie：明文 HTTP、ARP 欺騙與 WPA2-Personal</a>。重點：http 的 Cookie 標頭是明文，同一個區域網路收得到封包就讀得到；ARP 不驗證回答的人，攻擊者可以假裝成路由器，讓流量先經過他；Secure cookie 加 HTTPS 讓偷到的只是密文，HttpOnly 防的是頁面裡的 JS，跟這件事無關。</p>
 <p style="margin-left:1.5em"><b>線上的 https 網址通常看不到 port，因為標準 port 被省略了</b>：http 預設 80，https 預設 443，用標準 port 時通常不寫，不是標準的才一定要寫（<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL" target="_blank" rel="noopener">MDN〈What is a URL?〉</a>，2026-01-08 修改）。圖上寫 <code>:8080</code> 是為了標出 port 的位置，本機開發常見的 <code>localhost:3000</code> 也是這種。port 不同，origin 就不同。</p>
 <p style="margin-left:1.5em"><b>子網域在可註冊網域前面，是因為網域名稱從右往左讀</b>（<a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name" target="_blank" rel="noopener">MDN〈What is a Domain Name?〉</a>，2026-11-05 修改）。最右邊是最上層（<code>org</code>），往左每多一段就更具體。你控制 <code>mozilla.org</code>，就能在它的左邊自己加子網域，例如 <code>developer.mozilla.org</code>、<code>support.mozilla.org</code>，所以子網域永遠在左邊。</p>
@@ -767,6 +835,7 @@ fetch('https://api.your-app.com/v1/user/profile', {
 <p>(x) <b>Secure 擋中間人偷看，跟 LAN 那篇有關</b>。同一個 Wi-Fi 的人用 ARP 欺騙卡在中間時，連 http 的請求會被看到明文，包含 <code>Cookie</code> 標頭；<code>Secure</code> 讓瀏覽器不在 http 連線上送出這個 cookie，加上 HTTPS 讓路上看到的是密文。<code>Secure</code> 只管「不在 http 上送」，加密是 HTTPS 做的，所以要兩個一起。完整流程見 <a href="../公用Wi-Fi為什麼能偷看Cookie-明文HTTP-ARP欺騙與WPA2-Personal-互動版.html">公用 Wi-Fi 為什麼能偷看 Cookie</a>。</p>
 <h2 id="_2">⚠️ 存疑／更正</h2>
 <ul>
+<li>⚠️ Gemini 解說 RFC 9110 §4.2–4.3 時有三處和原文不符，上面的左右對照已照原文改寫：<ul><li>§4.2.4 的 userinfo：Gemini 說接收端「應該直接當作錯誤擋掉」。原文是送出端 MUST NOT 產生；接收端只是 SHOULD 當作錯誤，而且只針對來自不可信來源的網址。</li><li>§4.3.2 的 http origin：Gemini 說「只要連上 Port 80 就算數」。原文說這是很弱的權威，只在可信環境裡才是夠用的最低標準；這一節也沒有提到 80，80 是 §4.2.1 的預設 port。</li><li>憑證驗證：Gemini 把它放在 §4.3.3。§4.3.3 只說權威來自「能使用可信憑證對應的私鑰」；客戶端 MUST 驗證身分的規定在 §4.3.4。</li><li>Gemini 給的連結寫成 <code>/info/rfc9110/#…</code>，資訊頁沒有這些錨點，點了不會跳到章節；正確格式是 <code>https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1</code>。</li><li>為了確認不是新規格改了規則：datatracker 的 RFC 9110 頁沒有 Updated by／Obsoleted by，httpbis 工作小組沒有 9110bis 文件，勘誤表裡已驗證的 6 筆都不在 §4.2、§4.3。查到的最新 HTTP 相關 RFC 是 RFC 10036（2026-08，Incremental Forwarding of HTTP Messages），沒有更新 RFC 9110。</li></ul></li>
 <li>Gemini 在對話裡把 <code>_ybar_latest_match</code> 說成「第三方元件或分析模組的狀態紀錄」，語氣是推測而非確認。<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">實際判定請以該 Cookie 的 Domain 與該站的隱私權政策為準</mark>，不要把 AI 的猜測當成定論。可靠的做法是查該站的 Cookie 政策頁，或用 Cookiepedia 這類資料庫反查。</li>
 <li>⚠️ (h) 原本寫「唯一依據是目標網址的 Domain 與 Path，跟誰發起完全無關」，那是 SameSite 出現之前的講法，Gemini 對話沒有交代。2026-11-30 對照 <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie" target="_blank" rel="noopener">MDN Set-Cookie</a> 後改寫：跨站發起的請求要不要帶 cookie，由 <code>SameSite</code> 決定。自我測驗第 5 題同步改了。</li>
 <li>⚠️ next-one 的 <code>lib/jwt-session.js</code> 原註解把 <code>sameSite: 'lax'</code> 寫成「最鬆散：允許跨站請求」，不準確。<code>Lax</code> 只放行頂層導航的安全方法，最鬆的是 <code>None</code>，註解已更正（見 (d-3)）。</li>
@@ -865,6 +934,21 @@ fetch('https://api.your-app.com/v1/user/profile', {
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>RFC 9110 HTTP Semantics：讀 §4.2.1–§4.2.4、§4.3.2–§4.3.4</td>
+<td>https://www.rfc-editor.org/rfc/rfc9110</td>
+<td>Internet Standard（STD 97），2022-06；取代 RFC 2818、7231、7232、7233、7235、7538、7615、7694 與 RFC 7230 的部分內容，更新 RFC 3864；查無 Updated by／Obsoleted by</td>
+</tr>
+<tr>
+<td>RFC 9110 的 datatracker 頁（確認有沒有被新 RFC 更新）</td>
+<td>https://datatracker.ietf.org/doc/rfc9110/</td>
+<td>頁面更新 2026-05-20，無 Updated by；httpbis 文件列表 https://datatracker.ietf.org/wg/httpbis/documents/ 無 9110bis</td>
+</tr>
+<tr>
+<td>RFC 9110 勘誤表</td>
+<td>https://errata.rfc-editor.org/rfc9110</td>
+<td>已驗證 6 筆（7138、7306、7419、7105、7109、8268），都不在 §4.2、§4.3</td>
+</tr>
 <tr>
 <td>Gemini 對話〈Cookie 隔離與登入狀態解析〉</td>
 <td>https://gemini.google.com/app/e0228a3107b0433a</td>
