@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next.js data-scroll-behavior：路由切換時的平滑捲動</title>
+<link rel="stylesheet" href="../../assets/note-interactive.css">
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<link rel="stylesheet" href="../../assets/notes.css">
+<style>
+  /* 流程圖外框：用頁面變數當底色，不硬寫白底 */
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+  .flow svg{width:100%;height:auto;display:block}
+  .flow .node rect{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+  .flow .node text{fill:var(--ink);font-size:13px}
+  .flow .node.on rect{fill:var(--juice-lemon);stroke:var(--juice-coral);stroke-width:2.5}
+  .flow .node.on text{fill:var(--juice-ink)}
+  .flow .node.off{opacity:.35}
+  .flow line,.flow path{stroke:var(--sub);stroke-width:1.6;fill:none}
+  .switches{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .switches button.cur{background:var(--accent);color:var(--card);border-color:var(--accent)}
+  .result{min-height:3em}
+  .quiz span{cursor:pointer}               /* 答案可點 */
+  .quiz span.hide{filter:blur(5px)}        /* 沒點之前模糊，點了才看得到 */
+</style>
+</head>
+<body>
+<main>
+<h1>Next.js <code>data-scroll-behavior</code>：路由切換時的平滑捲動</h1>
+<p>
+  <span class="pill term" tabindex="0" data-def="CSS 屬性，決定瀏覽器捲動時是瞬間跳過去（auto）還是動畫滑過去（smooth）。" data-link="https://developer.mozilla.org/en-US/docs/Web/CSS/scroll-behavior" data-link-text="MDN：scroll-behavior">scroll-behavior（捲動行為）</span>
+  <span class="pill">Route Transition Override（路由切換時暫時改成 auto）</span>
+  <span class="pill term" tabindex="0" data-def="寫在 &lt;html&gt; 上的宣告：告訴 Next.js「我的 html 開了 smooth，換頁時請幫我暫時關掉」。它不是用來開啟 smooth 的。" data-link="https://nextjs.org/docs/messages/missing-data-scroll-behavior" data-link-text="Next.js：missing-data-scroll-behavior">data-scroll-behavior（opt-in 開關）</span>
+  <span class="pill">Next.js 16 預設不再覆寫</span>
+  <span class="pill">Opt-in（主動選擇加入）</span>
+</p>
+<p class="fine">更新 2026-12-14 · 本篇重點 a–e，共 5 個</p>
+
+<h2>遇到的問題</h2>
+<p>在 Next.js 專案的瀏覽器主控台（Console）看到一則警告：<code>Detected scroll-behavior: smooth on the &lt;html&gt; element. In a future version, Next.js will no longer automatically disable smooth scrolling during route transitions.</code> 這句話讀起來像「以後平滑捲動就不會被取消，可以用了」，那為什麼還要警告？這篇回答：警告說的「改變」是什麼，以及加上 <code>data-scroll-behavior="smooth"</code> 到底是開還是關。</p>
+
+<h2>(a) 先分清楚兩種捲動</h2>
+<p class="bridge">警告會讓人誤會，是因為「平滑捲動」其實出現在兩種不同的情況，Next.js 只處理其中一種。</p>
+<table>
+<thead><tr><th>情況</th><th>例子</th><th>你通常想要</th><th>Next.js 舊版做了什麼</th></tr></thead>
+<tbody>
+<tr><td>頁內捲動</td><td>點「回到頂端」、點 #section 錨點</td><td>smooth，滑過去比較好看</td><td>不管，照你的 CSS</td></tr>
+<tr><td>路由切換（換頁）</td><td>點 Link 從 /a 到 /b、按上一頁／下一頁</td><td>瞬間到位，不要慢慢滑</td><td>暫時改成 auto，換完頁再改回 smooth</td></tr>
+</tbody>
+</table>
+<p>所以「Next.js 自動停用平滑捲動」只發生在第二種情況，而且只停用一下下。你在 <code>html { scroll-behavior: smooth }</code> 開的平滑捲動，在頁內捲動時一直都有效。<span class="fine">（Next.js 16 升級指南 Scroll Behavior Override 一節）</span></p>
+
+<h2>(b) 流程圖：換頁時 Next.js 怎麼處理 scroll-behavior</h2>
+<p class="bridge">上一節說舊版會在換頁時暫時改成 auto；下面用流程圖比對三種情況，點按鈕看路徑怎麼走。</p>
+<div class="switches" id="sw">
+  <button data-mode="old">16 之前（你現在的版本）</button>
+  <button data-mode="newNo">16 之後，沒加屬性</button>
+  <button data-mode="newYes">16 之後，有加屬性</button>
+</div>
+<div class="flow">
+<svg viewBox="0 0 760 300" role="img" aria-label="換頁時 scroll-behavior 處理流程">
+  <!-- 箭頭定義 -->
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub);stroke:none"/></marker></defs>
+  <g class="node" id="n1"><rect x="10" y="20" width="170" height="46" rx="8"/><text x="95" y="48" text-anchor="middle">點 Link／按上一頁</text></g>
+  <g class="node" id="n2"><rect x="230" y="20" width="230" height="46" rx="8"/><text x="345" y="40" text-anchor="middle">Next.js 要不要接管</text><text x="345" y="58" text-anchor="middle">html 的 scroll-behavior？</text></g>
+  <g class="node" id="n3"><rect x="520" y="20" width="230" height="46" rx="8"/><text x="635" y="48" text-anchor="middle">暫時改成 auto</text></g>
+  <g class="node" id="n4"><rect x="520" y="110" width="230" height="46" rx="8"/><text x="635" y="138" text-anchor="middle">換頁，瞬間捲到頂端</text></g>
+  <g class="node" id="n5"><rect x="520" y="200" width="230" height="46" rx="8"/><text x="635" y="228" text-anchor="middle">改回 smooth</text></g>
+  <g class="node" id="n6"><rect x="230" y="200" width="230" height="46" rx="8"/><text x="345" y="220" text-anchor="middle">不接管：換頁時捲到頂端</text><text x="345" y="238" text-anchor="middle">也用 smooth 慢慢滑</text></g>
+  <line x1="180" y1="43" x2="228" y2="43" marker-end="url(#ar)"/>
+  <line x1="460" y1="43" x2="518" y2="43" marker-end="url(#ar)"/><text x="489" y="36" text-anchor="middle" style="font-size:12px;fill:var(--sub)">要</text>
+  <line x1="345" y1="66" x2="345" y2="198" marker-end="url(#ar)"/><text x="358" y="135" style="font-size:12px;fill:var(--sub)">不要</text>
+  <line x1="635" y1="66" x2="635" y2="108" marker-end="url(#ar)"/>
+  <line x1="635" y1="156" x2="635" y2="198" marker-end="url(#ar)"/>
+</svg>
+</div>
+<div class="juice-out result" id="out">點上面的按鈕。</div>
+
+<h2>(c) 警告到底在警告什麼</h2>
+<p class="bridge">流程圖裡「要不要接管」那一格，在 16 之前和 16 之後的預設答案不一樣，警告就是在提醒這個預設值要翻轉。</p>
+<div class="juice-card">
+<h4>警告句子拆開來讀</h4>
+<table>
+<thead><tr><th>原文片段</th><th>意思</th></tr></thead>
+<tbody>
+<tr><td>Detected scroll-behavior: smooth on the html element</td><td>Next.js 偵測到你的 html 開了 smooth</td></tr>
+<tr><td>will no longer automatically disable smooth scrolling during route transitions</td><td>以後換頁時，Next.js 不會再幫你暫時關掉 smooth，換頁也會慢慢滑</td></tr>
+<tr><td>add data-scroll-behavior="smooth"</td><td>如果你想保留現在的行為（換頁瞬間到位），請自己在 html 上加這個屬性</td></tr>
+</tbody>
+</table>
+</div>
+<p>「不再停用平滑捲動」聽起來是好事，但它的意思是「換頁時也會平滑捲動」，這通常是你不想要的：每次換頁畫面都要慢慢滑回頂端，感覺比較遲鈍。官方說舊版這樣做是為了讓換頁「always felt snappy and instant」<span class="fine">（Next.js 16 升級指南）</span>。</p>
+<p>16 改成預設不接管的原因是：每次換頁都去改 html 的 style 有成本，會造成不必要的樣式重新計算，所以改成只有你明確選擇加入（opt-in）時才做。<span class="fine">（missing-data-scroll-behavior 錯誤說明頁、Next.js 16 升級指南）</span></p>
+
+<h2>(d) 屬性名稱為什麼容易誤會</h2>
+<p class="bridge">知道警告在講預設值翻轉後，剩下的困惑是：屬性值寫 smooth，結果效果卻是換頁時「關掉」smooth。</p>
+<table>
+<thead><tr><th>你以為</th><th>實際</th></tr></thead>
+<tbody>
+<tr><td>data-scroll-behavior="smooth" 是開啟平滑捲動</td><td>開啟平滑捲動的是 CSS 的 scroll-behavior: smooth</td></tr>
+<tr><td>加了屬性，換頁也會 smooth</td><td>加了屬性，Next.js 會在換頁時暫時改成 auto，換頁瞬間到位</td></tr>
+</tbody>
+</table>
+<p>把這個屬性讀成一句宣告比較好記：「我的 html 是 smooth，請 Next.js 換頁時幫我處理」。官方說明頁的寫法是加上它「if you want to disable smooth scrolling when routing via Next.js」。</p>
+<pre><code>// app/layout.tsx：在根 layout 的 &lt;html&gt; 加上屬性
+export default function RootLayout({ children }) {   // children：每一頁的內容
+  return (
+    &lt;html lang="zh-Hant" data-scroll-behavior="smooth"&gt; {/* 宣告 html 有 smooth，換頁時請 Next.js 暫時改成 auto */}
+      &lt;body&gt;{children}&lt;/body&gt;
+    &lt;/html&gt;
+  );
+}</code></pre>
+
+<h2>(e) 從主控台的呼叫堆疊對照</h2>
+<p class="bridge">最後回到主控台：警告下面那串呼叫堆疊（call stack）可以印證流程圖的位置。</p>
+<p>堆疊最上面幾行是 <code>warn-once.ts</code> → <code>disableSmoothScrollDuringRouteTransition</code>（<code>disable-smooth-scroll.ts</code>）→ <code>layout-router.tsx</code> 的 <code>componentDidMount</code>，再往下追到 <code>link.tsx</code> 的 <code>linkClicked</code>。意思是：你點了 Link（流程圖第一格），layout-router 在換頁後執行「換頁時停用平滑捲動」的函式（流程圖右邊那一列），這個函式順便印出一次性的警告。<code>warn-once</code> 表示同一個警告只印一次。</p>
+
+<h2>自我測驗</h2>
+<div class="quiz">
+<p>Q1（是非）：加上 <code>data-scroll-behavior="smooth"</code> 後，點「回到頂端」按鈕就不會平滑捲動了。 <span class="hide" onclick="this.classList.toggle('hide')">✗。屬性只影響路由切換；頁內捲動仍照 CSS 的 smooth。</span></p>
+<p>Q2：升到 Next.js 16 卻沒加屬性，換頁時會看到什麼？ <span class="hide" onclick="this.classList.toggle('hide')">換頁後捲到頂端時也會用 smooth 慢慢滑，因為 Next.js 不再暫時改成 auto。</span></p>
+<p>Q3：Next.js 16 為什麼改成預設不接管？ <span class="hide" onclick="this.classList.toggle('hide')">每次換頁都改 html 的 style 有成本，會造成不必要的樣式重新計算，所以改成 opt-in。</span></p>
+</div>
+
+<h2>資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>警告原因與修正方式</td><td><a href="https://nextjs.org/docs/messages/missing-data-scroll-behavior">Next.js：Missing data-scroll-behavior Attribute for Smooth Scroll</a></td><td class="fine">頁面未標版本與更新日期；查證 2026-12-14</td></tr>
+<tr><td>舊版三步驟覆寫、16 的預設改變</td><td><a href="https://nextjs.org/docs/app/guides/upgrading/version-16">Next.js：Upgrading to Version 16，Scroll Behavior Override</a></td><td class="fine">lastUpdated 2026-12-04；查證 2026-12-14</td></tr>
+<tr><td>scroll-behavior 屬性</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/scroll-behavior">MDN：scroll-behavior</a></td><td class="fine">查證 2026-12-14</td></tr>
+<tr><td>主控台訊息與呼叫堆疊</td><td>專案開發時的瀏覽器主控台輸出</td><td class="fine">2026-12-14</td></tr>
+</tbody>
+</table>
+</main>
+
+<script>
+/**
+ * 依照選擇的情況，標出流程圖會走過的節點，並寫出結果說明。
+ * @param {string} mode 情況代號：old＝16 之前、newNo＝16 之後沒加屬性、newYes＝16 之後有加屬性
+ * @returns {void} 沒有回傳值，直接改畫面
+ */
+function showMode(mode) {
+  // paths：每種情況會亮起的節點 id 清單
+  const paths = {
+    old:    ['n1', 'n2', 'n3', 'n4', 'n5'], // 舊版預設接管：走右邊三格
+    newNo:  ['n1', 'n2', 'n6'],             // 16 預設不接管：走下面那格
+    newYes: ['n1', 'n2', 'n3', 'n4', 'n5']  // 16 加了屬性：重新接管，和舊版一樣
+  };
+  // texts：每種情況的結果說明文字
+  const texts = {
+    old:    '16 之前：預設接管。換頁瞬間到位，頁內捲動仍是 smooth。偵測到 html 有 smooth 但沒有屬性時，會印出這則警告。',
+    newNo:  '16 之後沒加屬性：Next.js 不碰 scroll-behavior，換頁捲到頂端也會慢慢滑。',
+    newYes: '16 之後有加屬性：你選擇加入（opt-in），Next.js 照舊暫時改成 auto，換頁瞬間到位。'
+  };
+  const on = paths[mode];                                      // on：這次要亮起的節點清單
+  document.querySelectorAll('.flow .node').forEach(function (g) { // g：流程圖裡的每一個節點群組
+    g.classList.toggle('on', on.includes(g.id));                // 在路徑上：加 on（亮起）
+    g.classList.toggle('off', !on.includes(g.id));              // 不在路徑上：加 off（變淡）
+  });
+  document.getElementById('out').textContent = texts[mode];     // 把說明寫進結果框
+  document.querySelectorAll('#sw button').forEach(function (b) {  // b：每一顆情況按鈕
+    b.classList.toggle('cur', b.dataset.mode === mode);         // 目前選中的按鈕加 cur
+  });
+}
+// 幫每顆按鈕綁定點擊事件：點了就用按鈕上的 data-mode 呼叫 showMode
+document.querySelectorAll('#sw button').forEach(function (b) {
+  b.addEventListener('click', function () { showMode(b.dataset.mode); });
+});
+showMode('old'); // 一打開先顯示目前版本的情況
+</script>
+<script src="../../assets/notes.js" defer></script>
+</body>
+</html>

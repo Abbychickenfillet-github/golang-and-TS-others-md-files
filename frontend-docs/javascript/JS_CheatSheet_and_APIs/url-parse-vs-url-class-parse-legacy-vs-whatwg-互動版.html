@@ -50,9 +50,9 @@
 <h2 id="test">c. 實測：同一個字串兩個 parser 看到什麼</h2>
 <p>Node v24.14.0，2026-10-26 重跑。表中 host 欄是 parser 認定的主機，path 欄是路徑與查詢字串。</p>
 <table>
-  <thead><tr><th>輸入字串</th><th>url.parse</th><th>new URL</th><th>URL.parse</th><th>有差異嗎</th></tr></thead>
+  <thead><tr><th>輸入字串</th><th>url.parse<span class="th-def">Node 的 Legacy URL API。解析寬鬆、非標準，已標 Deprecated</span></th><th><span class="word-color-red">new URL</span><span class="th-def">遵循WHATWG URL標準，將單一參數定義為解析完整絕對網址的建構式。解析失敗丟 TypeError</span></th><th>URL.parse<span class="th-def">和 new URL 同一套 WHATWG 解析。解析失敗回傳 null，不丟錯</span></th><th>有差異嗎</th></tr></thead>
   <tbody>
-    <tr><td><code>/a/b?x=1</code></td><td>接受。host null，path <code>/a/b?x=1</code></td><td>丟 ERR_INVALID_URL</td><td>null</td><td><span class="badge mid">有，寬鬆 vs 嚴格</span></td></tr>
+    <tr><td><code>/a/b?x=1</code><br>是正確的相對路徑</td><td>接受。host null，path <code>/a/b?x=1</code></td><td>丟 ERR_INVALID_URL</td><td>null</td><td><span class="badge mid">有，寬鬆 vs 嚴格</span></td></tr>
     <tr><td><code>//a.com/x</code></td><td>host null，path <code>//a.com/x</code></td><td>丟 ERR_INVALID_URL</td><td>null</td><td><span class="badge mid">有</span></td></tr>
     <tr><td><code>http:a.com/x</code>（少 //）</td><td>host <b>null</b>，path <code>a.com/x</code></td><td>host <b>a.com</b>，path <code>/x</code></td><td>http://a.com/x</td><td><span class="badge no" style="background:var(--warnbg);color:var(--warn)">有，主機不同</span></td></tr>
     <tr><td>反斜線 <code>http:\\a.com\x</code></td><td>host a.com，path /x</td><td>host a.com，path /x</td><td>http://a.com/x</td><td><span class="badge yes">沒有</span></td></tr>
@@ -75,18 +75,31 @@ if (allowed) {
 <p class="meta">差異本身已實測。實際能不能被利用要看請求端怎麼處理 host 為 null 的物件，這部分沒有實測，不要當成已證實的漏洞。處理原則：檢查與使用同一個 parser，並且用標準的那一個。</p>
 
 <h2 id="shape">e. 回傳物件形狀不同</h2>
-<table>
-  <thead><tr><th>要拿什麼</th><th>url.parse(str, true)</th><th>new URL(str)</th></tr></thead>
-  <tbody>
-    <tr><td>協定</td><td><code>protocol</code></td><td><code>protocol</code></td></tr>
-    <tr><td>帳號與密碼</td><td><code>auth</code>，一個字串 <code>user:pw</code></td><td><code>username</code> 與 <code>password</code>，分開</td></tr>
-    <tr><td>主機與連接埠</td><td><code>host</code>、<code>hostname</code>、<code>port</code></td><td>同名</td></tr>
-    <tr><td>路徑加查詢</td><td><code>path</code></td><td>沒有現成屬性，要自己組 <code>pathname + search</code></td></tr>
-    <tr><td>查詢參數</td><td><code>query</code>：物件（第二參數給 true 時）</td><td><code>searchParams</code>：<code>.get('q')</code></td></tr>
-    <tr><td>來源</td><td>沒有</td><td><code>origin</code>，不含帳密</td></tr>
-    <tr><td>能不能改</td><td>一般物件</td><td>屬性是 getter 與 setter，<code>delete</code> 不會生效</td></tr>
-  </tbody>
-</table>
+<p class="bridge">遇到的問題：從 <code>url.parse</code> 換成 <code>new URL</code> 時，同一個網址拆出來的屬性名稱不完全一樣，舊程式讀 <code>auth</code>、<code>path</code>、<code>query</code> 會拿到 <code>undefined</code>。下面把兩個回傳物件畫出來，同一列是同一個比較項目。</p>
+<p>輸入字串：<code>'https://user:pw@a.com:8080/p/a?q=1&amp;q=2#h'</code>。值都是 Node v24.14.0 實測印出來的，2026-12-17。<b>滑過任一列，左右兩格一起亮。</b></p>
+<div class="objmap right-proto">
+  <div class="om-head">url.parse(s, true) → Url 物件<span class="fine">12 個屬性都在物件自己身上（Object.keys 有 12 個），是一般資料屬性</span></div>
+  <div class="om-gap"></div>
+  <div class="om-head">new URL(s) → URL 物件<span class="fine">物件自己身上 0 個屬性（Object.keys 是空陣列）。下面虛線框的每一項，都是 URL.prototype 上的 getter／setter</span></div>
+
+  <div class="om-row"><div class="om-l"><b>href</b>: 'https://user:pw@a.com:8080/p/a?q=1&amp;q=2#h'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>href</b>: 'https://user:pw@a.com:8080/p/a?q=1&amp;q=2#h'</div></div>
+  <div class="om-row"><div class="om-l"><b>protocol</b>: 'https:'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>protocol</b>: 'https:'</div></div>
+  <div class="om-row"><div class="om-l"><b>slashes</b>: true</div><div class="om-rel diff">只有左邊</div><div class="om-r"><span class="om-none">沒有 slashes</span></div></div>
+  <div class="om-row"><div class="om-l"><b>auth</b>: 'user:pw'</div><div class="om-rel diff">一個拆成兩個</div><div class="om-r"><b>username</b>: 'user'<br><b>password</b>: 'pw'</div></div>
+  <div class="om-row"><div class="om-l"><b>host</b>: 'a.com:8080'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>host</b>: 'a.com:8080'</div></div>
+  <div class="om-row"><div class="om-l"><b>hostname</b>: 'a.com'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>hostname</b>: 'a.com'</div></div>
+  <div class="om-row"><div class="om-l"><b>port</b>: '8080'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>port</b>: '8080'</div></div>
+  <div class="om-row"><div class="om-l"><b>pathname</b>: '/p/a'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>pathname</b>: '/p/a'</div></div>
+  <div class="om-row"><div class="om-l"><b>search</b>: '?q=1&amp;q=2'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>search</b>: '?q=1&amp;q=2'</div></div>
+  <div class="om-row"><div class="om-l"><b>path</b>: '/p/a?q=1&amp;q=2'</div><div class="om-rel diff">只有左邊</div><div class="om-r"><span class="om-none">沒有 path，要自己寫 pathname + search</span></div></div>
+  <div class="om-row"><div class="om-l"><b>query</b>: { q: ['1', '2'] }<br><span class="fine">第二個參數給 true 才是物件</span></div><div class="om-rel diff">普通物件換成 URLSearchParams</div><div class="om-r"><b>searchParams</b>: URLSearchParams<br><span class="fine">.getAll('q') → ['1', '2']；.get('q') → '1'</span></div></div>
+  <div class="om-row"><div class="om-l"><b>hash</b>: '#h'</div><div class="om-rel same">同名同值</div><div class="om-r"><b>hash</b>: '#h'</div></div>
+  <div class="om-row"><div class="om-l"><span class="om-none">沒有 origin</span></div><div class="om-rel diff">只有右邊</div><div class="om-r"><b>origin</b>: 'https://a.com:8080'<br><span class="fine">不含帳號密碼</span></div></div>
+
+  <div class="om-foot">}<span class="fine">一般物件：<code>delete o.host</code> 會真的刪掉</span></div>
+  <div class="om-gap"></div>
+  <div class="om-foot">}<div class="om-proto">屬性在 <b>URL.prototype</b> 上，不在物件自己身上。所以實測 <code>delete u.host</code> 之後，<code>u.host</code> 還是 <code>'a.com:8080'</code>；<code>JSON.stringify(u)</code> 只印出 href 字串</div></div>
+</div>
 
 <h2 id="trace">f. 怎麼找出誰在呼叫 url.parse</h2>
 <pre>npx cross-env NODE_OPTIONS=--trace-deprecation npm run build</pre>
@@ -107,7 +120,7 @@ if (allowed) {
   <thead><tr><th>舊寫法</th><th>新寫法</th><th>注意</th></tr></thead>
   <tbody>
     <tr><td><code>url.parse(str).pathname</code></td><td><code>new URL(str).pathname</code></td><td>輸入是相對路徑要給 base</td></tr>
-    <tr><td><code>url.parse(req.url, true).query</code></td><td><code>new URL(req.url, 'https://example.com').searchParams</code></td><td>Node 的 req.url 是相對路徑，base 可從 host 標頭組出，官方文件有範例</td></tr>
+    <tr><td><code>url.parse(req.url, true).query</code></td><td><code>new URL(req.url, 'https://example.com').searchParams</code></td><td>這裡的 <code>req</code> 是<b>請求</b>（Node 伺服器收到的 <code>http.IncomingMessage</code>），不是回應。用戶端直接連伺服器時，HTTP/1.1 的請求行只寫路徑與查詢字串，所以 <code>req.url</code> 只有 <code>/a/b?x=1</code>；網域與埠號寫在另一行 <code>host:</code> 標頭，Node 放在 <code>req.headers.host</code>。兩個拼起來才是完整網址：<code>new URL(req.url, `http://${req.headers.host}`)</code>。實驗與線上原文見 <a href="../../web-platform/fetch-Response-ok與HTTP狀態碼-Request-url-互動版.html#req-url">fetch 筆記〈兩個長得一樣的 req.url〉</a></td></tr>
     <tr><td>用 try 與 catch 包 new URL</td><td><code>URL.parse(str, base)</code> 判斷是否為 null</td><td>瀏覽器要 2024 年 9 月後的版本，舊環境改用 <code>URL.canParse()</code> 或 try 與 catch</td></tr>
   </tbody>
 </table>
@@ -117,6 +130,29 @@ if (allowed) {
 <div id="fills"></div>
 <h3>是非題</h3>
 <div id="tf"></div>
+
+<details class="fold fold-ext toc-skip" id="extension">
+<summary>延伸：表 c 的表頭為什麼一開始不能折行（inline 的 word-wrap 為什麼沒用）</summary>
+<p><b>遇到的問題：</b>表 c 的 new URL 表頭裡放了一段說明，說明外層包了 inline 的 <code>style="word-wrap:break-word"</code>，畫面上還是不折行。共用樣式 <code>note-theme.css</code> 對所有 <code>th</code> 寫了 <code>white-space:nowrap</code>。inline 樣式不是最優先嗎？</p>
+<p class="qa-q">inline 樣式為什麼「蓋不過」範圍比較大的 th 規則？</p>
+<p><strong>因為兩者沒有在比賽。</strong>CSS 的優先順序只在「同一個元素、同一個屬性」有兩個以上宣告時才比。這裡是兩個不同的屬性，各自生效，沒有誰蓋掉誰。</p>
+<div class="objmap" data-no-compare>
+  <div class="om-head">共用樣式的 th 規則</div>
+  <div class="om-gap"></div>
+  <div class="om-head">說明文字上的 inline style</div>
+  <div class="om-row"><div class="om-l"><b>屬性</b>: white-space</div><div class="om-rel diff">不同屬性</div><div class="om-r"><b>屬性</b>: word-wrap（＝overflow-wrap）</div></div>
+  <div class="om-row"><div class="om-l"><b>寫在</b>: th 本身，說明文字靠繼承拿到 nowrap</div><div class="om-rel diff">不同元素</div><div class="om-r"><b>寫在</b>: 說明文字自己</div></div>
+  <div class="om-row"><div class="om-l"><b>管的事</b>: 這一行可不可以在空白處換行</div><div class="om-rel diff">上下層關係</div><div class="om-r"><b>管的事</b>: 一行可以換行時，太長、本來斷不開的字串能不能從中間拆開</div></div>
+  <div class="om-row"><div class="om-l"><b>結果</b>: nowrap，整行不換</div><div class="om-rel diff">左邊先決定</div><div class="om-r"><b>結果</b>: 沒有作用，因為左邊已經不准換行</div></div>
+  <div class="om-foot">}</div>
+  <div class="om-gap"></div>
+  <div class="om-foot">}</div>
+</div>
+<p>CSS Text 規格寫 overflow-wrap 「只在 white-space 允許換行時才有作用」<span class="fine">（<a href="https://www.w3.org/TR/css-text-3/#overflow-wrap-property" target="_blank" rel="noopener">CSS Text 3 §5.4</a>）</span>。word-wrap 是 overflow-wrap 的舊名稱，瀏覽器把兩個名字當成同一個屬性<span class="fine">（同一節；<a href="https://developer.mozilla.org/en-US/docs/Web/CSS/overflow-wrap" target="_blank" rel="noopener">MDN overflow-wrap</a>）</span>。</p>
+<p class="qa-q">那 inline 寫什麼才會贏？</p>
+<p><strong>在說明文字上寫 <code>white-space:normal</code>，就會贏。</strong>white-space 是會繼承的屬性。規格說，元素自己的這個屬性沒有任何宣告時，才用繼承來的值<span class="fine">（<a href="https://www.w3.org/TR/css-cascade-4/#inheriting" target="_blank" rel="noopener">CSS Cascade 4 §7.2</a>）</span>。說明文字自己寫了 <code>white-space</code>，繼承來的 nowrap 就不會被拿來用。</p>
+<p>假如 inline 和樣式表寫在同一個元素、同一個屬性上，inline 才會贏。規格說 style 屬性裡的宣告，特異度高於任何選擇器<span class="fine">（<a href="https://www.w3.org/TR/css-cascade-4/#cascade-specificity" target="_blank" rel="noopener">CSS Cascade 4 §6.1</a>）</span>。本篇最後的做法是共用的 <code>.th-def</code>：在說明文字上設 <code>white-space:normal</code>，欄名本身仍然不換行。</p>
+</details>
 
 <h2 id="related">關聯筆記與關聯原因</h2>
 <table>
@@ -135,6 +171,13 @@ if (allowed) {
     <tr><td>Node.js url 模組</td><td><a href="https://nodejs.org/api/url.html" target="_blank" rel="noopener">nodejs.org/api/url.html</a></td><td>頁面未標示，查閱日 2026-10-26（頁面版本 v26.12.1）</td></tr>
     <tr><td>Node.js deprecations（DEP0169）</td><td><a href="https://nodejs.org/api/deprecations.html" target="_blank" rel="noopener">nodejs.org/api/deprecations.html</a></td><td>頁面未標示，查閱日 2026-10-26（頁面版本 v26.12.1）</td></tr>
     <tr><td>MDN URL.parse()</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/URL/parse_static" target="_blank" rel="noopener">developer.mozilla.org/.../URL/parse_static</a></td><td>last modified Jun 23, 2025</td></tr>
+    <tr><td>MDN URL() 建構式（表 c 表頭的 new URL 介紹：相對路徑要給 base，否則丟 TypeError）</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/URL/URL" target="_blank" rel="noopener">developer.mozilla.org/.../URL/URL</a></td><td>last modified Nov 16, 2026（查閱 2026-12-17）</td></tr>
+    <tr><td>WHATWG URL Standard：URL 建構式與 URL.parse()</td><td><a href="https://url.spec.whatwg.org/#dom-url-url" target="_blank" rel="noopener">url.spec.whatwg.org</a></td><td>Living Standard，Last Updated 8 December 2026</td></tr>
+    <tr><td>Node.js new URL(input[, base])：input 或 base 不是有效 URL 時丟 TypeError</td><td><a href="https://nodejs.org/api/url.html#new-urlinput-base" target="_blank" rel="noopener">nodejs.org/api/url.html</a></td><td>頁面版本 v26.15.0</td></tr>
+    <tr><td>CSS Text Module Level 3 §5.4 overflow-wrap（word-wrap 是舊名稱；只在 white-space 允許換行時有作用）</td><td><a href="https://www.w3.org/TR/css-text-3/#overflow-wrap-property" target="_blank" rel="noopener">w3.org/TR/css-text-3</a></td><td>W3C Candidate Recommendation Draft，2026-08-14</td></tr>
+    <tr><td>CSS Cascading and Inheritance Level 4 §6.1、§7.2（style 屬性的特異度、沒有宣告時才繼承）</td><td><a href="https://www.w3.org/TR/css-cascade-4/" target="_blank" rel="noopener">w3.org/TR/css-cascade-4</a></td><td>W3C Candidate Recommendation Snapshot，2022-01-13</td></tr>
+    <tr><td>MDN overflow-wrap</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/CSS/overflow-wrap" target="_blank" rel="noopener">developer.mozilla.org/.../overflow-wrap</a></td><td>last modified Jul 21, 2026</td></tr>
+    <tr><td>實測：e 節兩個回傳物件</td><td>Node v24.14.0，<code>node -e</code> 印出 Object.keys、各屬性值、delete 後的值</td><td>2026-12-17</td></tr>
     <tr><td>實測</td><td>Node v24.14.0，腳本在暫存資料夾</td><td>2026-10-26</td></tr>
   </tbody>
 </table>
@@ -158,6 +201,7 @@ NoteQuiz.mount({
   tf: [
     { q: '反斜線會讓 url.parse 與 new URL 認出不同的主機。', a: false, e: '錯。實測 http:\\\\a.com\\x 兩者都認出 a.com，不要寫成有差。' },
     { q: '大小寫與前後空白也會讓兩個 parser 結果不同。', a: false, e: '錯。實測兩者結果相同，空白都被去掉，大小寫的 host 都轉成小寫。' },
+    { q: '分享連結 https://www.facebook.com/share/r/1A2rFewheh/?mibextid=wwXIfr 裡，問號後面是查詢字串。', a: true, e: '對。實測 new URL 拆出 pathname 是 /share/r/1A2rFewheh/，search 是 ?mibextid=wwXIfr，searchParams 只有一組：名稱 mibextid、值 wwXIfr。第一個問號到 # 之前都是查詢字串。' },
     { q: 'new URL("/a/b?x=1") 不給 base 會丟錯。', a: true, e: '對。實測丟 ERR_INVALID_URL。url.parse 同一字串卻接受。' },
     { q: 'Node 官方會為 url.parse 的漏洞核發 CVE。', a: false, e: '錯。官方明說 url.parse() 的漏洞不核發 CVE，也不建議用於不可信輸入。' },
     { q: '依賴套件在 node_modules 裡呼叫 url.parse，也會印出 DEP0169 警告。', a: false, e: '錯。DEP0169 是 Application 類型。實測 node_modules 內的呼叫沒有警告，加 --pending-deprecation 也沒有。' },

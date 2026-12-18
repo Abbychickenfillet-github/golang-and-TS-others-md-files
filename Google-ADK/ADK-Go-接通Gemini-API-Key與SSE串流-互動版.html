@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>ADK Go 接通 Gemini：API Key 與 SSE 串流（DevFest Lab 1）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../assets/note-theme.css">
+<link rel="stylesheet" href="../assets/notes.css">
+<style>
+  body { padding: 40px 16px 80px; }
+  .container { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 1.8em; margin: 0 0 12px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; }
+  .flow { width: 100%; height: auto; margin: 8px 0 4px; }
+  .flow .box rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; transition: stroke .25s, stroke-width .25s; }
+  .flow .box text { fill: var(--ink); font-size: 13px; }
+  .flow .box.on rect { stroke: var(--juice-coral); stroke-width: 3.5; }
+  .flow .arrow { stroke: var(--sub); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+  .flow .dash { stroke: var(--juice-berry); stroke-dasharray: 5 4; stroke-width: 1.4; fill: none; }
+  .flow .cap { fill: var(--sub); font-size: 11px; }
+  .step-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
+  .step-bar button { border: 1.5px solid var(--juice-coral); background: var(--card); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .quiz details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--card); }
+  .quiz summary { cursor: pointer; font-weight: 600; }
+  pre { background: oklch(0.25 0.02 250); color: oklch(0.95 0.01 250); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>ADK Go 接通 Gemini：API Key 與 SSE 串流</h1>
+<p class="fine">DevFest Taipei 2026 Workshop，Lab 1（branch <code>Lab-1</code>）｜本篇重點 a–f，共 6 個｜更新 2026-12-13</p>
+
+<div class="pills">
+  <span class="pill term" tabindex="0" data-def="ADK 把每一段模型輸出包成 session.Event。開啟 StreamingModeSSE 後，模型的回覆會拆成多個 Partial 事件陸續送出，最後再送一筆完整事件收尾。">SSE streaming（SSE 串流）</span>
+  <span class="pill term" tabindex="0" data-def="session.Event 上的布林欄位。true 表示這筆 Text 是片段，要接在前一段後面；false 表示這是完整回覆，用來覆寫並收尾。">ev.Partial（片段旗標）</span>
+  <span class="pill term" tabindex="0" data-def="genai.ClientConfig 的 Backend 欄位。BackendGeminiAPI 走 Gemini Developer API 並用 APIKey；BackendVertexAI 走 Vertex AI 並用 ADC。">Backend（連線後端）</span>
+  <span class="pill term" tabindex="0" data-def="Application Default Credentials：Google Cloud 的標準憑證探索鏈。本機用 gcloud auth application-default login 登入一次，程式碼不必放金鑰。" data-link="https://cloud.google.com/docs/authentication/application-default-credentials" data-link-text="Google Cloud ADC 說明">ADC（應用程式預設憑證）</span>
+  <span class="pill term" tabindex="0" data-def="向 Google AI Studio 申請的長效字串。填進 GEMINI_API_KEY 就能呼叫 Gemini Developer API，不需要 GCP 專案。" data-link="https://ai.google.dev/gemini-api/docs/api-key" data-link-text="Gemini API Key 說明">API Key（API 金鑰）</span>
+  <span class="pill term" tabindex="0" data-def="ADK 的事件迴圈驅動者。runner.Run 回傳 Go 迭代器，用 for range 一筆一筆取出 *session.Event。">Runner（執行器）</span>
+  <span class="pill">GOOGLE_CLOUD_PROJECT 有值就走 ADC</span>
+</div>
+
+<p><b>遇到的問題</b>：Workshop 講者偏好用 ADC（Vertex AI），但這次大家要一起換 API，所以 Lab 1 改用 API Key 連 Gemini，並用串流的方式把回覆一段一段印出來。這篇要回答三件事：程式怎麼決定走 API Key、串流事件從哪裡來、要改哪些設定。</p>
+
+<h2>a. 主軸圖：一則訊息從輸入到逐字印出</h2>
+<p class="bridge">先看整條路徑，後面每一節都會指回這張圖的某一格。按「下一步」會依序框出每一格。</p>
+<div class="step-bar"><button id="prev">上一步</button><button id="next">下一步</button><span id="stepText" class="juice-red"></span></div>
+<svg class="flow" viewBox="0 0 1000 300" role="img" aria-label="ADK Go 串流流程圖">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g class="box" data-step="0"><rect x="10" y="40" width="150" height="56" rx="8"/><text x="85" y="64" text-anchor="middle">.env</text><text x="85" y="84" text-anchor="middle">GEMINI_API_KEY</text></g>
+  <g class="box" data-step="1"><rect x="200" y="40" width="170" height="56" rx="8"/><text x="285" y="64" text-anchor="middle">gemini.go</text><text x="285" y="84" text-anchor="middle">resolveGeminiConfig</text></g>
+  <g class="box" data-step="2"><rect x="410" y="40" width="170" height="56" rx="8"/><text x="495" y="64" text-anchor="middle">agent.go</text><text x="495" y="84" text-anchor="middle">llmagent + runner</text></g>
+  <g class="box" data-step="3"><rect x="620" y="40" width="170" height="56" rx="8"/><text x="705" y="64" text-anchor="middle">Send()</text><text x="705" y="84" text-anchor="middle">StreamingModeSSE</text></g>
+  <g class="box" data-step="4"><rect x="830" y="40" width="160" height="56" rx="8"/><text x="910" y="64" text-anchor="middle">transcript</text><text x="910" y="84" text-anchor="middle">Partial 接上、完整覆寫</text></g>
+  <path class="arrow" d="M160,68 L198,68"/><path class="arrow" d="M370,68 L408,68"/><path class="arrow" d="M580,68 L618,68"/><path class="arrow" d="M790,68 L828,68"/>
+  <path class="dash" d="M285,96 C285,170 285,170 285,200"/><text class="cap" x="285" y="220" text-anchor="middle">Project 空 → BackendGeminiAPI</text>
+  <path class="dash" d="M705,96 C705,170 705,170 705,200"/><text class="cap" x="705" y="220" text-anchor="middle">for ev := range r.Run(...)</text>
+  <path class="dash" d="M910,96 C910,170 910,170 910,200"/><text class="cap" x="910" y="220" text-anchor="middle">ev.Partial 決定接或蓋</text>
+</svg>
+
+<h2>b. 怎麼決定走 API Key（圖中第 2 格）</h2>
+<p class="bridge">圖中第 1 格的 <code>.env</code> 只放了金鑰。第 2 格的 <code>resolveGeminiConfig</code> 依下面的順序決定 Backend。</p>
+<table>
+<thead><tr><th>條件</th><th>Backend</th><th>憑證從哪來</th></tr></thead>
+<tbody>
+<tr><td>GOOGLE_CLOUD_PROJECT 有值</td><td>genai.BackendVertexAI</td><td>Credentials 留空，genai 自動用 ADC</td></tr>
+<tr><td>Project 空，APIKey 有值</td><td>genai.BackendGeminiAPI</td><td>APIKey 欄位</td></tr>
+<tr><td>兩個都空</td><td>回傳錯誤</td><td>提示設定 GOOGLE_CLOUD_PROJECT 或 GOOGLE_API_KEY／GEMINI_API_KEY</td></tr>
+</tbody>
+</table>
+<p>所以要走 API Key，<code>GOOGLE_CLOUD_PROJECT</code> 一定要是空的。專案的 dotenv 只在系統環境變數「不存在」時才套用 <code>.env</code> 的值，所以系統層級若設了 <code>GOOGLE_CLOUD_PROJECT</code>，就算 <code>.env</code> 留空，程式還是會走 ADC。<span class="fine">（<code>internal/infrastructure/dotenv/dotenv.go</code> 第 62 行的 <code>os.LookupEnv</code> 判斷）</span></p>
+
+<h2>c. ADC 與 API Key 怎麼選</h2>
+<p class="bridge">上一節說程式預設先選 ADC。講者偏好 ADC 的原因，在教材的比較表裡。</p>
+<table>
+<thead><tr><th>比較面向</th><th>API Key</th><th>ADC（Vertex AI）</th></tr></thead>
+<tbody>
+<tr><td>上手速度</td><td>申請金鑰、填環境變數即可</td><td>要先建 GCP 專案並啟用 Vertex AI API</td></tr>
+<tr><td>憑證型態</td><td>長效靜態字串，外洩前都有效</td><td>短效權杖自動換發</td></tr>
+<tr><td>權限治理</td><td>以金鑰為單位</td><td>整合 GCP IAM，可控管角色與稽核</td></tr>
+<tr><td>適合場景</td><td>Workshop、黑客松、個人實驗</td><td>團隊開發、正式環境（Cloud Run、GKE）</td></tr>
+</tbody>
+</table>
+<p class="fine">（出處：repo 的 docs/01-gemini-adk.md「ADC 與 API Key 建議使用時機」，Lab-1 commit e390cb9）</p>
+
+<h2>d. 串流事件從哪裡來（圖中第 4 格）</h2>
+<p class="bridge">Backend 決定好之後，模型交給 llmagent，再交給 runner（第 3 格）。真正產生串流的是第 4 格的 <code>Send</code>。</p>
+<pre><code>// RunConfig 開啟 SSE 串流：模型回覆會拆成多個 Partial 事件
+runCfg := adkagent.RunConfig{StreamingMode: adkagent.StreamingModeSSE}
+// r.Run 回傳 Go 迭代器，for range 每次取出一筆事件 ev
+for ev, err := range a.runner.Run(ctx, a.userID, a.sessionID, msg, runCfg) {
+    if err != nil { return err }   // 連線或模型錯誤直接往上丟
+    out, ok := toEvent(ev)         // 把 ADK 事件轉成專案自己的 assistant.Event
+    if !ok { continue }            // 沒有 Content 的事件略過
+    yield(out)                     // 交給介面層（TUI 或 -p）立刻顯示
+}</code></pre>
+<p><code>toEvent</code> 會跳過 <code>part.Thought</code> 為 true 的部分，也就是模型的內部思考，只留下要給使用者看的文字。<span class="fine">（<code>internal/infrastructure/adk/agent.go</code> 第 117–161 行）</span></p>
+
+<h2>e. 介面怎麼把片段拼回來（圖中第 5 格）</h2>
+<p class="bridge">第 4 格每收到一筆事件就 yield 一次，第 5 格要決定這筆是「接上去」還是「蓋掉」。</p>
+<table>
+<thead><tr><th>ev.Partial</th><th>Text 內容</th><th>transcript 的動作</th></tr></thead>
+<tbody>
+<tr><td>true</td><td>一小段片段，例如 Hel</td><td>接在同一行後面</td></tr>
+<tr><td>false</td><td>完整回覆</td><td>覆寫那一行，不重複印</td></tr>
+</tbody>
+</table>
+<p class="fine">（<code>internal/presentation/transcript/transcript.go</code> 檔頭註解：Partials are appended; the finished event replaces that line）</p>
+
+<h2>f. 實際操作步驟（Windows PowerShell）</h2>
+<p class="bridge">前面看完程式，Lab 1 的程式碼其實不需要改，要做的是設定與驗證。</p>
+<table>
+<thead><tr><th>步驟</th><th>指令或動作</th><th>說明</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>git switch Lab-1</td><td>從遠端 origin/Lab-1 建立本機 branch 並切換</td></tr>
+<tr><td>2</td><td>Copy-Item example.env .env</td><td>.env 已列在 .gitignore，不會被 commit</td></tr>
+<tr><td>3</td><td>.env 裡 GOOGLE_CLOUD_PROJECT 留空，填 GEMINI_API_KEY</td><td>金鑰要自己貼，不要貼進對話或 commit</td></tr>
+<tr><td>4</td><td>.\make.ps1 test、.\make.ps1 build</td><td>單元測試不需要金鑰；build 產出 bin\goost.exe</td></tr>
+<tr><td>5</td><td>.\make.ps1 run -p "用兩句話說明什麼是 Agent Loop"</td><td>單次指令，回覆會逐段印出</td></tr>
+<tr><td>6</td><td>.\make.ps1 run，輸入 /status</td><td>畫面顯示 API key · Gemini API 就代表走的是 API Key</td></tr>
+</tbody>
+</table>
+<p><b>怎麼證明真的是串流</b>：用 .NET 的 <code>Process</code> 啟動 <code>bin\goost.exe -p "用五句話介紹台北的三個景點"</code>，邊讀 stdout 邊記錄每塊資料抵達的時間。2026-12-13 實測結果：回覆分成 8 塊，第 1 塊在 80673 ms 抵達，最後一塊在 81531 ms，間隔約 0.1 到 0.2 秒。如果不是串流，stdout 只會收到 1 塊。第 1 塊之前等了約 80 秒，這次的 ThinkingLevel 是 High，模型先思考才開始輸出；同一天還遇到一次 <code>503 UNAVAILABLE</code>（模型需求量過高），重跑就成功。這兩件事和等待時間的關係沒有另外查證，只記錄觀察到的現象。</p>
+<p>PowerShell 5.1 的 <code>Set-Content -Encoding utf8</code> 會在檔頭寫 BOM。改 <code>.env</code> 時用記事本或 VS Code 存成「UTF-8（無 BOM）」比較保險。Go 版本不足時，<code>go.mod</code> 的 <code>go 1.27.3</code> 會觸發自動下載 toolchain，詳見 [[Go工具安裝指南]] 第 6-1 節。</p>
+
+<h2>自我測驗</h2>
+<div class="quiz">
+<details><summary>Q1. .env 裡同時填了 GOOGLE_CLOUD_PROJECT 和 GEMINI_API_KEY，程式走哪一條？</summary><p>走 ADC（Vertex AI）。resolveGeminiConfig 先檢查 Project，有值就直接回傳 BackendVertexAI，不會看 APIKey。</p></details>
+<details><summary>Q2. 是非題：ev.Partial 為 false 的事件，Text 一定是空字串。</summary><p>錯。false 表示這是完整回覆，Text 是整段文字；transcript 用它覆寫先前接起來的片段。</p></details>
+<details><summary>Q3. 為什麼使用者看不到模型的思考內容？</summary><p>toEvent 走訪 Content.Parts 時，遇到 part.Thought 為 true 就 continue 跳過。</p></details>
+</div>
+
+<h2>資料來源（含查證時間）</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>Lab 1 教材</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/docs/01-gemini-adk.md" target="_blank" rel="noopener">docs/01-gemini-adk.md</a></td><td class="fine">branch Lab-1，commit e390cb9；讀取 2026-12-13</td></tr>
+<tr><td>串流程式</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/internal/infrastructure/adk/agent.go" target="_blank" rel="noopener">internal/infrastructure/adk/agent.go</a></td><td class="fine">commit e390cb9；讀取 2026-12-13</td></tr>
+<tr><td>Backend 選擇</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/internal/infrastructure/gemini/gemini.go" target="_blank" rel="noopener">internal/infrastructure/gemini/gemini.go</a></td><td class="fine">commit e390cb9；讀取 2026-12-13</td></tr>
+<tr><td>ADC 說明</td><td><a href="https://cloud.google.com/docs/authentication/application-default-credentials" target="_blank" rel="noopener">Google Cloud ADC</a></td><td class="fine">教材引用的官方連結；本篇未另外逐字查證</td></tr>
+<tr><td>Go toolchain 自動切換</td><td><a href="https://go.dev/doc/toolchain" target="_blank" rel="noopener">go.dev/doc/toolchain</a></td><td class="fine">頁面未標更新日期；查證 2026-12-13</td></tr>
+</tbody>
+</table>
+
+</div>
+<script>
+/**
+ * 主軸圖的逐步框選：依序把流程圖的第 0～4 格加上 .on 外框。
+ * @returns {void} 無回傳值，直接改 DOM
+ */
+(function () {
+  const boxes = Array.from(document.querySelectorAll('.flow .box')); // 取出流程圖的 5 個方框
+  const labels = ['第 1 格：.env 提供金鑰', '第 2 格：決定 Backend', '第 3 格：組 agent 與 runner', '第 4 格：SSE 串流產生事件', '第 5 格：片段接上、完整覆寫']; // 每一步的說明文字
+  const text = document.getElementById('stepText'); // 顯示目前步驟說明的 span
+  let i = 0; // 目前框選的是第幾格（從 0 開始）
+
+  /**
+   * 把第 n 格標成 .on，其他格移除 .on，並更新說明文字。
+   * @param {number} n 要框選的方框索引（0～4）
+   * @returns {void}
+   */
+  function show(n) {
+    i = (n + boxes.length) % boxes.length;                        // 超出範圍時繞回頭或尾
+    boxes.forEach(b => b.classList.toggle('on', Number(b.dataset.step) === i)); // 只有第 i 格有外框
+    text.textContent = labels[i];                                  // 更新旁邊的說明
+  }
+
+  document.getElementById('next').addEventListener('click', () => show(i + 1)); // 下一步
+  document.getElementById('prev').addEventListener('click', () => show(i - 1)); // 上一步
+  show(0); // 初始框選第 1 格
+})();
+</script>
+<script src="../assets/notes.js"></script>
+</body>
+</html>

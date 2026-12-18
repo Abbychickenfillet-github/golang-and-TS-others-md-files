@@ -210,6 +210,28 @@ toolchain go1.24.11
 
 **建議**：安裝 **Go 1.24.0 或以上**版本（目前 1.25.6 完全沒問題）
 
+### 6-1. 專案要求的版本比本機新：為什麼 `go version` 在不同資料夾顯示不同版本（2026-12-13）
+
+遇到的問題：clone 了 DevFest Workshop 專案 `google-devfest-taipei-2026`，它的 `docs/0-setup.md` 要求 `go version` 顯示 `go1.27.x`。本機用 winget 裝的 Go 是 1.26.5，但在專案資料夾裡跑 `go version` 卻顯示 `go1.27.3`，第一次執行還出現 `go: downloading go1.27.3`。
+
+| 在哪裡執行 `go version` | 顯示 | 原因 |
+|---|---|---|
+| 專案外（`C:\coding\ADK`） | `go1.26.5` | 這是 `C:\Program Files\Go` 裡安裝的 Go 本體版本 |
+| 專案內（有 `go.mod` 寫 `go 1.27.3`） | `go1.27.3` | `GOTOOLCHAIN=auto`（預設值）讓 go 指令自動下載並改用 1.27.3 toolchain |
+
+因果鏈：
+1. `go.mod` 的 `go 1.27.3` 是「最低需求版本」。從 Go 1.21 起，這一行從建議變成強制要求。<span class="fine">（go.dev/doc/toolchain §Module and workspace configuration）</span>
+2. go 指令發現本機版本 1.26.5 比需求舊，`GOTOOLCHAIN=auto` 就把 `golang.org/toolchain` 這個特殊 module 下載下來（走 GOPROXY，並用 checksum database 驗證），改用它執行。<span class="fine">（§Introduction、§Downloading toolchains）</span>
+3. 在專案內跑 `go version` 時，印出的是被選中的 toolchain 版本，不是安裝的本體版本。用 `$env:GOTOOLCHAIN='local'; go version` 才會看到本體版本。<span class="fine">（§Go toolchain selection）</span>
+
+所以專案內的 `.\make.ps1 check-go` 會通過，但 SETUP 檢查的是「本機裝的 Go 是 1.27.x」，所以本體還是要升級：
+
+```powershell
+winget upgrade --id GoLang.Go -e --source winget
+```
+
+升級後重開終端機，在專案外跑一次 `go version`，確認本體已經是 `go1.27.x`。
+
 ---
 
 ## 7. 檢查清單
@@ -264,3 +286,11 @@ go build -o bin/server.exe ./cmd/server/main.go
 - **Go 安裝指南**：https://go.dev/doc/install
 - **Air GitHub**：https://github.com/air-verse/air
 - **本專案開發規範**：`backend-go/docs/AI_CODING_AGENT_BEST_PRACTICES.md`
+
+## 資料來源（含查證時間）
+
+| 主題 | 連結 | 版本／時間 |
+|---|---|---|
+| Go toolchain 自動切換、go.mod 的 go 行 | https://go.dev/doc/toolchain | 頁面未標更新日期；內容涵蓋 Go 1.21 起的規則；查證 2026-12-13 |
+| Workshop 環境檢查重點 | https://github.com/neokn/google-devfest-taipei-2026/blob/96f6438/docs/0-setup.md | commit 96f6438；查證 2026-12-13 |
+| winget 上的 Go 版本 | `winget show --id GoLang.Go -e` | 顯示 1.27.4；查證 2026-12-13 |
