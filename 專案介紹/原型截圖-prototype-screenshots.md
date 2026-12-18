@@ -66,6 +66,5 @@ _（把今天的原型截圖貼在這裡）_
 
 ## 相關筆記
 
-- [[timelog]]
 - 前端概念：[[../frontend-docs/FRONTEND_CONCEPTS_QA]]
 - 自動命名工具：`C:\coding\futuresign\screenshot-rename\README.md`

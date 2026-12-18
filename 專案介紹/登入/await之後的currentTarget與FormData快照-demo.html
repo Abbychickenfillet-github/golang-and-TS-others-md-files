@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>await 之後的 currentTarget 與 FormData 快照</title>
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<style>
+  main { padding: 24px 16px; }
+  input, button { font: inherit; padding: 6px 10px; }
+  pre { background: var(--code); color: var(--pre-ink); padding: 12px 16px; border-radius: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>await 之後的 currentTarget 與 FormData 快照</h1>
+  <p>按「送出」後有 5 秒，趁這時把信箱改掉，再看下面的結果。</p>
+  <form id="demo-form">
+    <input name="email" value="old@example.com" aria-label="信箱">
+    <button type="submit">送出</button>
+  </form>
+  <pre id="log">（結果會印在這裡）</pre>
+</main>
+<script>
+  const form = document.getElementById('demo-form') // 取得表單元素
+  const log = document.getElementById('log') // 取得印結果的區塊
+
+  /**
+   * 把一行文字接到結果區塊後面
+   * @param {string} line 要印的文字
+   * @returns {void}
+   */
+  const print = (line) => {
+    log.textContent += line + '\n' // 加換行字元，讓每次呼叫各佔一行
+  } // print 結束
+
+  /**
+   * 回傳元素的標籤名稱，沒有元素時回傳字串 null
+   * @param {Element|null} el 要查的元素
+   * @returns {string} 例如 FORM 或 null
+   */
+  const tag = (el) => (el ? el.tagName : 'null') // el 是 null 時不能讀 tagName，所以先判斷
+
+  /**
+   * submit 事件的處理函式：比較 await 前後讀到的東西
+   * @param {SubmitEvent} e 瀏覽器傳入的事件物件
+   * @returns {Promise<void>}
+   */
+  const handleSubmit = async (e) => {
+    e.preventDefault() // 不讓表單換頁，結果才留得住
+    log.textContent = '' // 清掉上一次的結果
+    const formData = new FormData(e.target) // await 之前建立：記下這一刻的欄位值
+    print('await 前  e.target        = ' + tag(e.target)) // 事件發生的元素
+    print('await 前  e.currentTarget = ' + tag(e.currentTarget)) // 掛處理函式的元素
+    print('await 前  formData.get    = ' + formData.get('email')) // 建立當下的值
+    print('--- 等 5 秒，現在去改信箱 ---') // 提示使用者動手
+
+    await new Promise((resolve) => setTimeout(resolve, 5000)) // 模擬等網路，函式在這裡先交出控制權
+
+    print('await 後  e.target        = ' + tag(e.target)) // target 沒有被清掉
+    print('await 後  e.currentTarget = ' + tag(e.currentTarget)) // 事件派送已結束，變成 null
+    print('await 後  先建好的 formData.get     = ' + formData.get('email')) // 仍是舊值
+    print('await 後  new FormData(e.target).get = ' + new FormData(e.target).get('email')) // 讀到現在的值
+    try {
+      new FormData(e.currentTarget) // currentTarget 是 null，這行會丟錯
+      print('await 後  new FormData(e.currentTarget) 沒有丟錯') // 只有沒丟錯才會執行到
+    } catch (error) {
+      print('await 後  new FormData(e.currentTarget) 丟出 ' + error.name) // 印出錯誤類型
+    } // try 結束
+  } // handleSubmit 結束
+
+  form.addEventListener('submit', handleSubmit) // 把處理函式掛在表單上
+</script>
+</body>
+</html>
