@@ -21,59 +21,825 @@ h2{border-left:5px solid var(--accent);padding-left:12px;}
 .toolbar{margin:8px 0;}
 .toolbar button{background:var(--accent);color:var(--on-accent,#fff);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;margin-right:8px;}
 pre code{display:block;font-size:.88rem;line-height:1.6;}
+table.src-table.ct-on tbody th{white-space:normal;} /* 來源表的列標題字數多，共用元件預設不換行會把第 1 欄撐到 800px，連結欄被擠成直排；只在這張表允許換行 */
+table.qa-table th[scope="row"], table.qa-table.ct-on tbody th{font-weight:400;} /* 問題欄不加粗；要背的是粗體的答案 */
+.qa-q{margin:1em 0 .15em;} /* 問句獨立一行、緊貼在答案上方 */
+.indent{margin-left:var(--indent);} /* 整段縮排一層：寬度來自 assets/notes.css 的 --indent；這篇原本沒定義 .indent，3 個 <p class="indent"> 沒有縮排 */
+details.fold.fold-ext > summary::after{content:"（預設收合，點開看延伸內容）";} /* 覆蓋共用的「對話原文」提示 */
+details.fold.fold-ext[open] > summary::after{content:"";} /* 展開後不再顯示提示 */
 </style><link rel="stylesheet" href="../../assets/notes.css">
 </head>
-<body><div class="wrap">
-<header class="note">
+<body><div class="wrap"><script type="application/json" id="word-colors">{"Node":"red","標頭":"blue","內容":"green","伺服器":"orange","fetch":"purple","Promise":"pink"}</script><header class="note">
 <h1>fetch 的 Response、res.ok 與 HTTP 狀態碼，Request.url 與 Service Worker</h1>
-<div><span class="pill">#fetch</span><span class="pill">#http</span><span class="pill">#status-code</span><span class="pill">#service-worker</span><span class="pill">#web-api</span></div>
-<div class="meta">更新於 2026-11-28 · 查證日期 2026-11-28 · 來源見文末表格 · 實驗程式：<code>fetch-標頭先到內容後到-demo.mjs</code>（同資料夾）</div>
+<div><span class="pill">標頭一到就 fulfilled</span><span class="pill">await 取得 Response</span><span class="pill">res.ok＝200～299</span><span class="pill">ok 只在 fetch 的 Response 上</span><span class="pill">ok 由 status 算出</span><span class="pill gl-term" data-gl="trailer">trailer fields</span><span class="pill term" tabindex="0" data-def="定義 HTTP 的方法、狀態碼、標頭與 trailer 等語意的標準" data-link="https://www.rfc-editor.org/rfc/rfc9110" data-link-text="RFC 9110（Internet Standard，2022-06）">HTTP Semantics（HTTP 語意）</span><span class="pill">HTTP 錯誤不會 reject</span><span class="pill">預設自動跟轉址</span><span class="pill">401＝未驗證，403＝無權限</span><span class="pill">Request.url＝完整網址</span><span class="pill">req.url＝只有路徑</span><span class="pill">Service Worker 用 url 分流</span><span class="pill term" tabindex="0" data-def="HTTP/1.1 的訊息格式：請求行、標頭、空行、內容，全是文字。" data-link="https://www.rfc-editor.org/rfc/rfc9112" data-link-text="RFC 9112 HTTP/1.1（Internet Standard，STD 99，2022-06）">HTTP/1.1（RFC 9112）</span><span class="pill gl-term" data-gl="origin-form">origin-form</span><span class="pill gl-term" data-gl="Host 標頭">Host 標頭</span><span class="pill gl-term" data-gl="IncomingMessage">IncomingMessage</span><span class="pill gl-term" data-gl="Content-Type">Content-Type</span><span class="pill gl-term" data-gl="server.address">server.address()</span><span class="pill gl-term" data-gl="IPv4">IPv4約43億個位址</span><span class="pill gl-term" data-gl="IPv6">IPv6約3.4×10<sup>38</sup></span><span class="pill gl-term" data-gl="JSDoc">JSDoc</span><span class="pill gl-term" data-gl="flushHeaders">flushHeaders()</span><span class="pill gl-term" data-gl="API">API</span><span class="pill gl-term" data-gl="IP socket">IP socket</span><span class="pill gl-term" data-gl="Unix domain socket">Unix domain socket</span><span class="pill gl-term" data-gl="origin server">origin server</span><span class="pill gl-term" data-gl="OSI">OSI Basic Reference Model</span><span class="pill gl-term" data-gl="three-tier architecture">three-tier architecture</span></div>
+<div class="meta">更新於 2026-12-18 · 查證日期 2026-12-16～12-18 · 來源見文末表格 · 實驗程式：<code>fetch-標頭先到內容後到-demo.mjs</code>（同資料夾）</div>
 </header>
 
 <h2>本篇路線</h2>
-<table>
-<thead><tr><th>你問的問題</th><th>一句答案</th><th>在哪一節</th></tr></thead>
+<table class="qa-table">
+<thead><tr><th>常見疑問</th><th>一句答案</th><th>在哪一節</th></tr></thead>
 <tbody>
-<tr><th scope="row">Promise 解析後會變成 Response？</th><td>A Promise that resolves to a Response object（MDN <code>Window.fetch()</code> 的 Return value 原文，意思見第 1 節）</td><td>第 1 節</td></tr>
-<tr><th scope="row">res.ok 為 true 是 2xx～3xx？</th><td>只有 200～299。3xx 不是 ok</td><td>第 2 節</td></tr>
-<tr><th scope="row">網路請求狀態碼有哪些？</th><td>五大類，1xx 到 5xx，常用碼見表</td><td>第 2 節</td></tr>
-<tr><th scope="row">demo 為什麼要寫 /slow、/missing？</th><td>每個路徑都是為了證明 fetch 的一種行為</td><td>第 3 節</td></tr>
-<tr><th scope="row">createServer 就只是這樣嗎？</th><td>它只負責「造出伺服器物件」，還要 listen 才開始收請求</td><td>第 3 節</td></tr>
-<tr><th scope="row">req.url 是唯一功能嗎？Service Worker 常見嗎？</th><td>req.url 只回答「請求要去哪」。Service Worker 用它決定怎麼處理每個請求</td><td>第 4 節</td></tr>
+<tr><th scope="row">fetch 回傳的 Promise 解析後會是什麼？</th><td><strong>是 Response 物件。</strong>MDN <code>Window.fetch()</code> 的 Return value 原文是「A Promise that resolves to a Response object」；變數 <code>p</code> 本身仍是 Promise，<code>await p</code> 的值才是 Response</td><td>第 1 節</td></tr>
+<tr><th scope="row">await 做了什麼？</th><td><strong>只暫停包住它的 async 函式，Promise 完成後，完成值就是 await 運算式的值。</strong>「醒來」被排進微任務佇列，其他程式照常執行</td><td>第 1 節</td></tr>
+<tr><th scope="row">res.ok 為 true 代表 2xx～3xx 嗎？</th><td><strong>不是，只有 200～299。</strong>3xx 的 ok 是 false</td><td>第 2 節</td></tr>
+<tr><th scope="row">console.log 出來的物件為什麼沒有 ok？</th><td><strong>印到的是 req 或伺服器的 res。ok 只在用戶端 <code>await fetch()</code> 拿到的 Response 上。</strong></td><td><a href="#where-is-ok">第 2 節</a></td></tr>
+<tr><th scope="row">404、500 這類 HTTP 錯誤碼會讓 fetch reject 嗎？</th><td><strong>不會。</strong>伺服器有回話就算 fulfilled，只有連不上才 reject；404 只是 <code>ok</code> 為 false</td><td>第 2 節、第 4 節</td></tr>
+<tr><th scope="row">狀態碼有哪些？</th><td><strong>五大類，1xx 到 5xx。</strong>照號碼的完整清單在 c 小節</td><td>第 2 節</td></tr>
+<tr><th scope="row">req.url 和 Request.url 一樣嗎？</th><td><strong>不一樣。</strong>伺服器 <code>IncomingMessage</code> 的 <code>req.url</code> 只有路徑；Fetch API <code>Request</code> 的 <code>url</code> 是完整網址</td><td>第 3 節</td></tr>
+<tr><th scope="row">Service Worker 為什麼常用 request.url？</th><td><strong>用它判斷這是哪個請求，再決定快取或放行。</strong></td><td>第 3 節</td></tr>
+<tr><th scope="row">「標頭先到、內容後到」怎麼證明？</th><td><strong>用 /slow 路徑量時間。</strong><code>await fetch()</code> 很快就醒來，<code>await res.text()</code> 要等 3 秒；原因是伺服器呼叫了 <code>res.flushHeaders()</code>，實驗 11 拿掉它對照</td><td>第 4 節</td></tr>
+<tr><th scope="row">本專案的註冊請求怎麼走、斷點怎麼下？</th><td><strong>瀏覽器 5 層加 Next.js 伺服器 2 層，醒來順序是 5→3→2→1。</strong>逐層說明與偵錯步驟在收合的延伸區</td><td><a href="#extension">延伸</a></td></tr>
 </tbody></table>
 
 <h2>1. fetch 的 Promise 解析成什麼</h2>
-<p class="bridge">先從你的第一句話開始：fetch 回傳 Promise，「成功解析」之後手上拿到的東西是什麼？它是在哪個時間點拿到的？</p>
-<p><code>fetch(url)</code> 立刻回傳一個 pending 的 Promise。伺服器的<strong>標頭（header）</strong>一到，這個 Promise 變成 fulfilled，<strong>值是一個 <code>Response</code> 物件</strong>。Response 物件上有 <code>status</code>（狀態碼數字）、<code>ok</code>（布林值）、<code>headers</code>，還有讀內容的方法 <code>json()</code>、<code>text()</code>。</p>
+<p class="bridge">fetch 回傳 Promise，「成功解析」之後手上拿到的東西是什麼？它是在哪個時間點拿到的？</p>
+<p><code>fetch(url)</code>從request是在page.js取得後email, password被打包成HTTP請求的主題(body)，直到後端Next.js的API路由收到這個請求，並透過解析將其轉換為可操作的Request物件時，他才正式成為程式中使用的request。 立刻回傳一個 pending 的 Promise。伺服器的<strong>標頭（header）</strong>一到，這個 Promise 變成 fulfilled，<strong>值是一個 <code>Response</code> 物件</strong>。Response 物件上有 <code>status</code>（狀態碼數字）、<code>ok</code>（布林值）、<code>headers</code>，還有讀內容的方法 <code>json()</code>、<code>text()</code>。</p>
 <p><strong>為什麼可以這樣說（證據）：</strong><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch" target="_blank" rel="noopener">MDN Window.fetch()</a> 的 Return value 寫「A Promise that resolves to a Response object」（頁面最後修改 2025-12-16）。「變成 Response」這個說法容易讓人以為變數 <code>p</code> 從此就是 Response，實際上 <code>p</code> 永遠還是 Promise，只是 <code>await p</code> 拿到的值是 Response。實測（見下方輸出最後一行）：<code>p instanceof Promise</code> 是 true、<code>r instanceof Response</code> 是 true、<code>p === r</code> 是 false。</p>
 
 <h3>resolves to 是什麼意思？await、json() 跟原本的 Promise 有什麼關係</h3>
 <p class="bridge">上面一直說「Promise 帶著一個值」。這一小節先講「帶著值」的英文原話是什麼意思，再接上 <code>await</code> 與 <code>res.json()</code>，把整條鏈串起來。</p>
 <p><strong>resolves to</strong> 是 Promise 的用語，意思是「完成時，結果值是……」。"A Promise that resolves to a Response object" 直譯是「一個最後會以 Response 物件為結果的 Promise」。白話：Promise 像取餐號碼牌，叫到號（完成）時領到的餐（值）是 Response。⚠️ 嚴格說 resolved 與 fulfilled 有細微差別，本篇不展開，當成「完成並帶著值」。</p>
-<p>你問的 <code>parse()</code>，我理解成 <code>res.json()</code>：它把回應的內容讀完，再解析成 JavaScript 物件。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a> 的 Return value 是 "A Promise that resolves to a JavaScript object"，也就是<strong>另一個新的 Promise</strong>，跟 <code>fetch()</code> 回傳的那個不是同一個。整條鏈是這樣：</p>
+<p>解析回應內容靠 <code>res.json()</code>：它把回應的內容讀完，再解析成 JavaScript 物件。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a> 的 Return value 是 "A Promise that resolves to a JavaScript object"，也就是<strong>另一個新的 Promise</strong>，跟 <code>fetch()</code> 回傳的那個不是同一個。整條鏈用本專案 app/user/combination/page.js 第 251 行真的會經過的程式畫成下面這張流程圖：</p>
 
 <figure class="fig">
-<svg viewBox="0 0 820 200" role="img" aria-label="fetch、await、json 的 Promise 鏈" style="width:100%;height:auto;display:block;max-width:100%">
-<defs><marker id="ch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub)"/></marker></defs>
-<g style="font-size:14px;text-anchor:middle;fill:var(--ink)">
-<!-- 起點：呼叫 fetch -->
-<rect x="10" y="62" width="100" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="60" y="95">fetch(url)</text>
-<line x1="110" y1="90" x2="140" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/>
-<!-- Promise A：圓角框＝Promise -->
-<rect x="140" y="55" width="140" height="70" rx="16" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="210" y="80">Promise A</text><text x="210" y="99" style="font-size:12px">標頭到達時完成</text><text x="210" y="116" style="font-size:12px">值＝Response</text>
-<line x1="280" y1="90" x2="330" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="305" y="78" style="font-size:12px">await A</text>
-<!-- res：直角框＝一般的值 -->
-<rect x="330" y="62" width="110" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="385" y="85">res</text><text x="385" y="104" style="font-size:12px">Response 物件</text>
-<line x1="440" y1="90" x2="490" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="465" y="78" style="font-size:12px">res.json()</text>
-<!-- Promise B -->
-<rect x="490" y="55" width="140" height="70" rx="16" style="fill:var(--head);stroke:var(--accent);stroke-width:2"/><text x="560" y="80">Promise B</text><text x="560" y="99" style="font-size:12px">內容讀完並解析後完成</text><text x="560" y="116" style="font-size:12px">值＝JS 物件</text>
-<line x1="630" y1="90" x2="680" y2="90" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ch-arrow)"/><text x="655" y="78" style="font-size:12px">await B</text>
-<rect x="680" y="62" width="120" height="56" rx="4" style="fill:var(--card);stroke:var(--line);stroke-width:1.6"/><text x="740" y="85">data</text><text x="740" y="104" style="font-size:12px">JS 物件</text>
-<!-- 說明 -->
-<text x="410" y="165" style="font-size:13px;fill:var(--sub)">圓角框＝Promise（等待中的承諾），直角框＝已經拿到的值。A 與 B 是兩個不同的 Promise。</text>
+<svg viewBox="0 0 820 770" role="img" aria-label="註冊頁第 251 行 await 的等待鏈：呼叫往下、完成值往上" style="width:100%;height:auto;display:block;max-width:100%">
+<defs>
+<marker id="aw-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub)"/></marker>
+<marker id="aw-ret" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/></marker>
+</defs>
+<g style="font-size:12px;fill:var(--ink)">
+<!-- 第 1 層：page.js 第 251 行（珊瑚色外框＝await 暫停點，用途與「等什麼」都寫在框裡） -->
+<rect x="20" y="14" width="500" height="114" rx="6" style="fill:var(--card);stroke:var(--juice-coral);stroke-width:2.4"/>
+<rect x="30" y="24" width="56" height="20" rx="10" style="fill:none;stroke:var(--juice-coral);stroke-width:1.6"/><text x="58" y="38" style="text-anchor:middle;font-weight:700;fill:var(--juice-text)">await</text>
+<text x="98" y="39" style="font-family:var(--ls-mono,monospace);font-size:13px;font-weight:700">const res = await register(registerUser)</text>
+<text x="510" y="38" style="text-anchor:end;font-size:11px;fill:var(--sub)">第 1 層</text>
+<text x="32" y="59" style="font-size:11px;fill:var(--sub)">combination/page.js 第 251 行（handleRegisterSubmit 函式內）</text>
+<text x="32" y="77"><tspan style="font-weight:700;fill:var(--juice-text)">用途</tspan>：取出 register 的結果放進 res，才能判斷註冊成功了沒</text>
+<text x="32" y="95"><tspan style="font-weight:700;fill:var(--juice-text)">等</tspan>：register 回傳的 Promise；下面 ②～⑧ 全部做完它才完成</text>
+<text x="32" y="113"><tspan style="font-weight:700;fill:var(--juice-text)">⑨</tspan> 醒來後第 255 行再 await res.json()：等 Promise B（內容讀完並解析）</text>
+
+<!-- 第 2 層：use-user.js 第 151 行 -->
+<rect x="20" y="184" width="500" height="96" rx="6" style="fill:var(--card);stroke:var(--juice-coral);stroke-width:2.4"/>
+<rect x="30" y="194" width="56" height="20" rx="10" style="fill:none;stroke:var(--juice-coral);stroke-width:1.6"/><text x="58" y="208" style="text-anchor:middle;font-weight:700;fill:var(--juice-text)">await</text>
+<text x="98" y="209" style="font-family:var(--ls-mono,monospace);font-size:13px;font-weight:700">return await trigger({ data: data })</text>
+<text x="510" y="208" style="text-anchor:end;font-size:11px;fill:var(--sub)">第 2 層</text>
+<text x="32" y="229" style="font-size:11px;fill:var(--sub)">services/rest-client/use-user.js 第 151 行（register 函式內）</text>
+<text x="32" y="247"><tspan style="font-weight:700;fill:var(--juice-text)">用途</tspan>：取出 trigger 的結果，當成 register 自己的結果交出去</text>
+<text x="32" y="265"><tspan style="font-weight:700;fill:var(--juice-text)">等</tspan>：SWR 的 trigger 回傳的 Promise</text>
+
+<!-- 第 3 層：SWR trigger -->
+<rect x="20" y="336" width="500" height="96" rx="6" style="fill:var(--card);stroke:var(--juice-coral);stroke-width:2.4"/>
+<rect x="30" y="346" width="56" height="20" rx="10" style="fill:none;stroke:var(--juice-coral);stroke-width:1.6"/><text x="58" y="360" style="text-anchor:middle;font-weight:700;fill:var(--juice-text)">await</text>
+<text x="98" y="361" style="font-family:var(--ls-mono,monospace);font-size:13px;font-weight:700">const data = await mutate(key, fetcher(…), …)</text>
+<text x="510" y="360" style="text-anchor:end;font-size:11px;fill:var(--sub)">第 3 層</text>
+<text x="32" y="381" style="font-size:11px;fill:var(--sub)">swr 2.3.6 的 dist/mutation/index.mjs 第 111 行（trigger 內；原文較長，這裡簡寫）</text>
+<text x="32" y="399"><tspan style="font-weight:700;fill:var(--juice-text)">用途</tspan>：取出送出請求的結果存成 data，第 126 行再 return data</text>
+<text x="32" y="417"><tspan style="font-weight:700;fill:var(--juice-text)">等</tspan>：fetchWithRefresh 回傳的 Promise（第 89 行直接 return 它，沒有 await）</text>
+
+<!-- 第 4 層：use-fetcher.js 第 14 行 -->
+<rect x="20" y="488" width="500" height="96" rx="6" style="fill:var(--card);stroke:var(--juice-coral);stroke-width:2.4"/>
+<rect x="30" y="498" width="56" height="20" rx="10" style="fill:none;stroke:var(--juice-coral);stroke-width:1.6"/><text x="58" y="512" style="text-anchor:middle;font-weight:700;fill:var(--juice-text)">await</text>
+<text x="98" y="513" style="font-family:var(--ls-mono,monospace);font-size:13px;font-weight:700">const response = await fetch(url, options)</text>
+<text x="510" y="512" style="text-anchor:end;font-size:11px;fill:var(--sub)">第 4 層</text>
+<text x="32" y="533" style="font-size:11px;fill:var(--sub)">services/rest-client/use-fetcher.js 第 14 行（fetchWithRefresh 函式內）</text>
+<text x="32" y="551"><tspan style="font-weight:700;fill:var(--juice-text)">用途</tspan>：取出 fetch 的結果 Response；第 16 行再判斷是不是 401</text>
+<text x="32" y="569"><tspan style="font-weight:700;fill:var(--juice-text)">等</tspan>：Promise A（伺服器的標頭到達時完成，值＝Response）</text>
+
+<!-- 網路與伺服器（虛線框＝不是這份程式碼在跑） -->
+<rect x="20" y="640" width="500" height="64" rx="6" style="fill:var(--soft);stroke:var(--sub);stroke-width:1.6;stroke-dasharray:6 4"/>
+<text x="32" y="662" style="font-weight:700">瀏覽器網路層 → 伺服器 POST /api/users</text>
+<text x="32" y="684" style="fill:var(--sub)">時間花在這裡：等待期間 ①～④ 的各層都暫停，頁面與其他事件照常運作</text>
+
+<!-- 呼叫往下（實線）：同步、立刻完成，不用等 -->
+<line x1="70" y1="128" x2="70" y2="184" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#aw-call)"/><text x="84" y="160">① 呼叫 register：同步往下，不用等</text>
+<line x1="70" y1="280" x2="70" y2="336" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#aw-call)"/><text x="84" y="312">② 呼叫 trigger：同步往下，不用等</text>
+<line x1="70" y1="432" x2="70" y2="488" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#aw-call)"/><text x="84" y="464">③ 呼叫 fetchWithRefresh：同步往下，不用等</text>
+<line x1="70" y1="584" x2="70" y2="640" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#aw-call)"/><text x="84" y="616">④ 呼叫 fetch：把請求交給網路層，不用等</text>
+
+<!-- 完成值往上（虛線）：請求回來後，每一層的 await 由下往上依序醒來 -->
+<line x1="470" y1="640" x2="470" y2="584" style="stroke:var(--accent);stroke-width:1.8;stroke-dasharray:6 4" marker-end="url(#aw-ret)"/>
+<text x="484" y="610" style="font-weight:700">⑤ 伺服器回 200＋標頭</text><text x="484" y="626">Promise A 完成，第 14 行醒來</text>
+<line x1="470" y1="488" x2="470" y2="432" style="stroke:var(--accent);stroke-width:1.8;stroke-dasharray:6 4" marker-end="url(#aw-ret)"/>
+<text x="484" y="458" style="font-weight:700">⑥ 第 4 層 return response</text><text x="484" y="474">第 3 層的 await 醒來，data＝Response</text>
+<line x1="470" y1="336" x2="470" y2="280" style="stroke:var(--accent);stroke-width:1.8;stroke-dasharray:6 4" marker-end="url(#aw-ret)"/>
+<text x="484" y="306" style="font-weight:700">⑦ 第 3 層 return data</text><text x="484" y="322">第 2 層的 await 醒來</text>
+<line x1="470" y1="184" x2="470" y2="128" style="stroke:var(--accent);stroke-width:1.8;stroke-dasharray:6 4" marker-end="url(#aw-ret)"/>
+<text x="484" y="154" style="font-weight:700">⑧ register 的 Promise 完成</text><text x="484" y="170">第 251 行醒來：res＝Response</text>
+
+<!-- 圖例 -->
+<rect x="20" y="732" width="34" height="16" rx="8" style="fill:none;stroke:var(--juice-coral);stroke-width:1.8"/><text x="62" y="745">await：這一層在此暫停</text>
+<line x1="250" y1="740" x2="290" y2="740" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#aw-call)"/><text x="298" y="745">呼叫（同步執行）</text>
+<line x1="430" y1="740" x2="470" y2="740" style="stroke:var(--accent);stroke-width:1.8;stroke-dasharray:6 4" marker-end="url(#aw-ret)"/><text x="478" y="745">完成值往上交（醒來排進微任務）</text>
 </g></svg>
-<figcaption>await 不產生新的 Promise，只是把 Promise 完成後的值取出來。json() 才會產生新的 Promise B。</figcaption>
+<figcaption>讀法：左邊實線是「呼叫」，一路同步往下，每一層跑到自己的 await 就暫停，並把自己的 Promise 還給上一層。右邊虛線是「完成值」，最底層的請求回來後，一層層往上交。珊瑚色外框的方框就是 await 暫停點，框裡寫它的用途和在等什麼。</figcaption>
 </figure>
+
+<p>圖中前 4 個方框，是本專案註冊頁真的會依序經過的程式（行號查證於 2026-12-09；SWR 是 <code>node_modules/swr</code> 2.3.6 版的原始碼）。<code>register</code> 與 SWR 的 <code>trigger</code> 都是 <code>async</code> 函式：被呼叫時，各自同步執行到第一個 <code>await</code> 就暫停，並<strong>立刻把自己的 Promise 交回去</strong>，不是交回最後的值。所以第 251 行呼叫 <code>register(registerUser)</code> 的當下，手上拿到的是 pending 的 Promise；<code>await</code> 才是「取出值」的那個動作。事件循環與微任務的關係見 [[事件循環-Event-Loop-微任務與巨任務]]。</p>
+
+<table>
+<thead><tr><th>await 的步驟（以第 251 行為例）</th><th>發生什麼</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 呼叫</th><td><code>register(registerUser)</code> 是 async 函式：同步執行到它的第一個 <code>await</code>，然後回傳新的 Promise P1（pending）。P1 的值要等圖中 ②～⑧ 都完成才有</td><td>MDN async function：第一個 await 之前同步執行；每次呼叫都回傳 Promise</td></tr>
+<tr><th scope="row">2. 暫停</th><td><code>await P1</code> 把「醒來之後要接著做的事」登記在 P1 上（效果像 <code>.then</code> 的回呼），然後 <code>handleRegisterSubmit</code> 暫停，控制權還給呼叫它的 React</td><td>MDN await；V8 blog：包成 promise、掛上處理函式、暫停</td></tr>
+<tr><th scope="row">3. 等待</th><td>暫停的只有 <code>handleRegisterSubmit</code> 這個函式，不是整個頁面：呼叫者與其他事件照常執行。請求在網路上，P1 仍是 pending</td><td>MDN await；實驗 9：呼叫者在 1ms 就繼續，醒來在 312ms</td></tr>
+<tr><th scope="row">4. 醒來並取值</th><td>P1 完成時，「醒來」被排進微任務佇列；輪到時從第 251 行繼續，<code>await</code> 運算式的值就是 P1 的完成值，也就是 Response，所以 <code>res</code>＝Response</td><td>MDN await：醒來是微任務；完成值成為 await 運算式的值</td></tr>
+<tr><th scope="row">5. 失敗時</th><td>P1 若 rejected，<code>await</code> 在第 251 行原地把原因丟出來，由外層 <code>try/catch</code>（第 269 行的 catch）接住</td><td>MDN await</td></tr>
+</tbody></table>
+
+<h2>2. res.ok 與 HTTP 狀態碼</h2>
+<p class="bridge">第 1 節的流程圖有一個菱形「res.ok？」。這一節回答它到底怎麼判斷，以及「狀態碼有哪些」。</p>
+<div class="warn"><b>⚠️ 常見誤解：</b>「ok 為 true 是 2xx～3xx」是錯的。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a> 寫的是「status in the range 200-299」，<strong>只有 2xx</strong>。3xx 的 <code>res.ok</code> 是 <code>false</code>（上方實驗：不跟轉址時 status=302、ok=false）。</div>
+<p>那為什麼平常寫 fetch 很少看到 3xx？因為 fetch 預設會自動跟著轉址（<code>redirect: 'follow'</code>），你拿到的已經是「轉址終點」的回應。上方實驗的 <code>redirected=true</code> 就是這個意思。只有手動設成 <code>redirect: 'manual'</code>，才會拿到 302 本身。⚠️ 瀏覽器裡 manual 模式的回應類型是 opaqueredirect、status 為 0，這點是規格知識，這次只在 Node 實測，沒在瀏覽器實測。</p>
+
+<p class="bridge" id="where-is-ok">遇到的問題：在 demo 伺服器的請求處理函式裡寫 <code>console.log(req)</code>，印出一長串 <code>IncomingMessage</code>，裡面找不到 <code>ok</code>。原因是那是伺服器<strong>收到的請求</strong>。這一段回答三件事：<code>ok</code> 在哪個物件上、要在哪一行印、各版本 Node 印出來是否相同。</p>
+<table>
+<thead><tr><th>項目</th><th>req（伺服器收到的請求）</th><th>res（伺服器要送出的回應）</th><th>res（用戶端拿到的回應）</th></tr></thead>
+<tbody>
+<tr><th scope="row">類別</th><td><code>http.IncomingMessage</code></td><td><code>http.ServerResponse</code></td><td><code>Response</code>（Fetch API）</td></tr>
+<tr><th scope="row">在 demo 的哪裡</th><td><code>createServer((req, res) =&gt; …)</code> 的第 1 個參數</td><td>同一個函式的第 2 個參數</td><td><code>const res = await fetch(…)</code></td></tr>
+<tr><th scope="row">有沒有 ok</th><td>沒有</td><td>沒有</td><td><strong>有</strong></td></tr>
+</tbody></table>
+<p>demo 裡 <code>res</code> 這個名字指兩種不同的東西：伺服器函式裡的 <code>res</code> 是 <code>ServerResponse</code>，用戶端的 <code>res</code> 才是 <code>Response</code>。<strong>要看 ok，就在用戶端 <code>await fetch</code> 的下一行加 <code>console.log(res)</code>。</strong></p>
+<pre><code>const res = await fetch(`${base}/slow`) // await 等到標頭到達，res 是 Response
+console.log(res) // 印整個 Response；印出時 bodyUsed 是 false，內容還沒被讀走</code></pre>
+<table>
+<thead><tr><th>Response 屬性（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response" target="_blank" rel="noopener">MDN</a> 都標唯讀）</th><th>意思</th><th>實測值（Node v24.14.0，回 200）</th></tr></thead>
+<tbody>
+<tr><th scope="row">status</th><td>回應的狀態碼</td><td><code>200</code></td></tr>
+<tr><th scope="row">statusText</th><td>狀態碼對應的訊息文字</td><td><code>'OK'</code></td></tr>
+<tr><th scope="row">ok</th><td><strong>回應是否成功：狀態碼在 200～299 為 true</strong></td><td><code>true</code><span class="in">回 404 的路徑是 <code>false</code></span></td></tr>
+<tr><th scope="row">headers</th><td>回應附帶的 Headers 物件</td><td><code>content-type</code>、<code>date</code>、<code>connection</code> 等</td></tr>
+<tr><th scope="row">body</th><td>內容的 ReadableStream</td><td><code>ReadableStream { state: 'readable' }</code></td></tr>
+<tr><th scope="row">bodyUsed</th><td>內容是否已經被用掉</td><td><code>false</code></td></tr>
+<tr><th scope="row">redirected</th><td>是不是轉址後的回應</td><td><code>false</code></td></tr>
+<tr><th scope="row">type</th><td>回應的類型（例如 basic、cors）</td><td><code>'basic'</code></td></tr>
+<tr><th scope="row">url</th><td>回應的網址</td><td><code>http://127.0.0.1:埠號/</code></td></tr>
+</tbody></table>
+<p><strong>ok 定義在 <code>Response.prototype</code> 上，是唯讀的 <span class="gl-term" data-gl="getter">getter</span>，不在 res 物件自己身上。</strong>所以用下面幾種方式查，結果不同：</p>
+<table>
+<thead><tr><th>查法</th><th>實測結果</th><th>代表</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Object.keys(res)</code></th><td><code>[]</code></td><td>res 自己身上沒有這些屬性</td></tr>
+<tr><th scope="row"><code>JSON.stringify(res)</code></th><td><code>{}</code></td><td>轉成 JSON 也拿不到</td></tr>
+<tr><th scope="row"><code>Object.hasOwn(res, 'ok')</code></th><td><code>false</code></td><td>ok 不在 res 自己身上</td></tr>
+<tr><th scope="row"><code>Object.getOwnPropertyDescriptor(</code><br><code>　Response.prototype, 'ok')</code></th><td><code>get</code> 是函式，<code>set</code> 是 <code>undefined</code></td><td>只能讀，不能寫</td></tr>
+</tbody></table>
+<p>Node v24.14.0 內建的 undici 原始碼：讀 <code>res.ok</code> 時才執行這個函式<span class="fine">（<a href="https://github.com/nodejs/node/blob/v24.14.0/deps/undici/src/lib/web/fetch/response.js" target="_blank" rel="noopener">response.js</a>）</span></p>
+<pre><code>get ok () {
+  webidl.brandCheck(this, Response) // 依函式名稱：檢查呼叫對象是不是 Response
+  // The ok getter steps are to return true if this’s response’s status is an
+  // ok status; otherwise false.
+  return this.#state.status &gt;= 200 &amp;&amp; this.#state.status &lt;= 299 // 狀態碼在 200～299 回 true
+}</code></pre>
+<p class="qa-q">常見疑問：ok 為什麼要用 status 算出來，不自己存一個值？</p>
+<p><strong>因為規格把 ok 定義成「status 是不是在 200～299」這個問法。回應身上存的是 status，讀 ok 的時候才拿 status 去比。</strong></p>
+<p>Fetch 規格的 ok getter 步驟寫「return true if this's response's status is an ok status」，否則回 false。ok status 指 200～299（含兩端）<span class="fine">（<a href="https://fetch.spec.whatwg.org/#dom-response-ok" target="_blank" rel="noopener">Fetch 規格</a>；這兩句定義沒有寫設計理由，這裡不猜）</span></p>
+<table>
+<thead><tr><th>實測（Node v24.14.0）</th><th>結果</th><th>代表</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>new Response(null, { status: 201 }).ok</code></th><td><code>true</code></td><td>201 在範圍內</td></tr>
+<tr><th scope="row"><code>new Response(null, { status: 404 }).ok</code></th><td><code>false</code></td><td>404 不在範圍內</td></tr>
+<tr><th scope="row"><code>new Response(null,</code><br><code>　{ status: 200, ok: false }).ok</code></th><td><code>true</code></td><td>建立時硬塞 ok 沒有作用</td></tr>
+<tr><th scope="row"><code>res.ok = false</code></th><td><code>TypeError</code></td><td>只有 getter，不能指定<span class="in">ES Module 裡會丟錯</span></td></tr>
+</tbody></table>
+<p class="qa-q">常見疑問：以前版本的 Node，印出來也有 ok 嗎？</p>
+<p><strong><code>res.ok</code> 能讀，但 <code>console.log(res)</code> 不一定印出它。</strong>查過的 9 個版本（v18.0.0～v24.14.0）原始碼都有 <code>get ok</code>；差在 <code>response.js</code> 有沒有自訂「印出來長怎樣」的 <code>inspect.custom</code>。</p>
+<table>
+<thead><tr><th>Node 版本</th><th>response.js 有沒有自訂 inspect.custom</th><th>console.log(res)</th></tr></thead>
+<tbody>
+<tr><th scope="row">v18.0.0、v18.20.8<br>v20.0.0、v20.10.0<br>v21.0.0</th><td>沒有</td><td>不會直接列出 ok<span class="in">v18.0.0 把資料放在 <code>this[kState]</code>、<code>this[kHeaders]</code> 這類內部欄位</span><span class="in">⚠️ 「印出來是內部欄位」是依原始碼推論，沒有安裝舊版實測</span></td></tr>
+<tr><th scope="row">v20.15.0～v20.19.0<br>v21.7.3、v22.0.0<br>v22.15.0、v23.0.0<br>v24.0.0、v24.14.0</th><td>有</td><td><strong>列出 status、ok、url 等</strong><span class="in">只有 v24.14.0 本機實測並看過函式內容</span></td></tr>
+</tbody></table>
+<p class="fine">沒有逐一查的版本（例如 v20.11～v20.14、v21.1～v21.6）不確定。<code>fetch</code> 本身：v17.5.0／v16.15.0 加入，v18.0.0 起不需要 <code>--experimental-fetch</code>，v21.0.0 起不再是實驗性功能，實作以 undici 為基礎（<a href="https://nodejs.org/api/globals.html#fetch" target="_blank" rel="noopener">Node globals 文件</a>）。</p>
+<table>
+<thead><tr><th>印 req 時看到的欄位</th><th>意思</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>url: '/slow'</code></th><td>請求的路徑<span class="in">文件寫：只在 <code>http.Server</code> 收到的請求上有效</span></td><td rowspan="3"><a href="https://nodejs.org/api/http.html#class-httpincomingmessage" target="_blank" rel="noopener">Node http 文件</a></td></tr>
+<tr><th scope="row"><code>statusCode: null</code>、<code>statusMessage: null</code></th><td>文件寫：只在用 <code>http.ClientRequest</code> 拿到的回應上有效，所以伺服器收到的請求是 null</td></tr>
+<tr><th scope="row"><code>rawHeaders</code></th><td>收到時原樣的標頭清單</td></tr>
+<tr><th scope="row"><code>method: 'GET'</code></th><td>請求方法</td><td>實測值</td></tr>
+<tr><th scope="row">底線開頭<br>（<code>_events</code>、<code>_readableState</code>）<br>與 <code>Symbol(…)</code></th><td>Node 自己用的內部欄位，文件的成員清單沒有列出<span class="in">逐欄用途見<a href="#req-internals">延伸：印出 req 看到的內部欄位</a></span></td><td>同上文件的目錄</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>類別</th><th>意思</th><th>常用碼（MDN 名稱）</th><th>res.ok</th></tr></thead>
+<tbody>
+<tr><th scope="row">1xx</th><td>資訊：還沒完，請繼續</td><td>100 Continue、101 Switching Protocols、103 Early Hints</td><td>false（fetch 幾乎不會讓你看到）</td></tr>
+<tr><th scope="row">2xx</th><td>成功：伺服器收到、看懂、處理好了</td><td>200 OK、201 Created、204 No Content</td><td><strong>true</strong></td></tr>
+<tr><th scope="row">3xx</th><td>轉址：資源換地方了，或可以用快取</td><td>301 Moved Permanently、302 Found、304 Not Modified、307 Temporary Redirect、308 Permanent Redirect</td><td>false</td></tr>
+<tr><th scope="row">4xx</th><td>用戶端錯誤：這個請求有問題，換你改</td><td>400 Bad Request、401 Unauthorized、403 Forbidden、404 Not Found、405 Method Not Allowed、409 Conflict、422 Unprocessable Content、429 Too Many Requests</td><td>false</td></tr>
+<tr><th scope="row">5xx</th><td>伺服器錯誤：請求沒問題，是伺服器出事</td><td>500 Internal Server Error、502 Bad Gateway、503 Service Unavailable、504 Gateway Timeout</td><td>false</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>容易混淆的兩個碼</th><th>MDN 的說明</th><th>白話</th></tr></thead>
+<tbody>
+<tr><th scope="row">401 Unauthorized</th><td>標準叫 unauthorized，但語意是 unauthenticated</td><td>你還沒登入（或憑證無效）。對照本專案 <code>/auth/verify</code> 的 401</td></tr>
+<tr><th scope="row">403 Forbidden</th><td>用戶端沒有存取權，伺服器拒絕</td><td>你登入了，但你沒有權限</td></tr>
+</tbody></table>
+<p>記憶口訣：<strong>401＝誰啊？（不知道你是誰）；403＝我知道你是誰，但不給進</strong>。對應的流程在 <a href="../../backend/HTTP-Headers-Request與Response-誰送給誰-互動版.html">HTTP-Headers-Request與Response-誰送給誰</a> 與本專案的登入筆記。</p>
+
+<h3>a. 1xx 是 interim response（暫時回應）</h3>
+<p class="bridge">上表把 1xx 寫成「還沒完，請繼續」。這一小節說明它的正式說法，以及為什麼寫應用程式時幾乎碰不到。</p>
+<p><span class="gl-term" data-gl="interim response">interim response</span> 是中途的通知：它之後還會有一個 final response（最終回應）。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.2" target="_blank" rel="noopener">RFC 9110 §15.2</a>）</span></p>
+<figure class="fig">
+<svg viewBox="0 0 700 232" role="img" aria-label="100 Continue 的往返順序" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="ic-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--sub)"/></marker></defs>
+<g style="font-size:14px;text-anchor:middle;fill:var(--ink)">
+<text x="110" y="20">用戶端</text><text x="590" y="20">伺服器</text>
+<line x1="110" y1="30" x2="110" y2="224" style="stroke:var(--line);stroke-width:2"/><line x1="590" y1="30" x2="590" y2="224" style="stroke:var(--line);stroke-width:2"/>
+<text x="350" y="54">1. 只送標頭，帶 Expect: 100-continue</text><line x1="112" y1="64" x2="588" y2="64" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ic-arrow)"/>
+<text x="350" y="100">2. 100 Continue（interim：可以送了）</text><line x1="588" y1="110" x2="112" y2="110" style="stroke:var(--accent);stroke-width:2" marker-end="url(#ic-arrow)"/>
+<text x="350" y="146">3. 送請求內容</text><line x1="112" y1="156" x2="588" y2="156" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ic-arrow)"/>
+<text x="350" y="192">4. 400 Bad Request（final：結果）</text><line x1="588" y1="202" x2="112" y2="202" style="stroke:var(--sub);stroke-width:1.6" marker-end="url(#ic-arrow)"/>
+</g></svg>
+</figure>
+<table>
+<thead><tr><th>碼</th><th>什麼時候出現</th><th>應用程式要不要寫</th><th>本機實測（Next.js 開發伺服器）</th></tr></thead>
+<tbody>
+<tr><th scope="row">100 Continue</th><td>請求帶 <code>Expect: 100-continue</code>，用戶端準備送一大份內容前先問一聲</td><td>不用。Node.js 的 HTTP 伺服器自動回</td><td>帶這個標頭：先 100 再 400；不帶：只有 400</td></tr>
+<tr><th scope="row">101 Switching Protocols</th><td>請求帶 <code>Upgrade</code> 標頭要求換協定，回應也帶 <code>Upgrade</code></td><td>不用。開發伺服器的熱更新自己處理</td><td>熱更新路徑回 101，換成 WebSocket</td></tr>
+<tr><th scope="row">102 Processing</th><td>WebDAV 的舊用法：收到了但還沒有結果</td><td>不用。已從 WebDAV 規格移除</td><td>未測</td></tr>
+<tr><th scope="row">103 Early Hints</th><td>伺服器還在準備回應時，先送 <code>Link</code> 標頭讓瀏覽器預載</td><td>本專案沒有使用</td><td>未測</td></tr>
+</tbody></table>
+<p>網頁裡的 JavaScript 不能自己設 <code>Expect</code> 與 <code>Upgrade</code> 標頭，所以登入表單的請求不會觸發 100。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header" target="_blank" rel="noopener">MDN Forbidden request header</a>）</span>HTTP/2 不支援 101。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.6" target="_blank" rel="noopener">RFC 9113 §8.6</a>）</span></p>
+
+<p><strong>103 的 <span class="gl-term" data-gl="preload">preloading</span>（預載）</strong>：瀏覽器先把「這一頁很快會用到」的檔案下載好，真的用到時不用再等。預載只有下載，預載的 script 不會因此執行。103 讓這件事能在頁面還沒做好之前就開始：</p>
+<pre><code>瀏覽器 → 伺服器：GET /
+伺服器 → 瀏覽器：103 Early Hints
+                 Link: &lt;/style.css&gt;; rel=preload; as=style
+瀏覽器：開始下載 style.css（伺服器還在做頁面）
+伺服器 → 瀏覽器：200 OK ＋ HTML</code></pre>
+<table>
+<thead><tr><th>寫法</th><th>瀏覽器做什麼</th><th>用在</th></tr></thead>
+<tbody>
+<tr><th scope="row">rel="preload"</th><td>下載檔案，用 <code>as</code> 說明是 style、script、font 等哪一類</td><td>這一頁很快要用的檔案</td></tr>
+<tr><th scope="row">rel="preconnect"</th><td>只先建立連線（DNS、TCP，HTTPS 再加 TLS），不下載檔案</td><td>等一下要連的其他網站</td></tr>
+<tr><th scope="row">rel="prefetch"</th><td>先下載放進快取，優先度比 preload 低</td><td>之後換頁可能用到的檔案；MDN 標示支援有限</td></tr>
+</tbody></table>
+<p>next-one 專案沒有送 103，但有用到同一種 <code>Link</code> 語法。本機 <code>npm run dev</code> 的首頁，在最終的 <code>200 OK</code> 回應帶了這個標頭，預載的是 <code>app/layout.js</code> 用 <code>next/font</code> 設定的 Noto Sans TC 拉丁字母子集（<code>subsets: ['latin']</code>）：</p>
+<pre><code>Link: &lt;/_next/static/media/fb4edce8a3cbfef3-s.p.aafceca8.woff2&gt;; rel=preload; as="font"; crossorigin=""; type="font/woff2"</code></pre>
+<p><code>next/font</code> 的 <code>preload</code> 預設是 <code>true</code>，只預載 <code>subsets</code> 列出的子集。同一次實測中，其他字型檔是 CSS 用到時才下載。<span class="fine">（<a href="https://nextjs.org/docs/15/app/api-reference/components/font" target="_blank" rel="noopener">Next.js 15 Font</a>；2026-12-08 實測）</span></p>
+<p>瀏覽器另外有 preload scanner，它是自己掃 HTML、提早發出請求；<code>rel="preload"</code> 則是網頁或伺服器明講「這個先抓」。見 <a href="瀏覽器解析執行緒-HTML與CSS-parser與preload-scanner-Blink-WebKit-Gecko.md">preload scanner 筆記</a>。</p>
+<img src="../../obsidian-attachment/HTTP狀態碼-MDN-103-Early-Hints-2026-12-08.png" alt="MDN 狀態碼總表的 103 段落截圖，紅框標出 preloading 和 preconnect" style="max-width:100%;height:auto">
+<p class="fine">MDN 狀態碼總表截圖（2026-12-08），紅框是 preloading 與 preconnect。建議 103 只在 HTTP/2 以上傳送。（<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/103" target="_blank" rel="noopener">MDN 103</a>）</p>
+
+<h3>b. HEAD 與 TRACE</h3>
+<p class="bridge">MDN 在 200 OK 底下列出不同方法的「成功」各代表什麼，其中 HEAD 與 TRACE 平常很少寫到。</p>
+<img src="../../obsidian-attachment/HTTP狀態碼-MDN-1xx與200-2026-12-08.png" alt="MDN 1xx 與 200 OK 的說明截圖" style="max-width:100%;height:auto">
+<p class="fine">MDN「HTTP response status codes」截圖（2026-12-08），紅框是本節提到的三處。</p>
+<table>
+<thead><tr><th>方法</th><th>做什麼</th><th>回應內容</th><th>本機實測</th></tr></thead>
+<tbody>
+<tr><th scope="row">GET</th><td>拿資源</td><td>標頭加內容</td><td>登入頁 200，內容 55208 bytes</td></tr>
+<tr><th scope="row"><span class="gl-term" data-gl="HEAD 方法">HEAD</span></th><td>跟 GET 一樣，但伺服器不可以送內容 <span class="fine">（RFC 9110 §9.3.2）</span></td><td>只有標頭，例如描述內容類型的 <code>Content-Type</code></td><td>同一個登入頁 200，內容 0 bytes</td></tr>
+<tr><th scope="row"><span class="gl-term" data-gl="TRACE 方法">TRACE</span></th><td>要對方把收到的請求原樣送回來，像回聲 <span class="fine">（RFC 9110 §9.3.8）</span></td><td>伺服器收到的那份請求（部分欄位除外）</td><td>登入 API 回 500：<code>'TRACE' HTTP method is unsupported</code></td></tr>
+</tbody></table>
+<p>Next.js 的 Route Handler 只寫 <code>GET</code> 時會自動補上 <code>HEAD</code>。<span class="fine">（本機 <code>next/dist/server/route-modules/app-route/helpers/auto-implement-methods.js</code>）</span></p>
+<p>TRACE 會把請求內容送回來，所以規格要求用戶端不可以在裡面放敏感資料；瀏覽器的 <code>fetch()</code> 直接禁用 CONNECT、TRACE、TRACK。上面的 500 就是因為 Fetch 標準的 <code>Request</code> 物件不接受 TRACE。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-9.3.8" target="_blank" rel="noopener">RFC 9110 §9.3.8</a>、<a href="https://fetch.spec.whatwg.org/#forbidden-method" target="_blank" rel="noopener">WHATWG Fetch</a>）</span></p>
+
+<h3>c. 狀態碼一覽（照號碼，順序同 MDN）</h3>
+<p class="bridge">第一張表只列常用碼。這裡照<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener"> MDN 狀態碼總表</a>的順序，一碼一行列完 63 個，名稱可以點到 MDN。</p>
+<h4>1xx Informational responses（資訊回應：後面還會有最終回應）</h4>
+<table>
+<thead><tr><th>碼</th><th>名稱</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">100</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/100" target="_blank" rel="noopener">Continue</a></td><td>伺服器請用戶端繼續送請求內容；如果已經送完，就忽略這個回應。<span class="fine">自動：請求帶 Expect: 100-continue 時</span></td></tr>
+<tr><th scope="row">101</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/101" target="_blank" rel="noopener">Switching Protocols</a></td><td>伺服器同意照用戶端 <code>Upgrade</code> 標頭的要求，改用另一種協定。<span class="fine">自動：npm run dev 熱更新的 WebSocket</span></td></tr>
+<tr><th scope="row">102</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status#102_processing" target="_blank" rel="noopener">Processing</a></td><td>WebDAV 的舊代碼：收到請求但還沒有結果。已棄用。</td></tr>
+<tr><th scope="row">103</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/103" target="_blank" rel="noopener">Early Hints</a></td><td>伺服器還在準備回應時，先用 <code>Link</code> 標頭讓瀏覽器預載資源。</td></tr>
+</tbody></table>
+<p class="fine"><a href="https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml" target="_blank" rel="noopener">IANA 登記表</a>另有暫時登記的 104 Upload Resumption Supported，MDN 沒有列。</p>
+<h4>2xx Successful responses（成功回應）</h4>
+<table>
+<thead><tr><th>碼</th><th>名稱</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">200</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/200" target="_blank" rel="noopener">OK</a></td><td>請求成功。成功的內容看方法：GET 回資源、HEAD 只回標頭、PUT／POST 回動作結果、TRACE 回收到的請求。<span class="fine">本專案：登入成功</span></td></tr>
+<tr><th scope="row">201</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/201" target="_blank" rel="noopener">Created</a></td><td>請求成功，而且建立了新資源，常見於 POST 與部分 PUT。</td></tr>
+<tr><th scope="row">202</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202" target="_blank" rel="noopener">Accepted</a></td><td>伺服器收下請求但還沒處理完，事後也無法再用狀態碼補報結果。常用於批次處理。</td></tr>
+<tr><th scope="row">203</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/203" target="_blank" rel="noopener">Non-Authoritative Information</a></td><td>請求成功，但回應內容被中間的轉換代理（transforming proxy）改過，跟原始伺服器 200 回應的內容不同。<a href="#rfc-203">原文與翻譯</a></td></tr>
+<tr><th scope="row">204</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/204" target="_blank" rel="noopener">No Content</a></td><td>成功但沒有內容。標頭仍然有用，用戶端可以更新快取裡的標頭。</td></tr>
+<tr><th scope="row">205</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/205" target="_blank" rel="noopener">Reset Content</a></td><td><strong>請求已成功處理（所以是 2xx），伺服器希望用戶端把送出請求的畫面（例如表單）清回剛收到時的樣子，方便輸入下一筆。</strong>它不是「欄位填錯」的回應：請求本身有問題屬於 4xx（見上表）。205 沒有內容，伺服器不可以在 205 回應裡帶內容<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.6" target="_blank" rel="noopener">RFC 9110 §15.3.6</a>）</span></td></tr>
+<tr><th scope="row">206</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206" target="_blank" rel="noopener">Partial Content</a></td><td>伺服器只回 <code>Range</code> 標頭指定的那一段。</td></tr>
+<tr><th scope="row">207</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/207" target="_blank" rel="noopener">Multi-Status</a></td><td>WebDAV：一個回應裡帶多個資源各自的狀態碼。</td></tr>
+<tr><th scope="row">208</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/208" target="_blank" rel="noopener">Already Reported</a></td><td>WebDAV：用在 <code>propstat</code> 元素裡，同一集合的成員前面列過就不重複列。</td></tr>
+<tr><th scope="row">226</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/226" target="_blank" rel="noopener">IM Used</a></td><td>回應是資源經過一種以上實例操作後的結果（HTTP 差量編碼）。</td></tr>
+</tbody></table>
+<h4>3xx Redirection messages（重新導向）</h4>
+<table>
+<thead><tr><th>碼</th><th>名稱</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">300</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/300" target="_blank" rel="noopener">Multiple Choices</a></td><td>資源有多個版本，要由使用者或瀏覽器挑。沒有標準的自動挑法，很少用。</td></tr>
+<tr><th scope="row">301</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/301" target="_blank" rel="noopener">Moved Permanently</a></td><td>資源永久搬到回應給的新網址。</td></tr>
+<tr><th scope="row">302</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302" target="_blank" rel="noopener">Found</a></td><td>資源暫時在別的網址，以後仍然用原網址。</td></tr>
+<tr><th scope="row">303</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/303" target="_blank" rel="noopener">See Other</a></td><td>要用戶端改用 GET 去另一個網址拿資料，常用在 POST 之後。</td></tr>
+<tr><th scope="row">304</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/304" target="_blank" rel="noopener">Not Modified</a></td><td>條件式請求的內容沒變，用戶端繼續用快取。</td></tr>
+<tr><th scope="row">305</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status#305_use_proxy" target="_blank" rel="noopener">Use Proxy</a></td><td>舊的「改走代理」代碼，因安全問題已棄用。</td></tr>
+<tr><th scope="row">306</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status#306_unused" target="_blank" rel="noopener">unused</a></td><td>以前用過，現在不用，只保留號碼。</td></tr>
+<tr><th scope="row">307</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307" target="_blank" rel="noopener">Temporary Redirect</a></td><td>暫時改到別的網址，而且要用同一個方法（POST 還是 POST）。</td></tr>
+<tr><th scope="row">308</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/308" target="_blank" rel="noopener">Permanent Redirect</a></td><td>永久改到新網址，而且要用同一個方法。</td></tr>
+</tbody></table>
+<h4>4xx Client error responses（用戶端錯誤）</h4>
+<table>
+<thead><tr><th>碼</th><th>名稱</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">400</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/400" target="_blank" rel="noopener">Bad Request</a></td><td>伺服器認為是用戶端的錯（例如語法或訊息格式壞掉），不處理。<span class="fine">本專案：欄位型態不對</span></td></tr>
+<tr><th scope="row">401</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/401" target="_blank" rel="noopener">Unauthorized</a></td><td>用戶端還沒通過身分驗證，驗證後才拿得到。<span class="fine">本專案：會員不存在、密碼錯誤</span></td></tr>
+<tr><th scope="row">402</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/402" target="_blank" rel="noopener">Payment Required</a></td><td>保留給數位付款，很少用，沒有標準做法。</td></tr>
+<tr><th scope="row">403</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/403" target="_blank" rel="noopener">Forbidden</a></td><td>伺服器知道用戶端是誰，但用戶端沒有權限。</td></tr>
+<tr><th scope="row">404</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/404" target="_blank" rel="noopener">Not Found</a></td><td>找不到資源。伺服器也可能用它代替 403，避免透露資源存在。</td></tr>
+<tr><th scope="row">405</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/405" target="_blank" rel="noopener">Method Not Allowed</a></td><td>伺服器認得這個方法，但這個資源不支援。<span class="fine">自動：用 GET 打只寫了 POST 的登入 API</span></td></tr>
+<tr><th scope="row">406</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/406" target="_blank" rel="noopener">Not Acceptable</a></td><td>做完內容協商後，沒有符合用戶端偏好的版本。</td></tr>
+<tr><th scope="row">407</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/407" target="_blank" rel="noopener">Proxy Authentication Required</a></td><td>跟 401 類似，但要求驗證身分的是代理伺服器。</td></tr>
+<tr><th scope="row">408</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/408" target="_blank" rel="noopener">Request Timeout</a></td><td>伺服器要關掉閒置的連線，有時用戶端根本還沒送請求。</td></tr>
+<tr><th scope="row">409</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/409" target="_blank" rel="noopener">Conflict</a></td><td>請求跟伺服器目前的狀態衝突。WebDAV 中用戶端可以解決衝突後重送。</td></tr>
+<tr><th scope="row">410</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/410" target="_blank" rel="noopener">Gone</a></td><td>內容永久刪除、沒有新網址，用戶端應該清掉快取和連結。</td></tr>
+<tr><th scope="row">411</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/411" target="_blank" rel="noopener">Length Required</a></td><td>伺服器要求帶 <code>Content-Length</code> 標頭，請求沒帶。</td></tr>
+<tr><th scope="row">412</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/412" target="_blank" rel="noopener">Precondition Failed</a></td><td>請求標頭裡的前提條件不成立。</td></tr>
+<tr><th scope="row">413</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/413" target="_blank" rel="noopener">Content Too Large</a></td><td>請求內容超過伺服器上限。伺服器可能關閉連線，或回 <code>Retry-After</code>。</td></tr>
+<tr><th scope="row">414</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/414" target="_blank" rel="noopener">URI Too Long</a></td><td>網址超過伺服器願意處理的長度。</td></tr>
+<tr><th scope="row">415</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/415" target="_blank" rel="noopener">Unsupported Media Type</a></td><td>伺服器不支援請求的資料格式。</td></tr>
+<tr><th scope="row">416</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/416" target="_blank" rel="noopener">Range Not Satisfiable</a></td><td><code>Range</code> 標頭要的範圍給不出來，例如超出資源大小。</td></tr>
+<tr><th scope="row">417</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/417" target="_blank" rel="noopener">Expectation Failed</a></td><td>伺服器做不到 <code>Expect</code> 標頭的要求。</td></tr>
+<tr><th scope="row">418</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/418" target="_blank" rel="noopener">I'm a teapot</a></td><td>玩笑代碼：茶壺拒絕煮咖啡。IANA 登記表標示未使用。</td></tr>
+<tr><th scope="row">421</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/421" target="_blank" rel="noopener">Misdirected Request</a></td><td>請求送到了無法回應這個網址（協定加主機）的伺服器。</td></tr>
+<tr><th scope="row">422</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/422" target="_blank" rel="noopener">Unprocessable Content</a></td><td>格式正確，但語意有錯，無法處理。</td></tr>
+<tr><th scope="row">423</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/423" target="_blank" rel="noopener">Locked</a></td><td>要存取的資源被鎖住。</td></tr>
+<tr><th scope="row">424</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/424" target="_blank" rel="noopener">Failed Dependency</a></td><td>WebDAV：前一個請求失敗，這個跟著失敗。</td></tr>
+<tr><th scope="row">425</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425" target="_blank" rel="noopener">Too Early</a></td><td>伺服器不願冒險處理可能被重送（replay）的請求。</td></tr>
+<tr><th scope="row">426</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/426" target="_blank" rel="noopener">Upgrade Required</a></td><td>伺服器拒絕目前的協定，<code>Upgrade</code> 標頭寫明要改用哪個。</td></tr>
+<tr><th scope="row">428</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/428" target="_blank" rel="noopener">Precondition Required</a></td><td>伺服器要求用條件式請求，避免覆蓋別人的修改。</td></tr>
+<tr><th scope="row">429</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429" target="_blank" rel="noopener">Too Many Requests</a></td><td>用戶端在一段時間內請求太多（限流）。</td></tr>
+<tr><th scope="row">431</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/431" target="_blank" rel="noopener">Request Header Fields Too Large</a></td><td>請求標頭太大，縮小後可以重送。</td></tr>
+<tr><th scope="row">451</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/451" target="_blank" rel="noopener">Unavailable For Legal Reasons</a></td><td>因法律因素不能提供，例如被審查的內容。</td></tr>
+</tbody></table>
+<h4>5xx Server error responses（伺服器錯誤）</h4>
+<table>
+<thead><tr><th>碼</th><th>名稱</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">500</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/500" target="_blank" rel="noopener">Internal Server Error</a></td><td>伺服器出錯，而且沒有更精確的 5xx 可用。<span class="fine">本專案：資料庫等意外、發 token 失敗</span></td></tr>
+<tr><th scope="row">501</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/501" target="_blank" rel="noopener">Not Implemented</a></td><td>伺服器不支援這個請求方法。GET 和 HEAD 一定要支援，不能回這個碼。</td></tr>
+<tr><th scope="row">502</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/502" target="_blank" rel="noopener">Bad Gateway</a></td><td>伺服器當閘道時，收到上游的無效回應。</td></tr>
+<tr><th scope="row">503</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/503" target="_blank" rel="noopener">Service Unavailable</a></td><td>伺服器暫時無法處理（維護、過載），應該用 <code>Retry-After</code> 給預計恢復時間。</td></tr>
+<tr><th scope="row">504</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/504" target="_blank" rel="noopener">Gateway Timeout</a></td><td>閘道等不到上游的回應。</td></tr>
+<tr><th scope="row">505</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/505" target="_blank" rel="noopener">HTTP Version Not Supported</a></td><td>伺服器不支援請求用的 HTTP 版本。</td></tr>
+<tr><th scope="row">506</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/506" target="_blank" rel="noopener">Variant Also Negotiates</a></td><td>伺服器設定錯誤：被選到的版本自己又要做內容協商，形成循環。</td></tr>
+<tr><th scope="row">507</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/507" target="_blank" rel="noopener">Insufficient Storage</a></td><td>WebDAV：伺服器存不下完成請求需要的內容。</td></tr>
+<tr><th scope="row">508</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/508" target="_blank" rel="noopener">Loop Detected</a></td><td>WebDAV：處理請求時偵測到無限迴圈。</td></tr>
+<tr><th scope="row">510</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/510" target="_blank" rel="noopener">Not Extended</a></td><td>請求宣告了伺服器不支援的 HTTP 擴充（<a href="https://www.rfc-editor.org/rfc/rfc2774" target="_blank" rel="noopener">RFC 2774</a>）。IANA 標示已廢止。</td></tr>
+<tr><th scope="row">511</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/511" target="_blank" rel="noopener">Network Authentication Required</a></td><td>要先通過驗證才能使用這個網路。</td></tr>
+</tbody></table>
+<p><strong>202 的 <span class="gl-term" data-gl="noncommittal">noncommittal</span>（不做承諾）：</strong>伺服器只表示「收下了」。事情之後可能做，也可能在真正處理時被拒絕，而且 HTTP 沒有辦法事後再補送一次結果的狀態碼。所以規格建議回應內容附上目前狀態和查進度的地方。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.3" target="_blank" rel="noopener">RFC 9110 §15.3.3</a>；MDN 拼成 non-committal）</span></p>
+<img src="../../obsidian-attachment/HTTP狀態碼-MDN-202-Accepted-2026-12-08.png" alt="MDN 202 Accepted 的說明截圖，紅框標出 non-committal" style="max-width:100%;height:auto">
+<p class="fine">MDN「202 Accepted」截圖（2026-12-08），紅框是 non-committal。</p>
+<h4 id="rfc-203">203 Non-Authoritative Information：RFC 9110 原文與翻譯</h4>
+<table data-no-compare>
+<thead><tr><th>英文原文</th><th>中文翻譯</th></tr></thead>
+<tbody>
+<tr><td lang="en">The 203 (Non-Authoritative Information) status code indicates that the request was successful but the enclosed content has been modified from that of the origin server's <a href="https://www.rfc-editor.org/info/rfc9110/#status.200" target="_blank" rel="noopener">200 (OK)</a> response by a transforming proxy (<a href="https://www.rfc-editor.org/info/rfc9110/#message.transformations" target="_blank" rel="noopener">Section 7.7</a>).</td><td>203（Non-Authoritative Information）狀態碼表示：請求成功了，但回應附上的內容已經被轉換代理（transforming proxy）改過，跟原始伺服器的 200（OK）回應不一樣（見第 7.7 節）。</td></tr>
+<tr><td lang="en">This status code allows the proxy to notify recipients when a transformation has been applied, since that knowledge might impact later decisions regarding the content.</td><td>代理做過轉換時，可以用這個狀態碼通知收件人，因為知道這件事，可能影響之後對這份內容的判斷。</td></tr>
+<tr><td lang="en">For example, future cache validation requests for the content might only be applicable along the same request path (through the same proxies).</td><td>例如：之後針對這份內容的快取驗證請求，可能只有走同一條請求路徑（經過同一批代理）才適用。</td></tr>
+</tbody></table>
+<p>同一節的下一段：203 回應可以啟發式快取（heuristically cacheable），除非方法定義或明確的快取控制另有規定。<span class="fine">（<a href="https://www.rfc-editor.org/info/rfc9110/#section-15.3.4" target="_blank" rel="noopener">RFC 9110 §15.3.4</a>，Internet Standard，2022-06）</span></p>
+<p class="fine">MDN 狀態碼總表的 203 段落仍是舊定義（出自已作廢的 <a href="https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html" target="_blank" rel="noopener">RFC 2616</a>），以 RFC 9110 為準。</p>
+<p>next-one 專案的 <code>lib/http-status.js</code> 把這些碼寫成常數表（另含 104），程式裡寫 <code>HTTP_STATUS.ACCEPTED</code> 就是 <code>202</code>。</p>
+
+<h4 id="origin-server">origin server：RFC 9110 定義的伺服器角色</h4>
+<p class="bridge">遇到的問題：上面 203 的 RFC 原文寫到 origin server，中文翻成「原始伺服器」（RFC 沒有中文，這是本筆記的譯名），但沒有說它和一般的 server、代理差在哪裡。這一段先回答它是什麼，再對照 RFC 9110 第 3 章裡相鄰的角色。</p>
+<p><strong>origin server 是能為某個目標資源產生權威回應的程式。</strong><span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.6" target="_blank" rel="noopener">RFC 9110 §3.6</a>）</span>白話解讀（不是 RFC 原句）：目標資源（target resource）就是請求要找的那個網址；對這個網址，以它的回答為準的那一台，就是 origin server。</p>
+<table>
+<thead><tr><th>角色</th><th>本篇翻譯（RFC 沒有中文）</th><th>RFC 9110 的關鍵詞（英文）</th><th>節</th></tr></thead>
+<tbody>
+<tr><th scope="row">client（用戶端）</th><td>主動連到伺服器、送出 HTTP 請求的程式</td><td lang="en">establishes a connection to a server</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">§3.3</a></td></tr>
+<tr><th scope="row">server（伺服器）</th><td>接受連線，用 HTTP 回應處理請求的程式</td><td lang="en">accepts connections in order to service HTTP requests</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.3" target="_blank" rel="noopener">§3.3</a></td></tr>
+<tr><th scope="row">user agent（使用者代理）</th><td>發起請求的各種用戶端程式</td><td lang="en">client programs that initiate a request</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.5" target="_blank" rel="noopener">§3.5</a></td></tr>
+<tr><th scope="row">origin server（原始伺服器）</th><td>能為某個目標資源產生權威回應的程式</td><td lang="en">originate authoritative responses for a given target resource</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.6" target="_blank" rel="noopener">§3.6</a></td></tr>
+<tr><th scope="row">gateway（閘道，又稱 reverse proxy）</th><td>對外連線時扮演 origin server，把收到的請求翻譯後轉進內部</td><td lang="en">acts as an origin server for the outbound connection</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.7" target="_blank" rel="noopener">§3.7</a></td></tr>
+</tbody></table>
+<p>同一個程式可以不只一種角色：<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.7" target="_blank" rel="noopener">§3.7</a> 寫到，單一中介（intermediary）可能依每個請求的性質，切換成 origin server、proxy、gateway 或 tunnel。⚠️ 本篇讀到的第 3 章沒有一句直接說「origin server 和 proxy 有什麼差別」；§3.7 把中介分成 proxy、gateway、tunnel 三種，origin server 不在這份清單裡，所以本篇把兩者分開講，是依此推得。</p>
+<p class="qa-q">常見疑問：origin server 就是「後端」嗎？</p>
+<p><strong>多半會指到同一支程式，但兩個詞的判斷方式不同：「後端」看程式在系統的哪一層，origin server 看程式對某個網址是不是產生權威回應的那一台。</strong>RFC 9110 逐字讀取的範圍（第 1～3 章與 §4.1 開頭）沒有出現 backend、back-end、back end、application server、database 這幾個詞，所以「origin server＝後端」不是 RFC 的說法，而是本篇對照後的理解。</p>
+<table>
+<thead><tr><th>情況</th><th>瀏覽器（user agent）眼中的 origin server</th><th>RFC 9110 依據</th></tr></thead>
+<tbody>
+<tr><th scope="row">直接連到應用程式（例如本機開發）</th><td>產生回應的那支應用程式<span class="in">這和一般說的「後端」重疊</span></td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.6" target="_blank" rel="noopener">§3.6</a>（套用定義）</td></tr>
+<tr><th scope="row">前面有 gateway（reverse proxy）</th><td>gateway：它對外連線時扮演 origin server，再把請求朝 inbound 轉進去<span class="in">inbound 的意思是朝 origin server 的方向</span><span class="in">outbound 的意思是朝 user agent 的方向</span></td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.7" target="_blank" rel="noopener">§3.7</a></td></tr>
+<tr><th scope="row">RFC 舉的 origin server 例子</th><td>最常見的是大型公開網站，也包含家用自動化裝置、網路設備、交通攝影機、影音隨選平台等<span class="in">所以它不限於「某個網站的後端」</span></td><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.6" target="_blank" rel="noopener">§3.6</a>（依讀取結果轉述，非逐字引用）</td></tr>
+</tbody></table>
+<p>⚠️ 「gateway 背後的應用程式也算 origin server」是依「inbound＝朝 origin server 的方向」推得，§3.7 讀到的範圍沒有逐字這樣寫。</p>
+<p class="qa-q">常見疑問：「後端」是哪幾層？API 層、DB 層、第 6 與第 7 層、server.config.js 各是什麼？</p>
+<p class="bridge">遇到的問題：上一題說「後端」看程式在系統的哪一層，但「哪一層」沒有講明。這個專案的註冊流程已經把程式編成第 1～7 層（見本篇 await 鏈的表），可以直接對照。</p>
+<p><strong>後端是這條鏈上在 Next.js 伺服器執行的部分：第 6 層（API 層，<code>route.js</code>）和第 7 層（服務層，<code>user.service.js</code>，由它呼叫 Prisma 寫進資料庫）。</strong>第 1～5 層在瀏覽器執行，屬於前端。這個「第 N 層」是 await 鏈的呼叫順序，由本篇編號，不是標準。</p>
+<table>
+<thead><tr><th>項目</th><th>在 await 鏈上的位置</th><th>算不算後端</th><th>做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>app/(api)/api/users/route.js</code></th><td>第 6 層，Next.js 伺服器</td><td>算，API 層</td><td>讀出 body，呼叫 <code>createUser</code>，再用 <code>successResponse</code> 或 <code>errorResponse</code> 回 JSON</td></tr>
+<tr><th scope="row"><code>services/user.service.js</code> 的 <code>createUser</code></th><td>第 7 層，Next.js 伺服器</td><td>算，服務層</td><td>查 email 是否重複、bcrypt 雜湊密碼、用 Prisma 寫進資料庫；檔案開頭 <code>import prisma</code>，呼叫資料庫的是這一層</td></tr>
+<tr><th scope="row">資料庫（Prisma 連到的那一個）</th><td>第 7 層呼叫出去的對象，本篇沒有編號</td><td>算，資料層</td><td>不處理 HTTP，所以不是 origin server（⚠️ 套用 §3.6 的定義，不是 RFC 原句）</td></tr>
+<tr><th scope="row"><code>config/server.config.js</code></th><td>不在這條鏈上</td><td>不是一層，是設定檔</td><td>匯出 <code>serverConfig</code>，內有 logger、nextUrl、domain、smtp、ironSession、jwt、otp、lineLogin、linePay 的設定；直接 import 它的有 <code>lib/iron-session.js</code>、<code>lib/jwt-session.js</code>、<code>lib/mail.js</code>、<code>lib/otp.js</code>、<code>services/auth.service.js</code>、<code>services/line-pay.service.js</code>；註冊路徑的 <code>route.js</code> 與 <code>user.service.js</code> 都沒有 import 它</td></tr>
+<tr><th scope="row"><span class="gl-term" data-gl="OSI">OSI</span> 的第 6、7 層</th><td>另一套編號，和 await 鏈無關</td><td>不是</td><td>6＝Presentation Layer，7＝Application Layer<span class="fine">（ITU-T X.200 §6.1.2）</span>；X.200 把「資料庫管理系統的伺服器」舉為 application process 的例子<span class="fine">（§4.2.4）</span>，application process 透過第 7 層取用通訊功能，所以資料庫在第 7 層之上，不是第 7 層本身；網際網路的 Application Layer 把 OSI 最上面兩層的功能合在一起<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc1122#section-1.1.3" target="_blank" rel="noopener">RFC 1122 §1.1.3</a>）</span></td></tr>
+</tbody></table>
+<p>三層式架構（<span class="gl-term" data-gl="three-tier architecture">three-tier architecture</span>）的原文分法是 <span lang="en">presentation tier、optional middle tier、database tier</span>，並說 layer 是邏輯分工、tier 是實際分開的機器<span class="fine">（<a href="https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/n-tier" target="_blank" rel="noopener">Microsoft Learn N-tier</a>）</span>。本篇的對應：第 1～5 層 ≈ presentation，第 6、7 層 ≈ middle，資料庫 ≈ database。⚠️ 這個對應是本篇推得；Microsoft 該頁整頁只出現一次 front end，沒有 back end，所以「後端＝第 6、7 層加資料庫」沒有標準或官方定義，是本篇的歸類。</p>
+<p>兩個詞重疊與不重疊的地方：第 6、7 層既是後端，也是產生 <code>/api/users</code> 回應的 origin server 的一部分；資料庫屬於後端，但不處理 HTTP，所以不是 origin server。</p>
+
+<table>
+<thead><tr><th>出現在哪裡</th><th>origin server 指的是誰</th></tr></thead>
+<tbody>
+<tr><th scope="row">203 的 RFC 原文（上方）</th><td>產生原本那份 200（OK）回應的那一台；transforming proxy 在中途改過內容，所以改回 203，不回 200</td></tr>
+<tr><th scope="row">實驗程式 <code>fetch-標頭先到內容後到-demo.mjs</code></th><td>自己產生 <code>/slow</code> 回應的那支 Node 伺服器<span class="in">⚠️ 這是套用 §3.6 的定義，不是 RFC 原句</span></td></tr>
+<tr><th scope="row"><span class="gl-term" data-gl="origin-form">origin-form</span>（請求目標的寫法）</th><td>用戶端直接連到的那一台；請求行只寫路徑與查詢字串，網域放在 Host 標頭<span class="in">詳見字典條目（RFC 9112 §3.2.1）</span></td></tr>
+</tbody></table>
+
+<h2>3. Request.url 與 Service Worker</h2>
+<p class="bridge">遇到的問題：伺服器程式裡的 <code>req.url</code> 和 Fetch API 的 <code>Request.url</code> 名字幾乎一樣，內容卻不同：前者只有路徑，後者是完整網址。這一節先分清楚兩者，再說明相對網址怎麼補成絕對網址、<code>url</code> 以外還有哪些屬性，以及 Service Worker 為什麼常用到 <code>url</code>。</p>
+
+<h3 id="req-url">a. 兩個長得一樣的 req.url</h3>
+<p class="bridge">demo 裡的 <code>req.url</code>，跟下面要比較的 <code>Request.url</code> 名字相同、東西不同，很容易搞混，先分清楚。</p>
+<table>
+<thead><tr><th>比較</th><th>Node 伺服器的 req.url</th><th>Fetch API 的 Request.url</th></tr></thead>
+<tbody>
+<tr><th scope="row">屬於什麼物件</th><td><code>http.IncomingMessage</code>（Node 伺服器收到的請求）</td><td><code>Request</code>（Web 標準；瀏覽器、Service Worker、Node 18 以上都有）</td></tr>
+<tr><th scope="row">內容長怎樣</th><td>只有請求行裡的路徑與查詢字串，例如 <code>/status?name=ryan</code></td><td><strong>完整的絕對網址</strong>，例如 <code>https://example.com/api/users?id=1</code></td></tr>
+<tr><th scope="row">誰在用</th><td>自己寫的 Node 後端（demo 用 <code>req.url === '/slow'</code> 分路由）</td><td>瀏覽器的 fetch、Service Worker 的 <code>event.request</code></td></tr>
+<tr><th scope="row">官方說明</th><td>Node：只含實際 HTTP 請求裡的 URL</td><td>MDN：唯讀字串，值是請求的 URL</td></tr>
+</tbody></table>
+
+<p class="bridge">遇到的問題：同一個 POST，用戶端 <code>Request</code> 的網址是完整的，伺服器的 <code>req.url</code> 卻只有 <code>/echo</code>，網域去哪了？上面那張表只說兩者長得不同，這裡用 demo 的實驗 10，把同一個請求在三個地方的樣子並排列出。</p>
+<table>
+<thead><tr><th>階段</th><th>誰看到</th><th>網址在哪裡</th><th>實驗 10 的輸出</th></tr></thead>
+<tbody>
+<tr><th scope="row">a. 送出前</th><td>用戶端程式。<code>new Request(…)</code> 建出的物件，類別是 <code>Request</code></td><td><code>rq.url</code> 是完整網址：有 <code>http://</code>、網域與埠號、路徑</td><td><code>url=http://127.0.0.1:59941/echo</code></td></tr>
+<tr><th scope="row">b. 線上</th><td>網路連線上傳送的內容，整段都是文字（見下方輸出）</td><td>第一行（請求行）只有路徑 <code>/echo</code>；網域與埠號改寫在 <code>host:</code> 那一行</td><td><code>POST /echo HTTP/1.1</code> 與 <code>host: 127.0.0.1:60774</code></td></tr>
+<tr><th scope="row">c. 伺服器收到後</th><td>demo 的 <code>(req, res)</code> 裡的 <code>req</code>，類別是 <code>IncomingMessage</code></td><td><code>req.url</code> 只有路徑；網域與埠號在 <code>req.headers.host</code></td><td><code>url=/echo</code>、<code>host=127.0.0.1:59941</code></td></tr>
+</tbody></table>
+<p>b 用的是另一個臨時 TCP 伺服器，埠號由系統另外挑，所以和 a、c 的埠號不同。要看的是網域寫在哪一行，不是埠號。</p>
+<pre class="out">用戶端的 Request：method=POST url=http://127.0.0.1:59941/echo content-type=application/json
+伺服器的 req（IncomingMessage）：method=POST url=/echo host=127.0.0.1:59941 content-type=application/json body={"name":"Abby"}
+線上實際送的文字（HTTP 的 \r\n 換行，這裡轉成一般換行方便看）：
+POST /echo HTTP/1.1
+host: 127.0.0.1:60774
+connection: keep-alive
+Content-Type: application/json
+accept: */*
+accept-language: *
+sec-fetch-mode: cors
+user-agent: node
+accept-encoding: gzip, deflate
+content-length: 15
+
+{"name":"Abby"}</pre>
+<table>
+<thead><tr><th>HTTP/1.1 訊息的段落</th><th>上面實測的文字</th><th>是什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 請求行</th><td><code>POST /echo HTTP/1.1</code></td><td>方法、請求目標（只有路徑）、HTTP 版本，三段用空格隔開</td></tr>
+<tr><th scope="row">2. 標頭</th><td><code>host: …</code>、<code>Content-Type: application/json</code>、<code>content-length: 15</code> 等</td><td>每行是「名稱: 值」。<code>Content-Type</code> 只是其中一行，用來說明第 4 段內容的類型</td></tr>
+<tr><th scope="row">3. 空行</th><td>（空白的一行）</td><td>分隔標頭與內容</td></tr>
+<tr><th scope="row">4. 內容（body）</th><td><code>{"name":"Abby"}</code></td><td>這一段才是 JSON 文字。共 15 個字元，和標頭的 <code>content-length: 15</code> 對得上（實測）</td></tr>
+</tbody></table>
+<p>段落的順序（請求行、標頭、空行、內容）見 <a href="https://www.rfc-editor.org/rfc/rfc9112#section-2.1" target="_blank" rel="noopener">RFC 9112 §2.1</a>。</p>
+<p class="bridge">上面三處的實測，剛好回答下面五個疑問：</p>
+<table class="qa-table">
+<thead><tr><th>疑問</th><th>答案</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 為什麼 Node 的 <code>IncomingMessage.url</code> 只有路徑、不含網域？</th><td><strong>Node 沒有把網域砍掉。</strong>HTTP/1.1 的用戶端直接連源伺服器時，請求行本來就只寫路徑與查詢字串（<a href="https://www.rfc-editor.org/rfc/rfc9112#section-3.2.1" target="_blank" rel="noopener">RFC 9112 §3.2.1</a>，稱為 origin-form），網域另外放在 Host 標頭。<code>req.url</code> 只是照實列出請求行裡的那一段。要完整網址得自己用 Host 標頭組；Node 文件提醒這個值要先驗證，因為用戶端可以送自訂的 Host 標頭</td><td class="fine">RFC 9112 §3.2.1；Node http 文件 message.url；實驗 10 的 c</td></tr>
+<tr><th scope="row">2. 同一個檔案裡，fetch 建立的 Request 有包含網域嗎？</th><td><strong>有。</strong><code>Request.url</code> 一律是完整網址（實驗 10 的 a）。只給路徑時：Node 裡 <code>new Request('/echo')</code> 丟 <code>TypeError: Failed to parse URL from /echo</code>；瀏覽器裡則拿頁面網址當基底補成完整網址（在以 <code>file://</code> 開啟的頁面執行同一行，得到 <code>file:///C:/echo</code>）</td><td class="fine">Fetch 規格 §5.4 建構函式步驟 3、5.1、5.2（拿 API base URL 解析 input，失敗丟 TypeError）；node -e 與瀏覽器實測 2026-12-15</td></tr>
+<tr><th scope="row">3. 「純文字的 HTTP 訊息」是指 application/json 嗎？</th><td><strong>不是。</strong>HTTP/1.1 的整則訊息（請求行、標頭、空行、內容）都是可讀的文字；MDN 說 HTTP/2 起才改用二進位框架。<code>application/json</code> 只是其中一行標頭 <code>Content-Type</code> 的值，說明內容那一段是 JSON；<code>{"name":"Abby"}</code> 才是 JSON 文字</td><td class="fine">MDN HTTP messages（2026-07-28）；RFC 9112 §2.1</td></tr>
+<tr><th scope="row">4. Content-Type 有分類，伺服器會依它自動讀內容嗎？</th><td><strong><code>Content-Type</code> 寫的是內容的媒體類型（MIME type），只描述內容那一段。</strong>demo 的 <code>/echo</code> 沒有依它分流：http 模組交給 demo 的是一塊一塊的資料，demo 把它們接成字串原樣回傳，沒有 parse。怎麼讀內容由伺服器程式決定；MDN 提到，嚴格的伺服器可以對不支援的類型回 415</td><td class="fine">MDN Content-Type（2026-03-08）；demo 的 /echo 程式</td></tr>
+<tr><th scope="row">5. 「伺服器把文字 parse 成 req」，這個 req 就是前端用的 fetch 嗎？</th><td><strong>不是。</strong><code>fetch</code> 是用戶端呼叫的函式，<code>Request</code> 是 Fetch API 的物件，兩者在用戶端。伺服器 demo 的 <code>req</code> 是 Node 的 <code>IncomingMessage</code>（實驗 10 印出類別名稱），它的 <code>method</code>、<code>url</code>、<code>headers.host</code>、<code>headers['content-type']</code> 和線上那段文字逐項對得上。Next.js 的 route.js 又不同：參數是 <code>NextRequest</code>，Next.js 文件說它擴充了 Web Request API</td><td class="fine">實驗 10；Next.js route.js 文件（lastUpdated 2026-12-15）</td></tr>
+</tbody></table>
+
+<h3>b. 相對網址怎麼變成絕對網址</h3>
+<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a> 說它是唯讀屬性，值是請求的 URL 字串。相對網址（例如同資料夾的圖片檔名）會被解析成完整絕對網址，瀏覽器實測如下：</p>
+<table>
+<thead><tr><th>在這個頁面執行</th><th>頁面網址</th><th>new Request(...).url 的結果</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>new Request('flowers.jpg')</code></th><td>https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API</td><td>https://developer.mozilla.org/en-US/docs/Web/API/flowers.jpg（接在同一層資料夾）</td></tr>
+<tr><th scope="row"><code>new Request('/api/users?id=1')</code></th><td>同上</td><td>https://developer.mozilla.org/api/users?id=1（從網站根開始）</td></tr>
+<tr><th scope="row"><code>new Request('flowers.jpg')</code>（Node）</th><td>沒有「目前頁面」</td><td>丟出 <code>TypeError: Failed to parse URL</code>，因為沒有基準網址可以補</td></tr>
+</tbody></table>
+<p>所以「補成絕對網址」的規則是：<strong>拿當前頁面的網址當基準（base URL），再把給定的相對網址接上去</strong>。沒有基準（Node）就補不了。對 <code>url</code> 賦值沒有作用（實測：賦值後 url 沒變），因為它只有 getter、沒有 setter。</p>
+
+<h3>c. url 是唯一功能嗎</h3>
+<p><strong>不是。<code>url</code> 只回答「這個請求要去哪」。</strong>同一個 Request 物件上還有別的資訊（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Request" target="_blank" rel="noopener">MDN Request</a> 的 Instance properties 列有這幾個屬性）：</p>
+<table>
+<thead><tr><th>屬性</th><th>回答什麼問題</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>url</code></th><td>要去哪（絕對網址）</td></tr>
+<tr><th scope="row"><code>method</code></th><td>用什麼方法（GET、POST…）</td></tr>
+<tr><th scope="row"><code>headers</code></th><td>帶了哪些標頭</td></tr>
+<tr><th scope="row"><code>destination</code></th><td>所請求內容的類型（MDN：a string describing the type of content being requested）</td></tr>
+<tr><th scope="row"><code>mode</code></th><td>請求的模式，例如 cors、no-cors、same-origin、navigate</td></tr>
+</tbody></table>
+
+<h3>d. 為什麼 Service Worker 裡常看到它</h3>
+<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN</a> 把 Service Worker 描述成「坐在網頁應用、瀏覽器與網路之間的代理伺服器」，可以攔截並修改導覽與資源請求。攔到每一個請求時，它要先判斷「這是哪個請求」才知道怎麼處理，判斷的依據就是 <code>request.url</code>。</p>
+<table>
+<thead><tr><th>項目</th><th>MDN 的說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">它是什麼</th><td>事件驅動的 worker，註冊在某個 origin 與路徑上，是一支 JavaScript 檔</td></tr>
+<tr><th scope="row">生命週期</th><td>下載（Download）→ 安裝（Install）→ 啟用（Activate）；安裝時常拿來預先快取離線要用的檔案，啟用時常拿來清掉舊快取</td></tr>
+<tr><th scope="row">跑在哪</th><td>worker 環境，沒有 DOM，跟主程式不同執行緒；不能用同步 XHR 與 Web Storage</td></tr>
+<tr><th scope="row">使用條件</th><td>只能在安全環境（HTTPS；本機開發的 http://localhost 也算）</td></tr>
+<tr><th scope="row">怎麼攔請求</th><td>監聽 <code>FetchEvent</code>，可以用任何方式修改回應</td></tr>
+</tbody></table>
+
+<pre><code class="language-javascript">// sw.js：Service Worker 本體（示範用；本專案 next-one 目前沒有使用 Service Worker）
+// 監聽 'fetch' 事件：這個網站發出的每一個請求，都會先經過這裡
+self.addEventListener('fetch', (event) => {
+  const req = event.request // event.request 是一個 Request 物件，也就是上面比較的 Request
+  const url = new URL(req.url) // req.url 是絕對網址字串；包成 URL 物件才方便取出路徑
+
+  // 只處理同一個網站的請求，別人家的 API 不管
+  if (url.origin !== self.location.origin) return // self.location 是這支 sw.js 所在位置，origin 是「協定＋網域＋埠」
+
+  // 路徑以 /api/ 開頭的請求：不要快取，直接走網路
+  if (url.pathname.startsWith('/api/')) return // 直接 return＝不攔截，交給瀏覽器照常處理
+
+  // 其他（圖片、CSS、JS…）：先找快取，沒有再上網拿
+  event.respondWith(
+    caches.match(req).then((cached) => cached || fetch(req)) // 有快取就回快取；沒有就用 fetch 真的去拿
+  )
+})</code></pre>
+<p>這段程式的白話：Service Worker 像大樓門口的警衛，每個人進出（每個請求）都先經過他。他看 <code>req.url</code> 決定「API 請求放行、圖片先看倉庫有沒有」。所以在 Service Worker 與「攔截請求」的文章裡，<code>req.url</code> 幾乎每段程式都會出現。</p>
+<p>事件循環的基本觀念見 [[事件循環-Event-Loop-微任務與巨任務]]。</p>
+
+<h2>4. 實驗程式：為什麼要自己寫 /slow、/missing</h2>
+<p class="bridge">第 1、2 節的結論要用實驗驗證。所以要造一個「想要什麼回應就給什麼回應」的測試伺服器，每個路徑對應一個要證明的行為。</p>
+<table>
+<thead><tr><th>路徑</th><th>伺服器故意做什麼</th><th>要證明什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">/slow</th><td>先送標頭（200）並立刻送出，等 3 秒才送內容</td><td>標頭和內容是兩個時間點：<code>await fetch()</code> 在約 60ms 就繼續，<code>await res.text()</code> 要等到約 3 秒</td></tr>
+<tr><th scope="row">/slow-noflush</th><td>跟 /slow 一樣等 3 秒，但故意不呼叫 <code>res.flushHeaders()</code></td><td>實驗 11 用它對照：沒有 flushHeaders 時，標頭還會不會先到</td></tr>
+<tr><th scope="row">/missing</th><td>回 404</td><td>伺服器有回話就算 fulfilled，404 不會 reject，只是 <code>ok</code> 是 false</td></tr>
+<tr><th scope="row">/redirect</th><td>回 302，Location 指到 /slow</td><td>3xx 的 <code>ok</code> 是 false，而且 fetch 預設會自動跟轉址</td></tr>
+<tr><th scope="row">/register</th><td>等 300 毫秒後回 200，內容是 <code>{"status":"success"}</code></td><td>模擬專案的 <code>POST /api/users</code>：HTTP 狀態碼是 200，「success」寫在內容裡。實驗 9 用它證明 <code>res.status</code> 不會是 <code>'success'</code>。這個路徑只存在於 demo 自己造的測試伺服器（demo 裡的 <code>req.url === '/register'</code> 分支），跑完就關掉；它不是 next-one 的前端頁面，也不是 next-one 的 API 路由（真正的是 <code>app/(api)/api/users/route.js</code>）</td></tr>
+<tr><th scope="row">埠 1（沒人在聽）</th><td>根本沒有伺服器</td><td>只有連不上才 reject</td></tr>
+</tbody></table>
+<p>真實世界的伺服器不會剛好在你要的時刻慢三秒、剛好回 404，所以實驗要自己造。這是做實驗的通用手法：<strong>把變因控制在你手上</strong>。</p>
+
+<h3>/slow 為什麼標頭先到？res.flushHeaders() 與實驗 11</h3>
+<p class="bridge">遇到的問題：demo 第 24 行寫了 <code>res.flushHeaders()</code>，它是不是標頭先到的原因，要用程式碼確認。做法是拿掉它（<code>/slow-noflush</code> 路徑），看標頭還會不會先到。</p>
+<p><b><code>flushHeaders()</code>：不等內容，先把標頭送出去。</b></p>
+<table>
+<thead><tr><th>項目</th><th>平常（沒呼叫）</th><th>呼叫 <code>flushHeaders()</code></th></tr></thead>
+<tbody>
+<tr><th scope="row">標頭什麼時候送：</th><td>先暫存<span class="in">等 <code>end()</code> 被呼叫，或第一塊內容寫出</span></td><td>立刻送</td></tr>
+<tr><th scope="row">跟內容的關係：</th><td>一起送<span class="in">嘗試把標頭與內容塞進同一個 TCP 封包</span></td><td>不一起<span class="in">跳過這個優化，訊息立刻開始送出</span></td></tr>
+</tbody></table>
+<p class="fine">（Node.js http 文件 v26.15.0，規則寫在 <code>outgoingMessage.flushHeaders()</code> 的條目，Added in v1.6.0；<code>response.flushHeaders()</code>（demo 用的）與 <code>request.flushHeaders()</code> 也各有條目）</p>
+<p class="qa-q">flushHeaders() 跟 RFC 9110 有關係嗎？</p>
+<p><strong>間接有關：RFC 9110 規定訊息裡「標頭在前、內容在後」，也預期訊息會邊收邊處理；flushHeaders() 是 Node 的 API，決定標頭什麼時候上線。RFC 9110 裡沒有 flush 這個字。</strong></p>
+<div class="duo">
+<div class="duo-head"><div>RFC 9110（HTTP 語意）</div><div>Node 的 flushHeaders()</div></div>
+<div class="duo-row"><div class="duo-label">管什麼：</div>
+<div class="duo-cell" data-side="RFC 9110"><ul><li>訊息由哪幾段組成、順序是什麼<ul><li>先送控制資料，再送標頭區段，內容在標頭之後，最後可能接 trailer <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-6" target="_blank" rel="noopener">§6</a>）</span></li></ul></li></ul></div>
+<div class="duo-cell" data-side="flushHeaders()"><ul><li>Node 什麼時候把已經寫好的標頭真的送上網路<ul><li>平常先暫存，呼叫後立刻送 <span class="fine">（Node.js http 文件）</span></li></ul></li></ul></div></div>
+<div class="duo-row"><div class="duo-label">和「標頭先到」的關係：</div>
+<div class="duo-cell" data-side="RFC 9110"><ul><li>允許標頭先到<ul><li>原文：Messages are expected to be processed as a stream <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-6" target="_blank" rel="noopener">§6</a>）</span></li><li>標頭描述的是「收到內容之前要先知道的事」 <span class="fine">（§6）</span></li></ul></li></ul></div>
+<div class="duo-cell" data-side="flushHeaders()"><ul><li>讓標頭真的先到<ul><li>實驗 11：拿掉它，標頭和內容同一批、約 3 秒才到</li></ul></li></ul></div></div>
+<div class="duo-row"><div class="duo-label">內容長度還不知道時：</div>
+<div class="duo-cell duo-both"><ul><li>這是 HTTP/1.1 的線上格式，規定在 <a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1" target="_blank" rel="noopener">RFC 9112</a>，不在 RFC 9110<ul><li>chunked 編碼讓「不知道總長度的內容」切成一段段有長度的區塊送出 <span class="fine">（RFC 9112 §7.1）</span></li><li>回應沒有 Content-Length 也沒有 Transfer-Encoding 時，內容長度看伺服器關閉連線前收到多少 bytes <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9112#section-6.3" target="_blank" rel="noopener">RFC 9112 §6.3</a>）</span></li><li>⚠️ /slow 那次實際用的是哪一種，本篇沒有查證</li></ul></li></ul></div></div>
+</div>
+<p>⚠️ 文件沒說清楚的地方：<code>response.writeHead()</code> 的條目說，沒有先呼叫 <code>setHeader</code> 時，它會把標頭值直接寫到網路通道，不在內部暫存。但文件沒有說 <code>writeHead</code> 會跳過上面那個暫存。所以 demo 的 <code>/slow</code> 到底靠哪一個，要靠實驗。</p>
+<table>
+<thead><tr><th>量測</th><th>有 flushHeaders（<code>/slow</code>）</th><th>沒有（<code>/slow-noflush</code>）</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>await fetch</code> 醒來：</th><td>16ms</td><td>3012ms</td></tr>
+<tr><th scope="row">線上第一批：</th><td>15ms 到，144 位元組<span class="in">有標頭（<code>HTTP/1.1 200 OK</code>），沒有內容</span></td><td>3025ms 到，173 位元組<span class="in">標頭與內容在同一批</span></td></tr>
+<tr><th scope="row">線上第二批：</th><td>3025ms 到，29 位元組<span class="in">沒有標頭，有內容</span></td><td>沒有，只有一批</td></tr>
+</tbody></table>
+<p class="fine">（線上第一批、第二批是用原始 TCP 連線 <code>net.connect</code> 量的，不經過 fetch）</p>
+<p>這是 demo 的實驗 11（Node v24.14.0，2026-12-15 實測，毫秒數每次不同）。看法是：拿掉 <code>res.flushHeaders()</code> 後，標頭和內容在同一批、約 3 秒才到，<code>await fetch</code> 也要等到 3 秒才醒來。所以「標頭先到、內容後到」在這支 demo 裡是伺服器的 <code>flushHeaders()</code> 造成的，不是 fetch 的特性；fetch 只是標頭一到，那個 Promise 就變成 fulfilled。</p>
+<p>⚠️ 兩點要注意。a. 文件對 <code>writeHead</code> 的字面說法（直接寫到網路通道）與這次實測不同：只呼叫 <code>writeHead</code>、沒有 <code>flushHeaders</code>，標頭並沒有立刻上線。我沒有查證 Node 內部為什麼，只記錄實測結果。b. 文件說 Node 會「嘗試」把標頭與內容塞進同一個 TCP 封包，這個實驗收到的是「同一批 data 事件」，data 事件不等於 TCP 封包，所以沒有證明封包的數量。</p>
+
+<h3>這支 demo 怎麼執行？要放在前端或後端專案裡嗎</h3>
+<p class="bridge">遇到的問題：demo 放在筆記資料夾裡，旁邊沒有前端或後端專案，看起來不知道怎麼啟動。答案是它不需要專案：demo 自己用 Node 內建的 <code>node:http</code> 造伺服器、用 Node 內建的 <code>fetch</code> 當用戶端，一支檔案同時扮演前後端，沒有任何要 <code>npm install</code> 的套件。</p>
+<table>
+<thead><tr><th>問題</th><th>怎麼做</th><th>依據</th></tr></thead>
+<tbody>
+<tr><th scope="row">執行指令</th><td>在 PowerShell 或 VS Code 的終端機輸入 <code>node "C:\coding\futuresign\Abby-notes\frontend-docs\web-platform\fetch-標頭先到內容後到-demo.mjs"</code>。路徑有中文與連字號，用雙引號包起來；也可以先 <code>cd</code> 到 web-platform 資料夾，再輸入 <code>node fetch-標頭先到內容後到-demo.mjs</code></td><td>2026-12-09 在這台電腦實跑，印出實驗 1～9 的結果</td></tr>
+<tr><th scope="row">要先 npm install 嗎</th><td>不用。demo 只 <code>import</code> 內建的 <code>node:http</code>；<code>fetch</code>、<code>Request</code> 是 Node 的全域物件</td><td>Node 文件：全域 fetch 在 v17.5.0 加入，v18.0.0 起不用加 <code>--experimental-fetch</code> 旗標，v21.0.0 起不再標為實驗性</td></tr>
+<tr><th scope="row">需要 package.json 嗎</th><td>不需要。副檔名 <code>.mjs</code> 代表一定當成 ES 模組，所以可以寫 <code>import</code>。這台電腦上 demo 往上四層資料夾（web-platform、frontend-docs、vault 根目錄、futuresign）都沒有 package.json，實跑仍成功</td><td>Node 文件：副檔名 <code>.mjs</code> 的檔案，不管最近的 package.json 寫什麼，一律載入成 ES 模組；沒有 package.json 的實跑是本機驗證</td></tr>
+<tr><th scope="row">要先開伺服器、佔用埠號嗎</th><td>不用。demo 用 <code>server.listen(0, '127.0.0.1', done)</code> 請作業系統挑一個沒人用的埠，最後 <code>server.close()</code> 自己關掉，所以不會跟 next-one 的 3001 衝突</td><td>見下面 listen 的那張表</td></tr>
+<tr><th scope="row">Node 要幾版</th><td>Node 18 以上，不必加旗標。這台電腦是 v24.14.0</td><td>Node 文件同上；版本用 <code>node --version</code> 查，2026-12-15</td></tr>
+</tbody></table>
+<p>要放在哪裡：不必搬。demo 跟筆記放同一個資料夾，是這個 vault 的慣例，筆記標頭與來源表也都寫著「同資料夾」，搬走這些指向會失效。也不建議放進 <code>next-one-main</code>：那是要部署的專案，這支實驗程式不屬於它。想用 F5 單步看，可以用 next-one-main 的 <code>launch.json</code> 裡「Node: 執行目前這個檔案」（設定是 <code>"program": "${file}"</code>，也就是編輯器目前開著的檔案）；⚠️ 那個設定是給專案內獨立腳本用的，拿它跑 vault 裡的檔案沒有實測。</p>
+
+<h2>5. 自我測驗</h2>
+<div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
+<h3>填空</h3>
+<div id="fills"></div>
+<h3>是非</h3>
+<div id="tf"></div>
+<h3>申論（寫完再看參考答案）</h3>
+<div id="essay"></div>
+
+<details class="fold fold-ext toc-skip" id="extension">
+<summary>延伸：本專案的註冊流程與偵錯，以及 Node 伺服器細節</summary>
+<p class="bridge">以下是從主線延伸出來的細節：專案裡的註冊請求怎麼一路 await、斷點怎麼下、fetcher 與 fetch 的差別，以及 demo 的 Node 程式碼逐行補充。它們不影響第 1～4 節的結論，所以預設收合，也不列在左側大綱。</p>
+<h3 id="register-path">註冊請求從前端到後端的完整路徑（app/user/register/page.js）</h3>
+<p>上面的表格以 combination/page.js 為例。另一支註冊頁 <code>app/user/register/page.js</code> 的 <code>handleSubmit</code> 也呼叫同一個 <code>register</code>，從第 2 層開始走的是同一條路。下表把瀏覽器端的 5 層和伺服器端的 2 層排在一起（行號查證於 2026-12-09，專案 commit 之後的版本；SWR 寫原始 2.3.6 的行號）。</p>
+<table>
+<thead><tr><th>層</th><th>在哪裡執行</th><th>檔案與行號</th><th>這一層做什麼</th><th>有沒有 await</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>瀏覽器</td><td>app/user/register/page.js，handleSubmit 裡的 const response = await register(userData)</td><td>register 是第 42 行從 useUserRegister() 解構出來的函式；handleSubmit 在這裡暫停</td><td>有</td></tr>
+<tr><th scope="row">2</th><td>瀏覽器</td><td>services/rest-client/use-user.js 第 172～176 行（useUserRegister 在第 149 行）</td><td>register(data)：把 userData 包成 { data } 交給 trigger</td><td>有：await trigger({ data })</td></tr>
+<tr><th scope="row">3</th><td>瀏覽器</td><td>node_modules/swr/dist/mutation/index.mjs 第 90 行 trigger，第 111 行 mutate</td><td>呼叫 fetcher 拿到 Promise，再交給 SWR 的 mutate 等它完成，並更新 isMutating</td><td>有：await mutate(...)</td></tr>
+<tr><th scope="row">4</th><td>瀏覽器</td><td>services/rest-client/use-fetcher.js 第 40～96 行 mutateFetcher('POST')</td><td>用 JSON.stringify 做出 body，加上 credentials: 'include'</td><td>沒有：第 89 行直接 return fetchWithRefresh(...)</td></tr>
+<tr><th scope="row">5</th><td>瀏覽器</td><td>services/rest-client/use-fetcher.js 第 13～21 行 fetchWithRefresh</td><td>第 14 行 fetch 真正送出 POST /api/users；回 401 時先換發 token 再送一次</td><td>有：await fetch(...)</td></tr>
+<tr><th scope="row">6</th><td>Next.js 伺服器</td><td>app/(api)/api/users/route.js 第 9 行 POST</td><td>第 11 行讀出 body，第 14 行呼叫 createUser，再用 successResponse 或 errorResponse 回 JSON</td><td>有：await request.json()、await createUser(body)</td></tr>
+<tr><th scope="row">7</th><td>Next.js 伺服器</td><td>services/user.service.js 第 175 行 createUser</td><td>第 218 行查 email 是否重複，第 236 行 bcrypt 雜湊密碼，第 238 行寫進資料庫</td><td>有：三個 await</td></tr>
+</tbody></table>
+<p><strong>醒來的順序是 5 → 3 → 2 → 1</strong>，也就是各層 <code>await</code> 拿到結果的順序。</p>
+<p class="indent">第 5 層最靠近 fetch，所以最先拿到結果；越上層等的 Promise 越晚完成。第 4 層沒有寫 <code>await</code>，只是把第 5 層的 Promise 往上 return，所以它沒有「醒來」這一步。第 6、7 層在伺服器上執行，它們做完後送回 HTTP 回應，回應的標頭到達瀏覽器時，第 5 層的 fetch 才會完成。</p>
+<p class="qa-q">await 會讓哪些函式暫停？</p><p><strong>只有「寫了 await、而且正在等一個 pending Promise」的那個 async 函式會暫停。</strong>第 1、2、3、5 層會一起停住，是因為每一層都在 await 下一層回傳的 Promise，像一條鏈：最底下的 fetch 還沒完成，上面每一層就都還在等。不在這條鏈上的程式，例如畫面的其他事件、另一個按鈕的處理函式，照常執行（見上表第 3 列「等待」）。</p>
+<p class="indent">伺服器並不是回傳 <code>Promise.resolve()</code>。伺服器送回的是 HTTP 回應；瀏覽器收到回應的標頭後，fetch 原本 pending 的 Promise 才變成 fulfilled，值是 Response 物件（見第 1 節開頭）。</p>
+<h3 id="register-breakpoints">註冊流程的斷點怎麼下</h3>
+<p>依功能挑行號的規則、完整斷點地圖、為什麼還沒送出就停在 user.service.js 第 175 行，整理在 <a href="../../debugging/debugger-如何下斷點與閱讀偵錯輸出-VSCode與DevTools-互動版.html#register-breakpoint-map">debugger 筆記 第 6 節</a>。</p>
+<p>斷點要放在「實際會執行的程式行」。下表依照上面 7 層的順序，檢查 6 張截圖裡的斷點。重點是先分清楚程式在哪裡執行：第 1～5 層在瀏覽器，由 full stack 設定開的 Chrome 偵錯接住；第 6、7 層在 Next.js 伺服器，由 9230 的 Node 偵錯接住。</p>
+<table>
+<thead><tr><th>斷點</th><th>對應哪一層</th><th>什麼時候會停</th><th>建議</th></tr></thead>
+<tbody>
+<tr><th scope="row">register/page.js:42 const { register } = useUserRegister()</th><td>不在請求路線上，是 render</td><td>每次渲染 RegisterPage 都會停，包含伺服器預先渲染 HTML 的那一次，所以開頁面時 3001 會轉圈（和 use-auth.js 第 84 行同一個原因）</td><td>拿掉，改放在下面那行 await register(userData)</td></tr>
+<tr><th scope="row">register/page.js:276 const handleSubmit = …</th><td>不在請求路線上</td><td>這一行只是「宣告函式」，每次 render 都會執行；按下按鈕時執行的是函式裡面的程式</td><td>改放在 handleSubmit 裡的 const response = await register(userData)（第 1 層）</td></tr>
+<tr><th scope="row">use-user.js:172 const register = async …</th><td>不在請求路線上，是 render</td><td>同樣只是宣告函式，每次 render useUserRegister 時執行</td><td>拿掉</td></tr>
+<tr><th scope="row">use-user.js:175 return await trigger(…)</th><td>第 2 層</td><td>按「完成註冊」後停下</td><td>保留，這是最好用的一個</td></tr>
+<tr><th scope="row">use-user.js:176 的 }、178 return { register, … }</th><td>176 是函式結尾；178 是 render</td><td>178 每次 render 都會停，包含伺服器預先渲染</td><td>拿掉</td></tr>
+<tr><th scope="row">use-fetcher.js:13～21 每一行</th><td>第 5 層</td><td>第 15、17、19 行是註解，沒有程式可停；第 14 行是送出 fetch 的那一行</td><td>只留第 14 行；想看 401 換發再加第 18 行</td></tr>
+<tr><th scope="row">route.js:9、11、14</th><td>第 6 層（伺服器）</td><td>9 是函式宣告行，11 讀 body，14 呼叫 createUser</td><td>留 11 和 14 就夠</td></tr>
+<tr><th scope="row">user.service.js:175 createUser</th><td>第 7 層（伺服器）</td><td>175 是函式宣告行；172 是上一個函式的結尾，和註冊無關</td><td>改放第 190 行 safeParse、第 218 行查重複、第 238 行 create</td></tr>
+</tbody></table>
+<p><b>想看每一層 await 拿到什麼值：每個 await 下兩個斷點。</b>斷點是在那一行「執行之前」停下來，所以停在 const x = await … 那一行時，x 還沒有值。要看到值，就在下一行也放一個斷點：停在下一行時，變數窗格裡的 x 就是 await 拿到的結果。按 F5 從前一個斷點跑到下一個斷點，中間經過的就是 await 在等的那段時間。</p>
+<table>
+<thead><tr><th>層</th><th>await 那一行（之前）</th><th>下一行（之後，看變數）</th><th>停在下一行時看到的值</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 瀏覽器</th><td>register/page.js 第 359 行 const response = await register(userData)</td><td>第 361 行 const resData = await response.json()</td><td>response 是 Response 物件（status、ok、headers）；userData 是送出的表單資料</td></tr>
+<tr><th scope="row">1 瀏覽器</th><td>第 361 行</td><td>第 363 行 if (resData.status === 'success')</td><td>resData 是解析好的 JSON，例如 { status, data } 或 { status, message }</td></tr>
+<tr><th scope="row">2 瀏覽器</th><td>use-user.js 第 175 行 return await trigger({ data })</td><td>沒有下一行（直接 return）</td><td>停在第 175 行時看 data；回傳值要到第 1 層的第 361 行看 response</td></tr>
+<tr><th scope="row">3 瀏覽器</th><td>node_modules/swr/dist/mutation/index.mjs 第 155 行 const data = await mutate(…)（本機加了註解後的行號）</td><td>第 172 行 return data</td><td>data 是 Response，和第 1 層拿到的是同一個物件</td></tr>
+<tr><th scope="row">4 瀏覽器</th><td>use-fetcher.js 第 89 行 return fetchWithRefresh(…)（這層沒有 await）</td><td>不需要</td><td>停在第 89 行看 body：已經是 JSON.stringify 後的字串</td></tr>
+<tr><th scope="row">5 瀏覽器</th><td>use-fetcher.js 第 14 行 const response = await fetch(url, options)</td><td>第 16 行 if (response.status !== 401 …)</td><td>response.status（目前註冊成功與失敗都是 200）、response.url</td></tr>
+<tr><th scope="row">6 伺服器</th><td>route.js 第 11 行 const body = await request.json()</td><td>第 14 行</td><td>body 是前端送來的物件</td></tr>
+<tr><th scope="row">6 伺服器</th><td>route.js 第 14 行 const data = await createUser(body)</td><td>第 18 行 if (data?.status === 'success')</td><td>data 是 createUser 回傳的 { status, message, payload }</td></tr>
+<tr><th scope="row">7 伺服器</th><td>user.service.js 第 218 行 await prisma.user.findFirst</td><td>第 225 行 if (dbUser)</td><td>dbUser：email 沒重複時是 null</td></tr>
+<tr><th scope="row">7 伺服器</th><td>第 236 行 await bcrypt.hash</td><td>第 238 行</td><td>passwordHash 是雜湊後的字串</td></tr>
+<tr><th scope="row">7 伺服器</th><td>第 238 行 await prisma.user.create</td><td>第 251 行 if (!user)</td><td>user 是剛寫進資料庫的那一筆</td></tr>
+</tbody></table>
+<p>停在第 6、7 層（伺服器）的時候，瀏覽器那邊的第 5 層 fetch 還在等回應；這時切回瀏覽器的 Network 面板，會看到 POST /api/users 一直是 pending。這就是「上層每一個 await 都在等」最直接的證據。斷點都放在 handleSubmit 之後的路線上，打字時不會停。</p><table>
+<thead><tr><th>想看的東西</th><th>不下斷點也看得到的地方</th><th>一定要用斷點的情況</th></tr></thead>
+<tbody>
+<tr><th scope="row">送出的資料、回應的狀態碼與 JSON</th><td>瀏覽器 DevTools 的 Network 面板：點 POST /api/users，Payload 是送出的 body，Response 是回傳的 JSON</td><td>不需要</td></tr>
+<tr><th scope="row">第 1～5 層 await 前後的變數</th><td>無</td><td>瀏覽器端程式：可以在 VS Code 下斷點，也可以在 DevTools 的 Sources 面板下斷點</td></tr>
+<tr><th scope="row">第 6～7 層 await 前後的變數</th><td>無</td><td>伺服器端程式：Sources 面板看不到，只能用 VS Code（Node 偵錯）或 chrome://inspect 連 Node</td></tr>
+</tbody></table>
+<p>use-fetcher.js 第 89 行屬於第 4 層，在瀏覽器執行，不是後端；後端的第一個斷點是 route.js 第 11 行。拿掉 page.js 第 359、361 行的斷點，少看到的是 userData 和 resData；response 可以改在 use-fetcher.js 第 16 行看，那是同一個 Response 物件。</p><figure class="fig"><img src="../../obsidian-attachment/註冊頁-DevTools-Sources-停在page.js第359行await-2026-12-10.webp" alt="Chrome DevTools Sources 面板停在 page.js 第 359 行，右側顯示 Paused on breakpoint、Scope 與 Call Stack" style="width:100%;height:auto;display:block"><figcaption>在 DevTools 的 Sources 面板直接下斷點：填到第 3 步按「完成註冊」後，停在 page.js 第 359 行。圖上看得到：右側黃條 Paused on breakpoint；Breakpoints 清單勾了第 359、361 行；Scope 的 Block 裡 response 與 resData 都是 &lt;value unavailable&gt;，userData 已經有值；Call Stack 最上層是 (anonymous) page.js:359，下面是 &lt;form&gt; 與 RegisterPage page.js:847。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/6108aaaabb5846734de7129112681c65d0f9e0f9">6108aaa</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/6108aaaabb5846734de7129112681c65d0f9e0f9/obsidian-attachment/%E8%A8%BB%E5%86%8A%E9%A0%81-DevTools-Sources-%E5%81%9C%E5%9C%A8page.js%E7%AC%AC359%E8%A1%8Cawait-2026-12-10.webp">永久連結</a>）</span></figcaption></figure>
+<p>停在第 359 行時，Scope 的 Block 列出的是 handleSubmit 的 try { } 區塊裡所有用 const 宣告的變數，包含還沒執行到的第 359 行 response 和第 361 行 resData。const 變數要等宣告那一行執行完才能讀取，在那之前的這段期間叫 temporal dead zone（暫時性死區），所以 DevTools 顯示 &lt;value unavailable&gt;。userData、confirmpassword、agree、passwordErrors 在前面幾行已經賦值，所以有值。<span class="fine">（MDN let：let declarations can only be accessed after the place of declaration is reached，const 同樣適用；查證 2026-12-10）</span>按 F8 跑到第 361 行，response 才會變成 Response 物件。打字不會停，因為第 359 行在 handleSubmit 裡，只有第 3 步的「完成註冊」（type="submit"）觸發表單的 onSubmit 時才會執行。</p>
+<p class="qa-q">VS Code「執行與偵錯」面板的六個區塊怎麼看？</p><p><strong>按 F5 用「Next.js: 全端」啟動後，左側面板由上到下是六個區塊。</strong>斷點停住時，瀏覽器那邊整頁不能操作，這是正常的；看完變數，回 VS Code 按繼續（F5），瀏覽器才會往下跑。</p>
+<table>
+<thead><tr><th>區塊</th><th>看什麼</th><th>停在 use-fetcher.js 第 14 行時，圖上看到的</th></tr></thead>
+<tbody>
+<tr><th scope="row">1 變數</th><td>目前這一層函式能用的變數。Local 是函式自己的參數與變數；Closure 是函式記住的外層變數</td><td>Local: fetchWithRefresh 下有 url、options；Closure 是 Turbopack 包起來的 auth-refresh.js 模組（見下面「Closure 裡為什麼是 Turbopack imported module」）</td></tr>
+<tr><th scope="row">2 監看</th><td>自己輸入想一直盯著的運算式，每停一次就重新計算</td><td>response 顯示 Uncaught ReferenceError：第 14 行還沒執行，response 還在 temporal dead zone（暫時性死區），按 F10 之後才會變成 Response 物件</td></tr>
+<tr><th scope="row">3 呼叫堆疊</th><td>現在停在哪一支程序、經過哪些函式呼叫才走到這裡；點任一列，變數區會換成那一層的變數</td><td>localhost:3001/user/register « Browser Debug 標著 Paused On Breakpoint，代表停住的是瀏覽器端；下面列出 react-dom 的 runWithFiberInDEV、processDispatchQueue、batchedUpdates$1、dispatchEventForPluginEventSystem，這是 React 處理點擊事件的路線</td></tr>
+<tr><th scope="row">4 已載入的指令碼</th><td>這個偵錯工作階段已經載入了哪些檔案；檔案不在這裡，就沒辦法停在裡面</td><td>瀏覽器端有 _next、app、cdn.jsdelivr.net 的 bootstrap.bundle.min.js</td></tr>
+<tr><th scope="row">5 中斷點</th><td>所有斷點的清單；勾選框取消就是暫時停用，不用刪掉</td><td>route.js、use-fetcher.js 第 14、16、18、20 行、user.service.js 第 175、225 行；第 14 行標黃色，代表停在這裡</td></tr>
+<tr><th scope="row">6 Browser Options</th><td>瀏覽器偵錯工作階段的選項</td><td>這次沒有用到，內容沒有查證</td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>步驟</th><th>VS Code</th><th>瀏覽器</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>F5 選「Next.js: 全端」；填表時先在中斷點區塊取消 render 路線的斷點</td><td>VS Code 自動開出的 Chrome 打開 /user/register，填表單</td></tr>
+<tr><th scope="row">2</th><td>等著</td><td>第 3 步按「完成註冊」</td></tr>
+<tr><th scope="row">3</th><td>編輯器跳到停住的那一行並標黃；看變數區、把滑鼠移到變數上看值</td><td>整頁停住，不能操作</td></tr>
+<tr><th scope="row">4</th><td>上方浮動工具列：F10 執行這一行、F11 走進函式、Shift+F11 跳出函式；監看區的值跟著更新</td><td>仍然停住</td></tr>
+<tr><th scope="row">5</th><td>F5 繼續</td><td>恢復執行；DevTools 的 Network 面板可以對照 POST /api/users 的 Payload 與 Response</td></tr>
+</tbody></table>
+<figure class="fig"><img src="../../obsidian-attachment/註冊頁-VSCode偵錯-停在use-fetcher.js第14行-六個區塊-2026-12-12.webp" alt="VS Code 偵錯畫面停在 use-fetcher.js 第 14 行：左側變數區 Closure 展開 __TURBOPACK__imported__module__ 底下的 FAIL_COOLDOWN_MS、refreshOnce、resetRefreshState；監看區 response 顯示 Uncaught ReferenceError；呼叫堆疊為 localhost:3001/user/register Browser Debug Paused On Breakpoint" style="width:100%;height:auto;display:block"><figcaption>停在 use-fetcher.js 第 14 行 const response = await fetch(url, options) 的偵錯畫面。圖上看得到：變數區 Local: fetchWithRefresh 與 Closure，Closure 底下是 __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2d$refresh$2e$js__…，展開後有 FAIL_COOLDOWN_MS、refreshOnce、resetRefreshState，滑鼠停在上面顯示 Module；監看區 response = Uncaught ReferenceError: Failed to read the 'response' property from 'Objec…；呼叫堆疊最上面是 localhost:3001/user/register « Browser Debug，標 Paused On Breakpoint；中斷點區塊 use-fetcher.js 第 14 行標黃；終端機有 GET /api/auth/verify 200、Failed to verify session、Compiled /user/register in 931ms。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/9447d4c08a5f862c8872a3826e245e0cd0ac74ef">9447d4c</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/9447d4c08a5f862c8872a3826e245e0cd0ac74ef/obsidian-attachment/%E8%A8%BB%E5%86%8A%E9%A0%81-VSCode%E5%81%B5%E9%8C%AF-%E5%81%9C%E5%9C%A8use-fetcher.js%E7%AC%AC14%E8%A1%8C-%E5%85%AD%E5%80%8B%E5%8D%80%E5%A1%8A-2026-12-12.webp">永久連結</a>）</span></figcaption></figure>
+<p class="qa-q">按「完成註冊」後停在 use-fetcher.js 第 14 行，要看什麼？</p><p><strong>第 14 行 const response = await fetch(url, options) 是第 5 層，真正送出 HTTP 請求的地方。</strong>停在這行代表 fetch 還沒執行，所以只看得到「要送出去的東西」。看完按 F10（Step Over），fetch 送出並等到回應，response 才有值。</p>
+<table>
+<thead><tr><th>變數</th><th>這次看到的值</th><th>從哪裡來</th></tr></thead>
+<tbody>
+<tr><th scope="row">url</th><td>/api/users 的完整網址</td><td>use-user.js 的 key，經 mutateFetcher 第 89 行傳入</td></tr>
+<tr><th scope="row">options.method</th><td>"POST"</td><td>useMutation('POST') 傳進 mutateFetcher(method)</td></tr>
+<tr><th scope="row">options.credentials</th><td>"include"</td><td>use-fetcher.js 第 92 行：讓 fetch 帶上 cookie</td></tr>
+<tr><th scope="row">options.headers</th><td>Accept 與 Content-Type 都是 application/json</td><td>第 44～46 行先放 Accept；第 60～63 行發現 data 是純物件，再加 Content-Type</td></tr>
+<tr><th scope="row">options.body</th><td>JSON 字串：name、email、password、phone、birthdate、gender</td><td>第 61 行 JSON.stringify(data)；data 就是 page.js 的 userData（已拿掉 confirmpassword、agree）</td></tr>
+<tr><th scope="row">response（按 F10 之後）</th><td>Response 物件，看 status 與 ok</td><td>伺服器第 6～7 層跑完後回傳</td></tr>
+</tbody></table>
+<p class="qa-q">Accept 和 Content-Type 都寫 application/json，不重複嗎？</p><p><strong>不重複，兩個標頭講的是不同方向的資料。</strong></p>
+<table>
+<thead><tr><th>標頭</th><th>描述哪一份資料</th><th>這次的意思</th><th>出處</th></tr></thead>
+<tbody>
+<tr><th scope="row">Accept</th><td>伺服器「回應」的格式：瀏覽器希望收到什麼</td><td>請伺服器回 JSON</td><td class="fine">RFC 9110 §12.5.1</td></tr>
+<tr><th scope="row">Content-Type</th><td>這個請求「body」的格式：瀏覽器送出的是什麼</td><td>告訴伺服器 body 是 JSON 字串，要用 JSON 解析</td><td class="fine">RFC 9110 §8.3</td></tr>
+</tbody></table>
+<p>所以 Accept 寫在第 45 行，每個請求都有；Content-Type 只有在 body 是 JSON 時才加（第 56、62 行）。送 FormData 時不設 Content-Type（第 66～69 行），GET、DELETE 沒有 body，也不需要 Content-Type。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1">RFC 9110 §12.5.1</a>：Accept 讓 user agent 表達對回應媒體類型的偏好；<a href="https://www.rfc-editor.org/rfc/rfc9110#section-8.3">RFC 9110 §8.3</a>：Content-Type 標出所附 representation 的媒體類型；RFC 9110 為 Internet Standard，2022 年 6 月；查證 2026-12-11）</span></p>
+<p class="qa-q">Closure 裡為什麼是 Turbopack imported module，FAIL_COOLDOWN_MS 又是誰定義的？</p><p><strong>use-fetcher.js 第 3 行寫 import { refreshOnce, shouldTryRefresh } from '@/lib/auth-refresh'。</strong>Turbopack 編譯時，不會建立 refreshOnce、shouldTryRefresh 兩個變數，而是建立一個變數裝整個 auth-refresh.js 模組，再用這個變數加上 ["refreshOnce"] 去取函式。fetchWithRefresh 用到了這個變數，所以 VS Code 的 Closure（閉包，函式記住的外層變數）列出的是這個模組物件，裡面是 auth-refresh.js 所有 export 出來的東西，包含這個檔案沒有 import 的 resetRefreshState 和 FAIL_COOLDOWN_MS。</p>
+<table>
+<thead><tr><th>Closure 裡的名稱</th><th>定義在哪裡</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">FAIL_COOLDOWN_MS</th><td>lib/auth-refresh.js 第 23 行 export const FAIL_COOLDOWN_MS = 30 * 1000</td><td>換發失敗後的冷卻時間 30000 毫秒（30 秒），冷卻期間 refreshOnce 直接回 false；test/auth-refresh.test.js 也 import 它來測冷卻</td></tr>
+<tr><th scope="row">refreshOnce</th><td>lib/auth-refresh.js</td><td>對 REFRESH_URL（第 20 行）送 POST 換發，同一時間只送一次</td></tr>
+<tr><th scope="row">shouldTryRefresh</th><td>lib/auth-refresh.js</td><td>網址不在 NO_REFRESH_PATHS（第 76 行）裡才換發</td></tr>
+<tr><th scope="row">resetRefreshState</th><td>lib/auth-refresh.js</td><td>清掉 inflight 和 failedAt；use-fetcher.js 沒用到，因為它是 export 才出現</td></tr>
+</tbody></table>
+<p>編譯後的變數名稱像 __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2d$refresh$2e$js__…，$5b、$5d、$2f 是 [、]、/ 的跳脫寫法，還原後就是 [project]/lib/auth-refresh.js。呼叫處寫成 (0, 模組變數["refreshOnce"])()。inflight、failedAt 用 let 宣告、沒有 export，所以不會出現在這個模組物件裡。這個模組變數是 Turbopack 打包「給瀏覽器的 use-fetcher.js」時產生的，程式在瀏覽器裡執行，跟下面呼叫堆疊裡的 webpack-loaders.js（Node 程序）是兩件不同的事。<span class="fine">（.next/static/chunks/_169c528b._.js 與 [root-of-the-server]__6eaafb1e._.js 的編譯結果，Next.js 15.5.28 dev --turbopack；查證 2026-12-11）</span></p>
+<p class="qa-q">為什麼 Sources 面板裡找不到 register/page.js？</p><p><strong>因為瀏覽器停在首頁 localhost:3001，不是註冊頁。</strong>Next.js App Router 依路由切分 JavaScript，註冊頁的程式碼要開 /user/register 才會下載，所以停在首頁時 Sources 面板還沒有這個檔案。Turbopack 打包後的檔案在樹狀清單裡顯示成一堆 node_modules… 與 turbopack_… 區塊，原始檔要靠 source map 對回去。最快的找法：先開 /user/register，再在 Sources 面板按 Ctrl+P，輸入 register/page，選 app/user/register/page.js，然後在第 359、361、363 行的行號上點一下。</p>
+<figure class="fig"><img src="../../obsidian-attachment/註冊頁-DevTools-Sources-首頁找不到register-page.js-未暫停-2026-12-11.png" alt="瀏覽器停在 localhost:3001 首頁「如何使用？」區塊；右側 DevTools 原始碼面板列出多個 node_modules 區塊，編輯區是第 5373～5396 行的 FaEbay 與 FaEdgeLegacy；呼叫堆疊與範圍都顯示未暫停" style="width:100%;height:auto;display:block"><figcaption>停在首頁時的原始碼面板。圖上看得到：網址列是 localhost:3001，頁面是「如何使用？」四個步驟；原始碼面板的「網頁」樹狀清單是一排 node_modules… 和一個 turbopack_cdb…，下面有 React › Server 與 cdn.jsdelivr.net；編輯區停在第 5374 行 function FaEbay(props)、第 5392 行 function FaEdgeLegacy(props)；中斷點區塊兩個「在遇到…例外狀況時暫停」都沒有勾；呼叫堆疊與範圍都顯示「未暫停」。截圖當下 3001 由 PID 26656（next 的 start-server.js）監聽。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/0c0a2d37969597aa4d67041f83ba32c761637402">0c0a2d3</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/0c0a2d37969597aa4d67041f83ba32c761637402/obsidian-attachment/%E8%A8%BB%E5%86%8A%E9%A0%81-DevTools-Sources-%E9%A6%96%E9%A0%81%E6%89%BE%E4%B8%8D%E5%88%B0register-page.js-%E6%9C%AA%E6%9A%AB%E5%81%9C-2026-12-11.png">永久連結</a>）</span></figcaption></figure>
+<p class="qa-q">為什麼在表單打一個字就停下來、游標卡住？</p><p><strong>因為打字也會執行「render 路線」上的那幾行。</strong>每打一個字，React 依序做這幾件事：</p>
+<table>
+<thead><tr><th>順序</th><th>執行的程式</th><th>會撞到的斷點</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>input 的 onChange 呼叫 handleFieldChange（register/page.js 第 214 行），setUser 更新 user</td><td>第 214～219 行如果有斷點</td></tr>
+<tr><th scope="row">2</th><td>React 重新執行 RegisterPage 整個函式（re-render）</td><td>page.js 第 42 行、第 276 行（宣告 handleSubmit）</td></tr>
+<tr><th scope="row">3</th><td>RegisterPage 呼叫 useUserRegister()，useUserRegister 也整個重新執行</td><td>use-user.js 第 172 行（宣告 register）、第 178 行（return）</td></tr>
+</tbody></table>
+<p>斷點停住時，整個頁面的 JavaScript 主執行緒都停住了，所以瀏覽器沒辦法處理下一個按鍵，也沒辦法更新輸入框，看起來就是游標卡住、不能按下一步。表單本身沒有「不能下斷點」的規定，問題是斷點放在每次輸入都會執行的行上。</p>
+<table>
+<thead><tr><th>做法</th><th>怎麼做</th></tr></thead>
+<tbody>
+<tr><th scope="row">只留送出路線的斷點</th><td>拿掉上表那些 render 路線的斷點，只留 page.js 第 359 行 await register(userData) 和 use-user.js 第 175 行；打字不會執行這兩行，按「完成註冊」才會</td></tr>
+<tr><th scope="row">填表時先停用，送出前再啟用</th><td>在 Run and Debug 檢視的 BREAKPOINTS 區塊停用斷點；填完表單再啟用，然後按送出</td></tr>
+<tr><th scope="row">想看每次輸入的值，但不要停</th><td>把斷點改成 Logpoint：在行號左邊按右鍵選 Add Logpoint，例如寫 {name}={value}，值會印到 Debug Console，程式不會暫停</td></tr>
+<tr><th scope="row">只在特定條件停</th><td>Conditional breakpoint：例如條件寫 name === 'email'，只有改 email 欄位時才停</td></tr>
+</tbody></table>
+<p class="fine">（Logpoint、Conditional breakpoint、BREAKPOINTS 區塊的停用與啟用：VS Code 文件 Debug code，查證 2026-12-09）</p><p class="qa-q">為什麼打開註冊頁，終端機會出現 /api/auth/verify 401 和 /api/auth/refresh 401？</p><p><strong>這兩個請求不是註冊表單送出的，是每個頁面載入時都會跑的「檢查登入」。</strong></p>
+<table>
+<thead><tr><th>順序</th><th>誰做了什麼</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>app/layout.js 用 Providers 包住所有頁面，app/providers.js 裡有 AuthProvider，所以註冊頁也在 AuthProvider 裡面</td><td>每一頁載入都會執行 AuthProvider</td></tr>
+<tr><th scope="row">2</th><td>hooks/use-auth.js 第 353～356 行的 useEffect 呼叫 handleCheckAuth，handleCheckAuth 在第 295 行用 axios 送 GET /auth/verify</td><td>瀏覽器送出 GET /api/auth/verify</td></tr>
+<tr><th scope="row">3</th><td>verify/route.js 第 9 行讀 ACCESS_TOKEN cookie；還沒登入所以沒有這個 cookie，verifyToken(undefined) 驗章失敗，lib/jwt-session.js 第 128 行印出 Failed to verify session</td><td>verify/route.js 第 18 行回 401</td></tr>
+<tr><th scope="row">4</th><td>lib/api-axios.js 第 28～51 行的回應攔截器看到 401，而且網址適合換發（shouldTryRefresh），就呼叫 refreshOnce()</td><td>瀏覽器送出 POST /api/auth/refresh</td></tr>
+<tr><th scope="row">5</th><td>refresh/route.js 找不到 Refresh Token cookie（原因 missing）</td><td>回 401</td></tr>
+<tr><th scope="row">6</th><td>攔截器把原本的 401 錯誤丟回 handleCheckAuth，第 319～332 行的 catch 把 isAuth 設成 false</td><td>畫面當作「未登入」，註冊頁照常使用</td></tr>
+</tbody></table>
+<p>這個攔截器掛在 lib/api-axios.js 建立的共用 axios 實例 axiosInstance 上，不是掛在 axios 套件本身的全域預設值上。所有透過這個實例送出的請求（登入、驗證等）都會經過它。fetch 那一邊的 fetchWithRefresh（use-fetcher.js 第 13～21 行）也寫了同樣的「401 就先換發」規則。</p>
+<p>這兩個 401 不會擋住註冊：註冊送出的 POST /api/users 成功時回 200（失敗時目前也回 200，見 issue #25），不是 401，所以不會觸發換發。用不著把攔截器或 handleCheckAuth 註解掉；要測試註冊，只要把斷點放在送出路線上（page.js 第 359 行、use-user.js 第 175 行）。</p>
+<figure class="fig"><img src="../../obsidian-attachment/註冊頁-偵錯-終端機-auth-verify與refresh都回401-2026-12-09.webp" alt="VS Code 偵錯畫面：終端機顯示 Failed to verify session、GET /api/auth/verify 401、POST /api/auth/refresh 401；呼叫堆疊有 next、start-server.js、兩個 webpack-loaders.js 與 localhost:3001/user/register Browser Debug" style="width:100%;height:auto;display:block"><figcaption>開啟註冊頁時的偵錯畫面。終端機依序出現 GET /user/register 200、Failed to verify session、GET /api/auth/verify 401 in 409ms、POST /api/auth/refresh 401 in 625ms；左下中斷點清單有 route.js 第 9、11、14 行，use-auth.js 第 114 行，use-fetcher.js 第 13、14、16、18、20 行。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/d4f89d7d96c2db7a599bc77d054690e9df3307c9">d4f89d7</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/d4f89d7d96c2db7a599bc77d054690e9df3307c9/obsidian-attachment/%E8%A8%BB%E5%86%8A%E9%A0%81-%E5%81%B5%E9%8C%AF-%E7%B5%82%E7%AB%AF%E6%A9%9F-auth-verify%E8%88%87refresh%E9%83%BD%E5%9B%9E401-2026-12-09.webp">永久連結</a>）</span></figcaption></figure>
+<p class="qa-q">呼叫堆疊裡的 webpack-loaders.js [34720] 是什麼？</p><p><strong>VS Code 的呼叫堆疊（CALL STACK）每一列是一支被偵錯器接上的 Node 程序，方括號裡的數字是那支程序的 PID。</strong>用「Next.js: 全端」設定按 F5 時，VS Code 啟動 next dev，next dev 再開出子程序；node 類型的設定預設會自動接上所有子程序，所以子程序也一起出現在清單裡。<span class="fine">（vscode-js-debug OPTIONS.md 的 node: launch／autoAttachChildProcesses：Attach debugger to new child processes and worker threads automatically，預設 true；查證 2026-12-11）</span></p>
+<table>
+<thead><tr><th>呼叫堆疊裡的名稱</th><th>PID（2026-12-11 實測）</th><th>父程序</th><th>命令列</th><th>負責什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">next</th><td>38080</td><td>VS Code 偵錯器</td><td>node --inspect next dev --turbopack -p 3001</td><td>launch.json 的「Next.js: 全端」啟動的 next 命令列程式</td></tr>
+<tr><th scope="row">start-server.js</th><td>26656</td><td>38080</td><td>node --inspect …/next/dist/server/lib/start-server.js</td><td>監聽 3001 的伺服器；route.js、user.service.js 這些第 6～7 層程式在這支程序裡執行</td></tr>
+<tr><th scope="row">webpack-loaders.js</th><td>34720、34936</td><td>26656</td><td>node .next/webpack-loaders.js 54965（另一支是 55078）</td><td>Turbopack 的 Node worker：入口檔載入 [turbopack-node]/transforms/webpack-loaders.ts 和 ipc/evaluate.ts，用來在 Node 裡執行 webpack loader</td></tr>
+<tr><th scope="row">localhost:3001/user/register</th><td>無（瀏覽器分頁）</td><td>VS Code 開的 Chrome</td><td>無</td><td>瀏覽器端，第 1～5 層程式在這裡執行</td></tr>
+</tbody></table>
+<p>Turbopack 本身是 Rust 寫的原生程式，不能直接執行用 JavaScript 寫的 webpack loader，所以要另外開 Node 程序來跑。Turbopack 的原生檔 next-swc.win32-x64-msvc.node 裡有 next/dist/compiled/sass-loader 這個路徑，專案的 next.config.js 第 17 行也設定了 sassOptions。這兩支 worker 實際執行了哪些 loader，沒有逐一查證。命令列最後的數字（54965、55078）是傳給 worker 的參數，用途也沒有查證。註冊流程的中斷點不會停在 webpack-loaders.js，要看伺服器端就看 start-server.js 那一列，要看瀏覽器端就看 localhost:3001/user/register 那一列。<span class="fine">（PID 與命令列：PowerShell Get-CimInstance Win32_Process；入口檔內容：.next/webpack-loaders.js；Next.js 15.5.28；查證 2026-12-11）</span></p>
+<p class="qa-q">那 ts-loader、babel-loader 呢？page.js 是誰 transpile 的？</p><p><strong>Turbopack 不靠 webpack loader transpile JS、JSX、TS，而是用內建的 SWC（Rust 寫的編譯器）。</strong>webpack loader 只處理 SWC 管不到、又有設定的檔案類型。</p>
+<table>
+<thead><tr><th>檔案類型</th><th>誰 transpile</th><th>本專案的情況</th></tr></thead>
+<tbody>
+<tr><th scope="row">.js、.jsx、.ts、.tsx（page.js、use-fetcher.js）</th><td>SWC，在 Turbopack 本體裡執行，不經過 webpack-loaders.js；TS 只拿掉型別，不做型別檢查</td><td>全部走 SWC</td></tr>
+<tr><th scope="row">.scss、.sass</th><td>sass-loader，由 Turbopack 自動設定，用 webpack loader 的方式執行</td><td>有 app/intro/intro.module.scss、styles/about.module.scss 等檔案，package.json 有 sass</td></tr>
+<tr><th scope="row">babel-loader</th><td>只有專案根目錄有 Babel 設定檔時才會自動啟用</td><td>沒有 .babelrc 或 babel.config.*，所以不會用</td></tr>
+<tr><th scope="row">ts-loader</th><td>不在 Turbopack 測試過的 loader 清單裡；TS 已由 SWC 處理</td><td>沒有用</td></tr>
+<tr><th scope="row">PostCSS</th><td>有 postcss.config.* 時，在 Node.js worker pool 裡處理</td><td>沒有 postcss.config.*</td></tr>
+</tbody></table>
+<p>所以 webpack-loaders.js 這兩支 worker 不是在 transpile 你的 JS。從專案設定看，最可能用到它的是 .scss 檔案，但這兩支 worker 實際執行了哪些 loader 沒有逐一查證。<span class="fine">（<a href="https://nextjs.org/docs/app/api-reference/turbopack">Next.js 文件 Turbopack</a>：JS/TS Uses SWC under the hood、Sass supported out of the box、PostCSS 在 Node.js worker pool 處理，lastUpdated 2026-11-25；<a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack">next.config.js turbopack</a>：用 loader-runner 執行 webpack loader、支援清單含 babel-loader 與 sass-loader，lastUpdated 2026-12-04。這兩頁是 Next.js 16 版文件，本專案是 15.5.28；Babel 自動啟用寫的是 Starting in Next.js 16；查證 2026-12-12）</span></p>
+<p class="qa-q">第 3 層（SWR 的 trigger）要不要下斷點？</p><p><strong>不需要。</strong>在第 2 層 use-user.js:175 停下後，按 F11（Step Into）就會走進 trigger，不用在 node_modules 裡另外設斷點。node_modules 的檔案重新安裝就會被覆蓋，斷點也容易對不到。<span class="fine">（F11 Step Into 出自 VS Code 文件的偵錯快捷鍵表）</span></p>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-1-use-user.js-register-172至178行-2026-12-09.png" alt="use-user.js：第 172、175、176、178 行有紅點；第 175 行是 return await trigger({ data: data })" style="width:100%;height:auto;display:block"><figcaption>斷點圖 1：use-user.js：第 172、175、176、178 行有紅點；第 175 行是 return await trigger({ data: data })。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-1-use-user.js-register-172%E8%87%B3178%E8%A1%8C-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-2-register-page.js-第42行useUserRegister-2026-12-09.png" alt="register/page.js：第 42 行 const { register } = useUserRegister() 有紅點" style="width:100%;height:auto;display:block"><figcaption>斷點圖 2：register/page.js：第 42 行 const { register } = useUserRegister() 有紅點。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-2-register-page.js-%E7%AC%AC42%E8%A1%8CuseUserRegister-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-3-register-page.js-第276行handleSubmit-2026-12-09.png" alt="register/page.js：第 276 行 const handleSubmit = async (e) =&gt; { 有紅點" style="width:100%;height:auto;display:block"><figcaption>斷點圖 3：register/page.js：第 276 行 const handleSubmit = async (e) =&gt; { 有紅點。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-3-register-page.js-%E7%AC%AC276%E8%A1%8ChandleSubmit-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-4-use-fetcher.js-fetchWithRefresh-13至21行-2026-12-09.png" alt="use-fetcher.js：第 13～21 行每一行都有紅點，包含第 15、17、19 行的註解" style="width:100%;height:auto;display:block"><figcaption>斷點圖 4：use-fetcher.js：第 13～21 行每一行都有紅點，包含第 15、17、19 行的註解。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-4-use-fetcher.js-fetchWithRefresh-13%E8%87%B321%E8%A1%8C-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-5-route.js-POST-9-11-14行-2026-12-09.png" alt="route.js：第 9、11、14 行有紅點" style="width:100%;height:auto;display:block"><figcaption>斷點圖 5：route.js：第 9、11、14 行有紅點。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-5-route.js-POST-9-11-14%E8%A1%8C-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+<figure class="fig"><img src="../../obsidian-attachment/註冊斷點-6-user.service.js-createUser-175行-2026-12-09.png" alt="user.service.js：第 175 行 createUser 有紅點；第 172 行（上一個函式的結尾大括號）是較暗的紅點" style="width:100%;height:auto;display:block"><figcaption>斷點圖 6：user.service.js：第 175 行 createUser 有紅點；第 172 行（上一個函式的結尾大括號）是較暗的紅點。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/c47d332cc95bb0c1f27ce470d112503ab9d00d2f">c47d332</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/c47d332cc95bb0c1f27ce470d112503ab9d00d2f/obsidian-attachment/%E8%A8%BB%E5%86%8A%E6%96%B7%E9%BB%9E-6-user.service.js-createUser-175%E8%A1%8C-2026-12-09.png">永久連結</a>）</span></figcaption></figure>
+
+<h3 id="fetcher-vs-fetch">fetcher 和 fetch 差在哪</h3>
+<table>
+<thead><tr><th>名稱</th><th>是什麼</th><th>本專案的例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">fetch</th><td>瀏覽器內建的函式，真正送出 HTTP 請求，回傳 Promise&lt;Response&gt;</td><td>use-fetcher.js 第 14 行 await fetch(url, options)</td></tr>
+<tr><th scope="row">fetcher</th><td>SWR 的用語，指「你交給 SWR、負責拿資料的函式」：接收 key，回傳資料。SWR 自己不送請求，都交給 fetcher</td><td>use-fetcher.js 第 99 行的 fetcher（GET 用）、mutateFetcher(method) 做出來的函式（POST、PUT、DELETE 用）</td></tr>
+</tbody></table>
+<p>兩者沒有衝突，是上下層的關係：<b>fetcher 裡面呼叫 fetch</b>。本專案的 fetcher 和 mutateFetcher 最後都呼叫 fetchWithRefresh，再由它呼叫 fetch。<span class="fine">（SWR 文件 Data Fetching：The fetcher here is an async function that accepts the key of SWR, and returns the data）</span></p>
+<p class="indent">容易搞混的地方：use-fetcher.js 第 99 行 export 了一個叫 fetcher 的函式，第 121 行的 useMutation 裡又宣告了一個同名的區域變數 const fetcher = mutateFetcher(method)。兩個是不同的函式，只是名字一樣。</p>
+<p>把第 251～256 行改寫成 <code>.then</code>，就看得出「await 之後的程式，像放在回呼函式裡」（MDN async function 的說法）。下面兩種寫法做的是同一件事：</p>
+<pre><code class="language-js">// 寫法一：await（page.js 第 251～256 行）
+const res = await register(registerUser)               // 第 251 行：等 register 的 Promise，取出值放進 res
+const resData = await res.json().catch(() =&gt; ({}))     // 第 255 行：再等 res.json() 的新 Promise；內容不是 JSON 時改成空物件
+if (resData.status === 'success') { /* 註冊成功 */ }    // 第 256 行：用內容判斷成功與否
+
+// 寫法二：等價的 .then 寫法
+register(registerUser).then((res) =&gt; {                 // 醒來後，res 就是 Promise 的完成值（Response）
+  res.json().catch(() =&gt; ({})).then((resData) =&gt; {     // 再接一個 .then，等 res.json() 的 Promise B
+    if (resData.status === 'success') { /* 註冊成功 */ } // 跟寫法一的第 256 行同一件事
+  })
+})</code></pre>
+
+<p>實驗 9（<code>fetch-標頭先到內容後到-demo.mjs</code> 的最後一個實驗）用跟專案同樣的四層 <code>async</code> 重現第 251 行。第 1～4 層的「呼叫」在同一個毫秒內往下跑完，呼叫者隨即在 1ms 繼續執行；約 312ms 後請求回來，4 層才由下往上依序醒來。倒數第二行顯示：<code>res.status === 'success'</code> 是 false，因為 res 是 Response，<code>res.status</code> 是數字 200；從內容讀出來的 <code>resData.status === 'success'</code> 才是 true。</p>
+<pre class="out">[0ms] 第 1 層（page.js 第 251 行）：呼叫 register，拿到它的 Promise（pending）；下一行的 await 讓第 1 層暫停
+[0ms] 第 2 層：呼叫第 3 層，拿到它的 Promise（pending）；下一行的 await 讓第 2 層暫停
+[0ms] 第 3 層：呼叫第 4 層，拿到它的 Promise（pending）；下一行的 await 讓第 3 層暫停
+[0ms] 第 4 層：呼叫 fetch，Promise A 還在 pending；下一行的 await 讓第 4 層暫停
+[1ms] 呼叫者：第 1 層已經回傳（它的 Promise 是 pending），呼叫者繼續往下跑；這時 res 還沒有值
+[312ms] 第 4 層：醒來，response.status＝200
+[312ms] 第 3 層：醒來，data 是 Response：true
+[312ms] 第 2 層：醒來
+[312ms] 第 1 層：醒來，res 是 Response：true；res.status＝200（型別 number）；res.status === 'success'：false
+[312ms] 第 1 層：resData＝{"status":"success","data":null}；resData.status === 'success'：true</pre>
+<div class="warn"><b>⚠️ 順著這個發現修正的錯誤：</b>原本 <code>page.js</code> 第 253 行是 <code>if (res.status === 'success')</code>，失敗分支也讀 <code>res.message</code>。<code>res</code> 是 Response（第 4 層 <code>fetchWithRefresh</code> 回傳 fetch 的結果，SWR 的 <code>trigger</code> 原封不動往上交），<code>res.status</code> 是 HTTP 狀態碼 200，永遠不等於 <code>'success'</code>，Response 也沒有 <code>message</code> 欄位。依程式碼推得，註冊成功時也會走失敗分支，顯示「註冊失敗，請稍後再試。」。已改成先 <code>await res.json()</code> 再判斷 <code>resData.status</code>、讀 <code>resData.message</code>，做法跟同一支檔案的登入相同（2026-12-09）。⚠️ 沒有實際送出註冊來驗證（會寫入資料庫），結論來自程式碼與實驗 9。</div>
 
 <table>
 <thead><tr><th>變數</th><th>是什麼</th><th>什麼時候完成</th><th>值</th></tr></thead>
@@ -144,40 +910,57 @@ await 之後 pA 仍是 Promise：true；resA.bodyUsed（內容已被讀走）=tr
 第二次讀同一個 Response 的內容：TypeError: Body is unusable: Body has already been read
 Date.now()＝1795856727959；轉成日期＝2026-11-28T09:05:27.962Z</pre>
 
-<h2>2. res.ok 與 HTTP 狀態碼</h2>
-<p class="bridge">第 1 節的流程圖有一個菱形「res.ok？」。這一節回答它到底怎麼判斷，以及你問的「狀態碼有哪些」。</p>
-<div class="warn"><b>⚠️ 更正：</b>你寫的「ok 為 true 是 2xx～3xx」不對。<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a> 寫的是「status in the range 200-299」，<strong>只有 2xx</strong>。3xx 的 <code>res.ok</code> 是 <code>false</code>（上方實驗：不跟轉址時 status=302、ok=false）。</div>
-<p>那為什麼平常寫 fetch 很少看到 3xx？因為 fetch 預設會自動跟著轉址（<code>redirect: 'follow'</code>），你拿到的已經是「轉址終點」的回應。上方實驗的 <code>redirected=true</code> 就是這個意思。只有手動設成 <code>redirect: 'manual'</code>，才會拿到 302 本身。⚠️ 瀏覽器裡 manual 模式的回應類型是 opaqueredirect、status 為 0，這點是規格知識，這次只在 Node 實測，沒在瀏覽器實測。</p>
-
+<h3>用 F5 偵錯器親眼看 await：page.js 第 251 行</h3>
+<p class="bridge">上面用圖與 Node 實驗說明了 await 在等什麼。這一小節在本專案的 VS Code 裡，用偵錯器把同一條等待鏈親自走一次。</p>
+<p>第 251 行在 <code>app/user/combination/page.js</code>。檔案第 1 行是 <code>'use client'</code>，而且它是 React 的事件處理函式，所以<strong>這一行跑在瀏覽器裡</strong>，不是 Node。要停在這一行，選的設定必須能接上瀏覽器。下表是專案 <code>.vscode/launch.json</code> 裡的設定：</p>
 <table>
-<thead><tr><th>類別</th><th>意思</th><th>常用碼（MDN 名稱）</th><th>res.ok</th></tr></thead>
+<thead><tr><th>launch.json 的設定名稱</th><th>啟動什麼</th><th>第 251 行會停嗎</th></tr></thead>
 <tbody>
-<tr><th scope="row">1xx</th><td>資訊：還沒完，請繼續</td><td>100 Continue</td><td>false（fetch 幾乎不會讓你看到）</td></tr>
-<tr><th scope="row">2xx</th><td>成功：伺服器收到、看懂、處理好了</td><td>200 OK、201 Created、204 No Content</td><td><strong>true</strong></td></tr>
-<tr><th scope="row">3xx</th><td>轉址：資源換地方了，或可以用快取</td><td>301 Moved Permanently、302 Found、304 Not Modified、307 Temporary Redirect、308 Permanent Redirect</td><td>false</td></tr>
-<tr><th scope="row">4xx</th><td>用戶端錯誤：這個請求有問題，換你改</td><td>400 Bad Request、401 Unauthorized、403 Forbidden、404 Not Found、405 Method Not Allowed、409 Conflict、422 Unprocessable Content、429 Too Many Requests</td><td>false</td></tr>
-<tr><th scope="row">5xx</th><td>伺服器錯誤：請求沒問題，是伺服器出事</td><td>500 Internal Server Error、502 Bad Gateway、503 Service Unavailable、504 Gateway Timeout</td><td>false</td></tr>
+<tr><th scope="row">Next.js: 伺服器端 (server-side)</th><td>在終端機跑 <code>npm run dev</code>，只接上 Node 偵錯器</td><td>不會。這一行不在 Node 裡跑；適合停在 route.js、service、lib</td></tr>
+<tr><th scope="row">Next.js: 瀏覽器端 (client-side)</th><td>用 Chrome 開 <code>http://localhost:3001</code>；要先自己用 <code>npm run dev</code> 把伺服器開起來</td><td>會。但 <code>POST /api/users</code> 的 route.js 停不到</td></tr>
+<tr><th scope="row"><strong>Next.js: 全端 (full stack)</strong>（本題選這個）</th><td>用 <code>node --inspect</code> 啟動 <code>next dev --turbopack -p 3001</code>，伺服器印出網址後自動用 Chrome 接上（<code>serverReadyAction</code> 的 <code>debugWithChrome</code>）</td><td>會，而且可以一路單步進到 <code>app/(api)/api/users/route.js</code></td></tr>
+<tr><th scope="row">Next.js: 伺服器 + 瀏覽器</th><td>同時啟動上面第 1、2 個設定，是兩個偵錯工作階段</td><td>會</td></tr>
 </tbody></table>
-
+<p>用法：到 VS Code 左側的「執行與偵錯」，在下拉選單選「Next.js: 全端 (full stack)」，按 F5。設定的寫法與 Next.js 官方偵錯指南的 full stack 範例同型，官方範例預設開 Edge（<code>debugWithEdge</code>），官方說用 Chrome 要改成 <code>debugWithChrome</code>，專案的 launch.json 已經是 Chrome。</p>
+<div class="warn"><b>⚠️ 先停掉已經在跑的伺服器：</b>2026-12-09 查證時，本機 3001 埠已有一支 <code>node --inspect …\next\dist\server\lib\start-server.js</code> 在聽（PID 28484），也就是這個專案已經開著的 Next 開發伺服器。「全端」設定也要用 3001，同一個埠號只能有一支程式在聽，所以要先停掉它：按偵錯工具列的「停止」（Shift+F5），或在它的終端機按 Ctrl+C，再按 F5。另外，送出註冊會真的呼叫 <code>POST /api/users</code>，請用測試用的 email。</div>
+<p>伺服器啟動、Chrome 開好之後，打開 <code>/user/combination</code> 填完註冊表單。先在下面四個位置下斷點（點行號左邊的空白，或把游標放在該行按 F9），再按送出。下表的「看什麼」是依 await 的規則推得的預期，實際畫面以偵錯器為準：</p>
 <table>
-<thead><tr><th>容易混淆的兩個碼</th><th>MDN 的說明</th><th>白話</th></tr></thead>
+<thead><tr><th>順序</th><th>斷點位置</th><th>停下時看什麼</th></tr></thead>
 <tbody>
-<tr><th scope="row">401 Unauthorized</th><td>標準叫 unauthorized，但語意是 unauthenticated</td><td>你還沒登入（或憑證無效）。對照你專案 <code>/auth/verify</code> 的 401</td></tr>
-<tr><th scope="row">403 Forbidden</th><td>用戶端沒有存取權，伺服器拒絕</td><td>你登入了，但你沒有權限</td></tr>
+<tr><th scope="row">1</th><td><code>page.js</code> 第 251 行</td><td>還沒呼叫 <code>register</code>。「變數」面板看 <code>registerUser</code>；按 F11（Step Into，單步進入）會跳到 <code>use-user.js</code> 第 151 行</td></tr>
+<tr><th scope="row">2</th><td><code>use-fetcher.js</code> 第 14 行</td><td>請求還沒送出。「呼叫堆疊」面板裡，<code>fetchWithRefresh</code> 底下疊著 register 與 handleRegisterSubmit，對應圖中 ①～④：這幾層是同步呼叫下來的</td></tr>
+<tr><th scope="row">3</th><td><code>use-fetcher.js</code> 第 16 行</td><td>按 F5（繼續）後，要等請求回來才會停到這裡，這段等待就是 await 在等 Promise A（對應 ⑤）。在「監看」面板加 <code>response.status</code>，預期是 200</td></tr>
+<tr><th scope="row">4</th><td><code>page.js</code> 第 255 行</td><td>對應 ⑧：<code>res</code> 是 Response，展開看 <code>status: 200</code>、<code>ok: true</code>；在「監看」加 <code>res.status === 'success'</code> 會是 false。按 F10（Step Over，單步執行）跑完這一行，<code>resData</code> 才是 <code>{ status: 'success', … }</code></td></tr>
 </tbody></table>
-<p>記憶口訣：<strong>401＝誰啊？（不知道你是誰）；403＝我知道你是誰，但不給進</strong>。對應的流程在 <a href="../../backend/HTTP-Headers-Request與Response-誰送給誰-互動版.html">HTTP-Headers-Request與Response-誰送給誰</a> 與你專案的登入筆記。</p>
+<p>VS Code 的偵錯動作與預設快捷鍵出自官方偵錯文件：F5 繼續、F10 單步執行、F11 單步進入、Shift+F11 單步跳出、Ctrl+Shift+F5 重新啟動、Shift+F5 停止；F9 設定或移除目前這一行的斷點。面板名稱是 VARIABLES、WATCH、CALL STACK、BREAKPOINTS（中文介面顯示為變數、監看、呼叫堆疊、中斷點）。⚠️ 中文介面的名稱是依英文面板名稱推得，文件頁面本身只有英文。</p>
 
-<h2>3. 實驗程式：為什麼要自己寫 /slow、/missing</h2>
-<p class="bridge">第 1、2 節說了好幾個結論，結論不能只靠我說。所以要造一個「想要什麼回應就給什麼回應」的測試伺服器，每個路徑對應一個要證明的行為。</p>
+<h3 id="demo-jsdoc">demo 的 JSDoc 提示卡：游標停在 makeServer() 上</h3>
+<p class="bridge">遇到的問題：想知道 demo 裡每個路徑為什麼這樣設計，不用翻回上面的表格。把游標停在第 57 行的 <code>makeServer()</code> 上，編輯器就跳出一張提示卡，內容正是寫在 <code>function makeServer()</code> 上方（demo 第 8～16 行）的 JSDoc 註解。</p>
+<figure class="fig"><div style="position:relative"><img src="../../obsidian-attachment/fetch-demo-makeServer-VSCode提示卡顯示JSDoc-2026-12-15.png" alt="VS Code 裡 demo 的第 57 行 makeServer() 被滑鼠停住，跳出提示卡，顯示函式簽名、JSDoc 描述與 @returns" style="width:100%;height:auto;display:block"><span style="position:absolute;left:21.77%;top:38.11%;width:57.61%;height:9.79%;border:3px solid oklch(0.6 0.24 27);box-sizing:border-box"><b style="position:absolute;left:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:oklch(0.6 0.24 27);color:oklch(1 0 0);font:700 13px/22px sans-serif;text-align:center">1</b></span><span style="position:absolute;left:21.93%;top:48.6%;width:71.03%;height:25.7%;border:3px solid oklch(0.6 0.24 27);box-sizing:border-box"><b style="position:absolute;left:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:oklch(0.6 0.24 27);color:oklch(1 0 0);font:700 13px/22px sans-serif;text-align:center">2</b></span><span style="position:absolute;left:21.77%;top:75.17%;width:49.1%;height:4.9%;border:3px solid oklch(0.6 0.24 27);box-sizing:border-box"><b style="position:absolute;left:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:oklch(0.6 0.24 27);color:oklch(1 0 0);font:700 13px/22px sans-serif;text-align:center">3</b></span><span style="position:absolute;left:18.82%;top:33.22%;width:10.15%;height:4.2%;border:3px solid oklch(0.6 0.24 27);box-sizing:border-box"><b style="position:absolute;left:-26px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;background:oklch(0.6 0.24 27);color:oklch(1 0 0);font:700 13px/22px sans-serif;text-align:center">4</b></span></div><figcaption>游標停在第 57 行的 makeServer()（④）時跳出的提示卡。圖上看得到：①第一行 <code>function makeServer(): http.Server&lt;typeof http.IncomingMessage, typeof http.ServerResponse&gt;</code>；②中間一段中文，是 demo 第 9～14 行 JSDoc 描述（「建立測試伺服器：每個路徑故意設計成一種情境……」，列出 /slow、/missing、/redirect、/register、/echo）；③最下面一行 <code>@returns — 還沒開始監聽的伺服器物件（要再呼叫 listen 才會開始收請求）</code>。截圖由使用者提供，畫面是自己電腦上的 VS Code 與自己寫的 demo。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/dbc3b70601a9022e109d184b8e0360da6f9dc6e0">dbc3b70</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/dbc3b70601a9022e109d184b8e0360da6f9dc6e0/obsidian-attachment/fetch-demo-makeServer-VSCode%E6%8F%90%E7%A4%BA%E5%8D%A1%E9%A1%AF%E7%A4%BAJSDoc-2026-12-15.png">永久連結</a>；尚未 push 時連結打不開）</span></figcaption></figure>
 <table>
-<thead><tr><th>路徑</th><th>伺服器故意做什麼</th><th>要證明什麼</th></tr></thead>
+<thead><tr><th>編號</th><th>提示卡上的位置</th><th>對應 demo 的哪裡</th></tr></thead>
 <tbody>
-<tr><th scope="row">/slow</th><td>先送標頭（200）並立刻送出，等 3 秒才送內容</td><td>標頭和內容是兩個時間點：<code>await fetch()</code> 在約 60ms 就繼續，<code>await res.text()</code> 要等到約 3 秒</td></tr>
-<tr><th scope="row">/missing</th><td>回 404</td><td>伺服器有回話就算 fulfilled，404 不會 reject，只是 <code>ok</code> 是 false</td></tr>
-<tr><th scope="row">/redirect</th><td>回 302，Location 指到 /slow</td><td>3xx 的 <code>ok</code> 是 false，而且 fetch 預設會自動跟轉址</td></tr>
-<tr><th scope="row">埠 1（沒人在聽）</th><td>根本沒有伺服器</td><td>只有連不上才 reject</td></tr>
+<tr><th scope="row">①</th><td>第一行的函式簽名與回傳型別</td><td>demo 第 17 行 <code>function makeServer()</code>；第 15 行 JSDoc 寫的是 <code>@returns {http.Server}</code>。尖括號裡的 <code>typeof http.IncomingMessage</code>、<code>typeof http.ServerResponse</code> 是型別參數，原因見<a href="#server-generic">下表之後</a></td></tr>
+<tr><th scope="row">②</th><td>中間一大段描述</td><td>demo 第 9～14 行 JSDoc 的描述本文。提示卡把每行開頭的 <code>*</code> 拿掉，把換行合成一段；每個路徑「故意設計成一種情境」這句話就是從這裡來的</td></tr>
+<tr><th scope="row">③</th><td>最下面的 <code>@returns</code></td><td>demo 第 15 行。提示卡單獨列出 <code>@returns</code> 與說明，這一行沒有顯示大括號裡的 <code>{http.Server}</code>，型別已經放在 ① 的簽名裡</td></tr>
+<tr><th scope="row">④</th><td>游標停的位置</td><td>demo 第 57 行 <code>const server = makeServer()</code>。提示卡說明的是 <code>makeServer</code> 這個函式，不是 <code>server</code> 這個變數</td></tr>
 </tbody></table>
-<p>真實世界的伺服器不會剛好在你要的時刻慢三秒、剛好回 404，所以實驗要自己造。這是做實驗的通用手法：<strong>把變因控制在你手上</strong>。</p>
+<p class="qa-q" id="server-generic">常見疑問：JSDoc 寫的是 <code>http.Server</code>，提示卡為什麼多出 <code>typeof http.IncomingMessage</code>？</p>
+<p><strong>因為型別定義裡的 <code>http.Server</code> 是泛型。尖括號記的是「這台伺服器用哪個類別造 req、用哪個類別造 res」；沒指定就顯示預設值。</strong></p>
+<pre><code>class Server&lt;
+  Request extends typeof IncomingMessage = typeof IncomingMessage, // 第 1 個型別參數：req 的類別，等號後面是預設值
+  Response extends typeof ServerResponse&lt;InstanceType&lt;Request&gt;&gt; = typeof ServerResponse, // 第 2 個：res 的類別
+&gt; extends NetServer // http.Server 繼承 net.Server</code></pre>
+<table>
+<thead><tr><th>看哪個變數</th><th>TypeScript 顯示的型別（實測 TypeScript 5.9.2、@types/node 22.18.6）</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>server</code></th><td><code>Server&lt;typeof IncomingMessage, typeof ServerResponse&gt;</code><span class="in"><code>typeof 類別</code> 指類別本身</span></td></tr>
+<tr><th scope="row"><code>req</code></th><td><code>IncomingMessage</code><span class="in">那個類別造出來的物件</span></td></tr>
+<tr><th scope="row"><code>res</code></th><td><code>ServerResponse&lt;IncomingMessage&gt; &amp; { req: IncomingMessage }</code></td></tr>
+</tbody></table>
+<p>執行時也有同一件事：伺服器建立時記下 <code>options.IncomingMessage || IncomingMessage</code><span class="fine">（<a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L450-L451" target="_blank" rel="noopener">_http_server.js</a>）</span>，印出 <code>req</code> 時看到的 <code>Symbol(IncomingMessage)</code> 就是它。<br><strong><code>makeServer()</code> 本身沒有參數，<code>http.Server</code> 是它的回傳值型別</strong>；收參數的是 <code>http.createServer</code>，參數是 <code>(req, res)</code> 那個函式。</p>
+<p>為什麼寫在函式上方的註解會變成提示卡：JSDoc 規定每則文件註解要以 <code>/**</code> 開頭，以 <code>/*</code> 或三顆星以上開頭的會被忽略（JSDoc 官網）。VS Code 文件說，JavaScript 的 IntelliSense 依據型別推論、JSDoc 註解與 TypeScript 宣告。⚠️ 這兩份文件都沒有逐字寫「提示卡會顯示 JSDoc 說明」，這個對應關係是從上面這張截圖本身看到的。</p>
+<p>JSDoc 官網說 JSDoc 3 是 JavaScript 的「API documentation generator」，這裡卻是在替一個 function 寫說明，所以會疑惑。MDN 詞彙表說，API（Application Programming Interface）是軟體程式內部的一組功能與規則，讓別的軟體能透過它跟這個程式互動，對比的是給人用的使用者介面。依這個定義，別的程式碼呼叫 <code>makeServer</code> 時要靠的名稱、參數與回傳值，就是它對外的介面，所以替 function 寫 JSDoc 也算 API 文件。⚠️ 「函式的名稱、參數、回傳值就是它的 API」是依 MDN 的定義做的推論，MDN 沒有逐字這樣寫。</p>
 
 <h3>http.createServer 就只是這樣嗎？</h3>
 <p>對，<code>http.createServer</code> 就是 Node 官方「造 HTTP 伺服器」的入口，但它只做一件事，後面還要接幾步：</p>
@@ -191,25 +974,78 @@ Date.now()＝1795856727959；轉成日期＝2026-11-28T09:05:27.962Z</pre>
 <p>Express、Next.js 自訂伺服器這類框架，底層也是這一套，只是幫你包了路由與中介層。來源：<a href="https://nodejs.org/api/http.html#httpcreateserveroptions-requestlistener" target="_blank" rel="noopener">Node.js http.createServer</a>（查證 2026-11-28，頁面顯示 v26.13.1 文件）。</p>
 
 <h3>demo 逐行補充：listen、new Promise、Date.now</h3>
-<p class="bridge">createServer 只造出伺服器，要接著 <code>listen</code> 才會開始收請求。demo 的第 27 行把 listen 包進 Promise，第 30 行用 <code>Date.now()</code> 計時，這三樣是下面三張表的主題。</p>
+<p class="bridge">createServer 只造出伺服器，要接著 <code>listen</code> 才會開始收請求。demo 的第 58 行把 listen 包進 Promise，第 59 行用 <code>server.address().port</code> 組出 <code>base</code>，第 60 行用 <code>Date.now()</code> 計時，這四樣是下面幾張表的主題。</p>
 
 <table>
 <thead><tr><th>listen 的位置</th><th>demo 傳的值</th><th>意思</th></tr></thead>
 <tbody>
 <tr><th scope="row">第 1 個：port（連接埠號）</th><td><code>0</code></td><td>0＝讓作業系統挑一個沒人用的埠。挑到幾號，等開始監聽後用 <code>server.address().port</code> 讀（Node 文件）</td></tr>
 <tr><th scope="row">第 2 個：host（主機位址）</th><td><code>'127.0.0.1'</code></td><td>只接受從這台電腦本身來的連線。省略的話，會聽 <code>::</code> 或 <code>0.0.0.0</code>，其他機器也連得進來</td></tr>
-<tr><th scope="row">第 3 個：callback（回呼函式）</th><td><code>ok</code>（vault 版叫 <code>done</code>）</td><td>開始監聽成功後，Node 呼叫它一次</td></tr>
+<tr><th scope="row">第 3 個：callback（回呼函式）</th><td><code>done</code></td><td>開始監聽成功後，Node 呼叫它一次</td></tr>
 </tbody></table>
 <p><code>127.0.0.1</code> 是不是 localhost？可以這樣記：<strong>127.0.0.1 是「位址」（IPv4 的回送位址，loopback，封包不會離開這台電腦），localhost 是「名稱」，通常會被解析成 127.0.0.1</strong>。所以效果上等於 localhost，但一個是數字、一個是名字（⚠️ localhost 的解析方式是一般知識，沒有重讀文件）。</p>
+
+<p class="bridge">遇到的問題：實驗 1 印出 <code>[61ms] 標頭到了：status=200 ok=true</code>，網址是 <code>${base}/slow</code>。這個 <code>base</code> 是哪裡來的？<code>server.address().port</code> 要從哪裡 import？它是不是 <code>/slow</code> 的一部分？答案：它不是 import 來的，也和 <code>/slow</code> 無關。<code>address()</code> 是第 57 行造出的 <code>server</code> 物件自己的方法，<code>/slow</code> 只是接在 <code>base</code> 後面的路徑。毫秒數每次執行都不同，筆記貼的一次是 61ms，另一次可能是 17ms，是同一行程式的不同次結果。</p>
+<table>
+<thead><tr><th>demo 行</th><th>程式</th><th>這一步做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">第 5 行</th><td><code>import http from 'node:http'</code></td><td>整支 demo 唯一需要 import 的伺服器模組（第 6 行另外 import 了 <code>net</code>，給實驗 10 用）</td></tr>
+<tr><th scope="row">第 57 行</th><td><code>const server = makeServer()</code></td><td><code>makeServer</code> 回傳 <code>http.createServer(…)</code> 造出的伺服器物件。<code>listen</code>、<code>address</code>、<code>close</code> 都是這個 <code>server</code> 物件的方法，不用另外 import</td></tr>
+<tr><th scope="row">第 58 行</th><td><code>server.listen(0, '127.0.0.1', done)</code></td><td>請系統挑一個沒人用的埠，開始監聽；成功後呼叫 <code>done</code></td></tr>
+<tr><th scope="row">第 59 行</th><td><code>const base = `http://127.0.0.1:${server.address().port}`</code></td><td><code>server.address()</code> 回傳 <code>{ address, family, port }</code> 物件，取其中的 <code>port</code>，接在 <code>http://127.0.0.1:</code> 後面，就是測試伺服器的網址前綴 <code>base</code></td></tr>
+<tr><th scope="row">第 64 行</th><td><code>fetch(`${base}/slow`)</code></td><td><code>base</code> 後面再接路徑 <code>/slow</code>，才是完整網址。伺服器那邊在第 22 行用 <code>req.url === '/slow'</code> 判斷要走哪個分支</td></tr>
+<tr><th scope="row">第 65 行</th><td><code>console.log(`[${ms()}ms] 標頭到了：…`)</code></td><td>印出「標頭到了」那一行；<code>ms()</code> 是從第 60 行起跑點算起經過的毫秒數</td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>什麼時候呼叫 server.address()</th><th>本機實測的回傳值（Node v24.14.0）</th><th>說明</th></tr></thead>
+<tbody>
+<tr><th scope="row">listen 之前</th><td><code>null</code></td><td>還沒開始監聽，沒有位址可回報。所以 demo 要先 <code>await</code> listen 完成，才讀得到 <code>port</code>（Node 文件：'listening' 事件發出之前是 null）</td></tr>
+<tr><th scope="row">listen(0, '127.0.0.1') 成功後</th><td><code>{ address: '127.0.0.1', family: 'IPv4', port: 60571 }</code></td><td><code>address</code> 是綁定的位址，<code>family</code> 是位址家族，<code>port</code> 是系統挑到的埠；埠號每次不同</td></tr>
+<tr><th scope="row">close 之後</th><td><code>null</code></td><td>Node 文件：close 之後也回傳 null</td></tr>
+<tr><th scope="row">改成 listen(0, '::1') 成功後</th><td><code>{ address: '::1', family: 'IPv6', port: 60572 }</code></td><td>換成 IPv6 的回送位址，<code>family</code> 就變成 <code>'IPv6'</code>。Node 文件的範例只示範 <code>'IPv4'</code>，沒有列出 <code>family</code> 的所有可能值</td></tr>
+</tbody></table>
+<p>IPv4 與 IPv6 是 Internet Protocol 的兩個版本：<a href="https://www.rfc-editor.org/rfc/rfc791" target="_blank" rel="noopener">RFC 791</a> 定義 Internet Protocol，<a href="https://www.rfc-editor.org/rfc/rfc8200" target="_blank" rel="noopener">RFC 8200</a> 的簡介說 IPv6 是 IPv4 的後繼版本。伺服器聽的是 pipe 或 Unix domain socket 時，<code>address()</code> 的回傳值不一樣，見下面的對照表。文件把 <code>address()</code> 寫在 <code>net.Server</code> 的條目下；demo 的 <code>server</code> 能呼叫它，因為型別定義寫 <code>http.Server</code> 繼承 <code>net.Server</code>（<a href="#server-generic">泛型那一段</a>）。</p>
+<p class="bridge">遇到的問題：Node 文件在說明 <code>address()</code> 時，突然寫到「在 IP socket 上監聽」，不知道 IP socket 是什麼，也不知道 demo 屬於哪一種。答案：<code>net.Server</code> 依 <code>listen</code> 傳進去的東西分成兩種，demo 的 <code>listen(0, '127.0.0.1', …)</code> 是 IP socket 那一種，Node 文件稱它為 TCP server。另一種是 pipe／Unix domain socket，Node 文件稱它為 IPC server。<span class="gl-term" data-gl="IPC">IPC</span> 是 Interprocess Communication，指同一台電腦裡不同 process（正在執行的程式）之間傳資料。兩個名字依據不同：IPC 講的是用途（process 與 process 之間傳資料），IP socket 講的是定址方式（用 IP 位址加埠找對方），所以同一台電腦上的兩個程式也能用 <code>127.0.0.1</code> 的 IP socket 互傳（demo 就是這樣）。這段對兩個名字的比較，是依下面來源的定義推得的。</p>
+<table>
+<thead><tr><th>項目</th><th>IP socket（TCP）</th><th>pipe／Unix domain socket（IPC）</th></tr></thead>
+<tbody>
+<tr><th scope="row">怎麼監聽：</th><td><code>listen(port, host)</code><span class="in">文件寫 Start a TCP server</span></td><td><code>listen(path)</code><span class="in">文件寫 Start an IPC server</span></td></tr>
+<tr><th scope="row">利用：</th><td>IP 位址加埠號<span class="in">demo 是 <code>127.0.0.1</code> 加系統挑的埠</span></td><td>路徑<span class="in">Windows：路徑必須在 <code>\\.\pipe\</code> 或 <code>\\?\pipe\</code> 底下（named pipe）</span><span class="in">其他作業系統：檔案系統的路徑（Unix domain socket）</span></td></tr>
+<tr><th scope="row">經過：</th><td>TCP<span class="in">文件把這種伺服器稱為 TCP server</span></td><td>文件沒有寫，所以這格不寫</td></tr>
+<tr><th scope="row"><code>address()</code> 回傳：</th><td>物件 <code>{ address, family, port }</code></td><td>字串（名稱）</td></tr>
+<tr><th scope="row">本機實測（Node v24.14.0）：</th><td><code>object {"address":"127.0.0.1","family":"IPv4","port":57118}</code></td><td><code>string</code>，值是 <code>\\.\pipe\abby-demo-28496</code><span class="in">和傳給 <code>listen</code> 的路徑完全相同</span></td></tr>
+<tr><th scope="row">留下什麼：</th><td>沒有查證</td><td>Unix domain socket 會出現在檔案系統裡，直到被移除（文件）<span class="in">Windows named pipe 沒有查證</span></td></tr>
+</tbody></table>
+<p>所以 <code>address()</code> 的文件才要寫「如果是在 IP socket 上監聽」：它在區分兩種回傳值，IP socket 回傳物件，pipe／Unix domain socket 回傳字串。⚠️ 常聽到的說法「pipe 不用 IP、沒有埠號、不經過網路」，Node 文件沒有逐字寫，所以這張表沒有收。</p>
 
 <table>
 <thead><tr><th>寫法的哪一部分</th><th>它是什麼</th><th>為什麼這樣寫</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>new Promise((ok) =&gt; ...)</code> 裡的 <code>ok</code></th><td>只是參數名稱。Promise 的建構函式會把一個「讓這個 Promise 成功」的函式（通常叫 <code>resolve</code>）交給你，<code>ok</code> 就是這個函式</td><td><strong>跟 <code>response.ok</code> 完全無關</strong>。名字可以隨便取，叫 <code>done</code>、<code>resolve</code> 都行；demo 取 <code>ok</code> 容易誤導，vault 版改成 <code>done</code></td></tr>
-<tr><th scope="row"><code>server.listen(0, '127.0.0.1', ok)</code></th><td>listen 是「回呼風格」：開始監聽後，呼叫你給它的函式</td><td>把 <code>ok</code> 當回呼交給 listen；Node 在監聽成功時呼叫 <code>ok()</code>，Promise 就變 fulfilled</td></tr>
+<tr><th scope="row"><code>new Promise((done) =&gt; ...)</code> 裡的 <code>done</code></th><td>只是參數名稱。Promise 建構函式傳進兩個函式，第 1 個是讓 Promise 成功的函式（常叫 <code>resolve</code>），<code>done</code> 接到的就是它（實測 <code>typeof done</code> 是 <code>'function'</code>）</td><td><strong>done 的內容不用自己寫，是 JavaScript 提供的。</strong>名字可以自己取</td></tr>
+<tr><th scope="row"><code>server.listen(0, '127.0.0.1', done)</code></th><td>listen 是「回呼風格」：第 3 個參數會掛成 <code>'listening'</code> 事件的監聽器（原始碼 <code>this.once('listening', cb)</code>）</td><td>Node 在監聽成功時呼叫 <code>done()</code>，Promise 就變 fulfilled</td></tr>
+<tr><th scope="row">監聽失敗時</th><td>走 <code>'error'</code> 事件，<code>done</code> 不會被呼叫</td><td>實測：埠號已被占用時得到 <code>EADDRINUSE</code>，回呼沒有執行，這個 Promise 不會 fulfilled</td></tr>
 <tr><th scope="row"><code>await new Promise(...)</code></th><td><code>await</code> 只會等 Promise，不會等回呼</td><td>所以先包成 Promise，<code>await</code> 才能等到「開始監聽」才往下走，之後 <code>server.address().port</code> 才讀得到埠號</td></tr>
 </tbody></table>
-<p>這個「把回呼風格包成 Promise」的做法，白話就是：<strong>把「做完會通知我」改成「做完會給我一張取餐號碼牌」</strong>，讓 <code>await</code> 能用。⚠️ Promise 建構函式的細節是一般知識，這次靠 demo 實跑確認行為，沒有重讀 MDN Promise 頁。</p>
+<p>這個「把回呼風格包成 Promise」的做法，白話就是：<strong>把「做完會通知我」改成「做完會給我一張取餐號碼牌」</strong>，讓 <code>await</code> 能用。Promise 建構函式傳進兩個函式，見<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise" target="_blank" rel="noopener">MDN Promise()</a>。</p>
+
+<p class="bridge" id="await-order">遇到的問題：<code>const res = await fetch(…)</code> 看起來只是宣告變數，下一行就 <code>console.log</code>，那時回應到了嗎？</p>
+<p><strong>到了。這一行會實際執行：呼叫 fetch、停在這裡等標頭到達、把結果放進 <code>res</code>，之後才執行下一行。</strong></p>
+<table>
+<thead><tr><th>順序</th><th>發生什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row">1</th><td>檔案最後一行 <code>main()</code> 呼叫主流程，函式裡由上往下執行</td></tr>
+<tr><th scope="row">2</th><td>執行到 <code>await fetch(…)</code>：送出請求，<code>main</code> 停住<span class="in"><code>await</code> 會暫停所在的 async 函式，直到 Promise 有結果（<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a>）</span></td></tr>
+<tr><th scope="row">3</th><td>標頭到達：<code>Response</code> 放進 <code>res</code></td></tr>
+<tr><th scope="row">4</th><td>執行下一行 <code>console.log</code></td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>下一行寫法</th><th>印出</th><th>在做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>console.log(`res 是 Response：${res}`)</code></th><td><code>res 是 Response：[object Response]</code></td><td>樣板字串把物件轉成文字</td></tr>
+<tr><th scope="row"><code>console.log(`res 是 Response：</code><br><code>　${res instanceof Response}`)</code></th><td><code>res 是 Response：true</code></td><td><strong>用 <span class="gl-term" data-gl="instanceof">instanceof</span> 檢查 res 是不是 Response</strong></td></tr>
+<tr><th scope="row"><code>console.log(res)</code></th><td>整個 Response 物件</td><td>看各個屬性與 ok</td></tr>
+</tbody></table>
+<p class="fine">以上在 Node v24.14.0 實測：伺服器故意晚 200ms 送標頭，寫在 fetch 之後的那一行約 200ms 後才印出。</p>
 
 <table>
 <thead><tr><th>Date.now() 的項目</th><th>說明</th></tr></thead>
@@ -220,99 +1056,184 @@ Date.now()＝1795856727959；轉成日期＝2026-11-28T09:05:27.962Z</pre>
 <tr><th scope="row">精度</th><td>一律是整數毫秒，解析度 1ms；瀏覽器為了防止計時攻擊與指紋辨識，可能降低精度。要更精細的計時，MDN 建議用 <code>performance.now()</code></td></tr>
 </tbody></table>
 
-<h3>兩個長得一樣的 req.url</h3>
-<p class="bridge">demo 裡的 <code>req.url</code>，跟你接下來要查的 <code>Request.url</code> 名字相同、東西不同，很容易搞混，先分清楚。</p>
+<h3 id="req-internals">印出 req 看到的內部欄位：Symbol(…) 是什麼</h3>
+<p class="bridge">遇到的問題：<code>console.log(req)</code> 印出一大串 <code>Symbol(kCapture)</code> 這類欄位，想逐一知道用途。</p>
+<p><strong>這些是 Node 自己用的內部欄位，寫應用程式時讀公開的屬性（例如 <code>req.headers</code>），不直接讀它們。</strong>欄位的鍵是 <span class="gl-term" data-gl="Symbol">Symbol</span>，括號裡只是它的描述字<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol" target="_blank" rel="noopener">MDN Symbol</a>）</span>。下面各表省略外層的 <code>Symbol( )</code>，依 Node v24.14.0 原始碼整理；內部欄位換版本可能改名。</p>
+<p>req 本身（<code>IncomingMessage</code>）：</p>
 <table>
-<thead><tr><th>比較</th><th>Node 伺服器的 req.url</th><th>Fetch API 的 Request.url</th></tr></thead>
+<thead><tr><th>欄位</th><th>印出的值</th><th>用途</th><th>原始碼</th></tr></thead>
 <tbody>
-<tr><th scope="row">屬於什麼物件</th><td><code>http.IncomingMessage</code>（Node 伺服器收到的請求）</td><td><code>Request</code>（Web 標準；瀏覽器、Service Worker、Node 18 以上都有）</td></tr>
-<tr><th scope="row">內容長怎樣</th><td>只有請求行裡的路徑與查詢字串，例如 <code>/status?name=ryan</code></td><td><strong>完整的絕對網址</strong>，例如 <code>https://example.com/api/users?id=1</code></td></tr>
-<tr><th scope="row">誰在用</th><td>你自己寫的 Node 後端（demo 用 <code>req.url === '/slow'</code> 分路由）</td><td>瀏覽器的 fetch、Service Worker 的 <code>event.request</code></td></tr>
-<tr><th scope="row">官方說明</th><td>Node：只含實際 HTTP 請求裡的 URL</td><td>MDN：唯讀字串，值是請求的 URL</td></tr>
+<tr><th scope="row"><code>kCapture</code></th><td><code>false</code></td><td><strong>async 監聽器丟出的錯誤要不要自動接住、轉給 <code>'error'</code> 事件</strong><span class="in">來自 <code>captureRejections</code> 選項，預設 <code>false</code></span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/events.js#L345-L351" target="_blank" rel="noopener">events.js</a>、<a href="https://nodejs.org/api/events.html#capture-rejections-of-promises" target="_blank" rel="noopener">events 文件</a></td></tr>
+<tr><th scope="row"><code>shapeMode</code></th><td><code>true</code></td><td><code>_events</code> 有沒有先放好固定的鍵<span class="in"><code>true</code> 時移除監聽器只把值設成 <code>undefined</code>，不刪掉鍵</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/events.js#L333-L340" target="_blank" rel="noopener">events.js</a></td></tr>
+<tr><th scope="row"><code>kHeaders</code></th><td><code>{ host, connection }</code></td><td><code>req.headers</code> 的快取<span class="in">第一次讀 <code>req.headers</code> 時才從 <code>rawHeaders</code> 組出來</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L107-L120" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+<tr><th scope="row"><code>kHeadersCount</code></th><td><code>4</code></td><td><code>rawHeaders</code> 要處理幾項，名稱和值各算一項</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L244-L255" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+<tr><th scope="row"><code>kTrailers</code></th><td><code>null</code></td><td><code>req.trailers</code> 的快取</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L147-L160" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+<tr><th scope="row"><code>kTrailersCount</code></th><td><code>0</code></td><td><code>rawTrailers</code> 要處理幾項</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L244-L250" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+<tr><th scope="row"><code>_consuming</code></th><td><code>false</code></td><td>有沒有開始讀內容（<code>_read</code> 被呼叫時設成 <code>true</code>）</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L202-L206" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+<tr><th scope="row"><code>_dumped</code></th><td><code>false</code></td><td>Node 判定使用者不會讀這則訊息時的旗標</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_incoming.js#L89-L92" target="_blank" rel="noopener">_http_incoming.js</a></td></tr>
+</tbody></table>
+<div class="warn"><b>⚠️ 常見誤解：</b><code>kHeadersCount</code> 是標頭個數。實際上它是 <code>rawHeaders</code> 陣列的項數：<code>['Host', '127.0.0.1', 'Connection', 'close']</code> 是 2 個標頭，<code>kHeadersCount</code> 是 4（實測 Node v24.14.0）。</div>
+<p>socket（<code>req.socket</code>，<code>client</code> 是同一個物件）：</p>
+<table>
+<thead><tr><th>欄位</th><th>印出的值</th><th>用途</th><th>原始碼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>async_id_symbol</code></th><td><code>286</code></td><td>Node 追蹤非同步資源用的編號</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L326" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>kHandle</code></th><td><code>TCP {…}</code></td><td>底層 TCP 物件<span class="in"><code>socket._handle</code> 實際讀寫的就是它</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L2452-L2456" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>owner_symbol</code></th><td><code>[Circular]</code></td><td>TCP 物件指回擁有它的 socket</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L2446-L2450" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>lastWriteQueueSize</code></th><td><code>0</code></td><td>上次記下的寫出佇列大小<span class="in">逾時發生時用來判斷是不是還在寫</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L590-L600" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>timeout</code></th><td><code>null</code></td><td>socket 的逾時計時器，<code>null</code> 表示沒有</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L399" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>kBuffer</code>、<code>kBufferCb</code><br><code>kBufferGen</code></th><td><code>null</code></td><td>使用 <code>onread</code> 選項（讀進自己提供的緩衝區）時才會填</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L466-L470" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>kSetNoDelay</code></th><td><code>true</code></td><td>目前的 <code>noDelay</code> 設定</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L473" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>kSetKeepAlive</code><br><code>kSetKeepAliveInitialDelay</code></th><td><code>false</code>、<code>0</code></td><td>keep-alive 開關與初始延遲（秒）</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L474-L475" target="_blank" rel="noopener">net.js</a></td></tr>
+<tr><th scope="row"><code>kBytesRead</code><br><code>kBytesWritten</code></th><td><code>0</code></td><td>socket 關閉時才把已讀、已寫位元組數存進來<span class="in">讓 <code>destroy()</code> 之後還讀得到</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/net.js#L822-L824" target="_blank" rel="noopener">net.js</a></td></tr>
+</tbody></table>
+<p>server（<code>socket.server</code>，<code>_server</code> 是同一個物件）：</p>
+<table>
+<thead><tr><th>欄位</th><th>印出的值</th><th>用途</th><th>原始碼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>IncomingMessage</code></th><td><code>[Function]</code></td><td>這台伺服器用哪個類別造 <code>req</code></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L450-L451" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+<tr><th scope="row"><code>ServerResponse</code></th><td><code>[Function]</code></td><td>用哪個類別造 <code>res</code></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L450-L451" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+<tr><th scope="row"><code>OptimizeEmptyRequestsOption</code></th><td><code>false</code></td><td><code>optimizeEmptyRequests</code> 選項</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L458-L461" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+<tr><th scope="row"><code>kUniqueHeaders</code></th><td><code>null</code></td><td><code>uniqueHeaders</code> 選項</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L606" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+<tr><th scope="row"><code>http.server.connections</code></th><td><code>ConnectionsList</code></td><td>目前的連線清單</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L547" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+<tr><th scope="row"><code>http.server.</code><br><code>connectionsCheckingInterval</code></th><td><code>Timeout</code></td><td>定時檢查各連線有沒有超過時限的計時器<span class="in">間隔是 <code>connectionsCheckingInterval</code>（30000ms）</span></td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_server.js#L550-L555" target="_blank" rel="noopener">_http_server.js</a></td></tr>
+</tbody></table>
+<p>回應物件（<code>socket._httpMessage</code>，也就是 <code>ServerResponse</code>）：</p>
+<table>
+<thead><tr><th>欄位</th><th>印出的值</th><th>用途</th><th>原始碼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>kSocket</code></th><td><code>[Circular]</code></td><td>這個回應要寫到哪個 socket</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L146" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kOutHeaders</code></th><td><code>null</code></td><td><code>res.setHeader()</code> 設的標頭</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L780-L815" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>corked</code></th><td><code>0</code></td><td><code>cork()</code>（先暫存不送出）的狀態</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L1088-L1093" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kChunkedBuffer</code><br><code>kChunkedLength</code></th><td><code>[]</code>、<code>0</code></td><td>cork 期間暫存的分塊與總長度</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L955-L959" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kBytesWritten</code></th><td><code>0</code></td><td>已寫出的內容長度累計</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L926" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kNeedDrain</code></th><td><code>false</code></td><td><code>write()</code> 回 <code>false</code> 後記下「之後要發 <code>'drain'</code>」</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L848-L852" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kHighWaterMark</code></th><td><code>16384</code></td><td>緩衝多少之後算滿的門檻</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L155" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>errored</code></th><td><code>null</code></td><td>發生過的錯誤</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L326" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+<tr><th scope="row"><code>kRejectNonStandardBodyWrites</code></th><td><code>false</code></td><td><code>rejectNonStandardBodyWrites</code> 選項</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/_http_outgoing.js#L156" target="_blank" rel="noopener">_http_outgoing.js</a></td></tr>
+</tbody></table>
+<p>串流狀態、計時器、parser：</p>
+<table>
+<thead><tr><th>欄位</th><th>印出的值</th><th>用途</th><th>原始碼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>kState</code></th><td>一個大整數</td><td>把多個開關（<code>ended</code>、<code>objectMode</code> 等）壓在一個整數的各個 bit</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/internal/streams/readable.js#L131-L143" target="_blank" rel="noopener">readable.js</a></td></tr>
+<tr><th scope="row"><code>kBufferedValue</code></th><td><code>null</code></td><td>寫入串流裡排隊中的資料</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/internal/streams/writable.js#L286-L294" target="_blank" rel="noopener">writable.js</a></td></tr>
+<tr><th scope="row"><code>refed</code></th><td><code>false</code></td><td>這個計時器會不會讓程式繼續活著</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/internal/timers.js#L215-L217" target="_blank" rel="noopener">internal/timers.js</a></td></tr>
+<tr><th scope="row"><code>kHasPrimitive</code></th><td><code>false</code></td><td>這個計時器有沒有被轉成數字 id 用過</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/timers.js#L191-L198" target="_blank" rel="noopener">timers.js</a></td></tr>
+<tr><th scope="row"><code>asyncId</code><br><code>triggerId</code></th><td><code>8</code>、<code>7</code></td><td>自己的非同步資源編號，以及觸發建立它的那個編號</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/internal/timers.js#L164-L168" target="_blank" rel="noopener">internal/timers.js</a></td></tr>
+<tr><th scope="row"><code>kAsyncContextFrame</code></th><td><code>undefined</code></td><td>建立當下的 async context</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/lib/internal/timers.js#L168" target="_blank" rel="noopener">internal/timers.js</a></td></tr>
+<tr><th scope="row"><code>resource_symbol</code></th><td><code>[HTTPServerAsyncResource]</code></td><td>parser 對應的非同步資源物件（名稱宣告在 C++）</td><td class="fine"><a href="https://github.com/nodejs/node/blob/v24.14.0/src/env_properties.h#L58" target="_blank" rel="noopener">env_properties.h</a></td></tr>
 </tbody></table>
 
-<h2>4. Request.url 與 Service Worker</h2>
-<p class="bridge">第 3 節最後那張表，右邊那欄就是你在查的 <code>req.url</code>。這一節回答兩件事：它被解析成絕對網址是怎麼回事、它是不是只有這個功能，以及為什麼在 Service Worker 裡特別常看到它。</p>
-
-<h3>a. 相對網址怎麼變成絕對網址</h3>
-<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a> 說它是唯讀屬性，值是請求的 URL 字串。你說「傳入同個資料夾的圖片檔名，會被解析成完整絕對網址」，這點我在瀏覽器實測確認：</p>
+<h3 id="trailer">為什麼分標頭和尾端（trailer）</h3>
+<p class="bridge">遇到的問題：上面有 <code>kHeadersCount</code> 和 <code>kTrailersCount</code> 兩組，「尾端」是做什麼的？</p>
+<p><strong>有些資料要等內容處理完才有，那時標頭早就送出去了，所以 HTTP 允許把它放在內容後面，稱為 <span class="gl-term" data-gl="trailer">trailer</span>。</strong><span class="fine">（前半句是依 <a href="https://www.rfc-editor.org/rfc/rfc9110#section-6.5" target="_blank" rel="noopener">RFC 9110 §6.5</a> 列的用途推得）</span></p>
 <table>
-<thead><tr><th>在這個頁面執行</th><th>頁面網址</th><th>new Request(...).url 的結果</th></tr></thead>
+<thead><tr><th>項目</th><th>標頭（header section）</th><th>尾端（trailer section）</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>new Request('flowers.jpg')</code></th><td>https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API</td><td>https://developer.mozilla.org/en-US/docs/Web/API/flowers.jpg（接在同一層資料夾）</td></tr>
-<tr><th scope="row"><code>new Request('/api/users?id=1')</code></th><td>同上</td><td>https://developer.mozilla.org/api/users?id=1（從網站根開始）</td></tr>
-<tr><th scope="row"><code>new Request('flowers.jpg')</code>（Node）</th><td>沒有「目前頁面」</td><td>丟出 <code>TypeError: Failed to parse URL</code>，因為沒有基準網址可以補</td></tr>
+<tr><th scope="row">位置：</th><td>內容之前</td><td>內容之後</td></tr>
+<tr><th scope="row">放什麼：</th><td>一開始就知道的資訊</td><td>RFC 舉的用途：完整性檢查、數位簽章、傳送度量、處理後的狀態</td></tr>
+<tr><th scope="row">使用條件：</th><td>一般都能用</td><td>HTTP 版本與分段方式要支援<span class="in">HTTP/1.1 是 chunked 傳輸（<a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1" target="_blank" rel="noopener">RFC 9112 §7.1</a>）</span></td></tr>
+<tr><th scope="row">Node 的原始清單：</th><td><code>rawHeaders</code></td><td><code>rawTrailers</code></td></tr>
+<tr><th scope="row">什麼時候讀得到：</th><td>拿到訊息物件就能讀</td><td>內容讀完（<code>'end'</code>）之後</td></tr>
 </tbody></table>
-<p>所以「補成絕對網址」的規則是：<strong>拿當前頁面的網址當基準（base URL），再把你給的相對網址接上去</strong>。沒有基準（Node）就補不了。對 <code>url</code> 賦值沒有作用（實測：賦值後 url 沒變），因為它只有 getter、沒有 setter。</p>
-
-<h3>b. url 是唯一功能嗎</h3>
-<p>不是。<code>url</code> 只回答「這個請求要去哪」。同一個 Request 物件上還有別的資訊（⚠️ 以下欄位是一般知識，這次只重讀了 <code>url</code> 與 <code>Response.ok</code> 兩頁）：</p>
+<pre><code>res.writeHead(200, { Trailer: 'x-checksum' }) // 先宣告尾端會有哪個欄位
+res.write('hello') // 內容分塊送出
+res.addTrailers({ 'x-checksum': 'abc123' }) // 內容之後才附上的欄位
+res.end() // 結束回應</code></pre>
 <table>
-<thead><tr><th>屬性</th><th>回答什麼問題</th></tr></thead>
+<thead><tr><th>用戶端（<code>http.get</code>）</th><th>'end' 之前</th><th>'end' 之後</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>url</code></th><td>要去哪（絕對網址）</td></tr>
-<tr><th scope="row"><code>method</code></th><td>用什麼方法（GET、POST…）</td></tr>
-<tr><th scope="row"><code>headers</code></th><td>帶了哪些標頭</td></tr>
-<tr><th scope="row"><code>destination</code>、<code>mode</code></th><td>這是拿圖片還是網頁、是不是跨網域</td></tr>
+<tr><th scope="row"><code>r.trailers</code></th><td><code>{}</code></td><td><code>{ 'x-checksum': 'abc123' }</code></td></tr>
+<tr><th scope="row"><code>kTrailersCount</code></th><td><code>0</code></td><td><code>2</code></td></tr>
 </tbody></table>
-
-<h3>c. 為什麼 Service Worker 裡常看到它</h3>
-<p><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN</a> 把 Service Worker 描述成「坐在網頁應用、瀏覽器與網路之間的代理伺服器」，可以攔截並修改導覽與資源請求。攔到每一個請求時，它要先判斷「這是哪個請求」才知道怎麼處理，判斷的依據就是 <code>request.url</code>。</p>
-<table>
-<thead><tr><th>項目</th><th>MDN 的說明</th></tr></thead>
-<tbody>
-<tr><th scope="row">它是什麼</th><td>事件驅動的 worker，註冊在某個 origin 與路徑上，是一支 JavaScript 檔</td></tr>
-<tr><th scope="row">生命週期</th><td>下載（Download）→ 安裝（Install）→ 啟用（Activate）；安裝時常拿來預先快取離線要用的檔案，啟用時常拿來清掉舊快取</td></tr>
-<tr><th scope="row">跑在哪</th><td>worker 環境，沒有 DOM，跟主程式不同執行緒；不能用同步 XHR 與 Web Storage</td></tr>
-<tr><th scope="row">使用條件</th><td>只能在安全環境（HTTPS；本機開發的 http://localhost 也算）</td></tr>
-<tr><th scope="row">怎麼攔請求</th><td>監聽 <code>FetchEvent</code>，可以用任何方式修改回應</td></tr>
-</tbody></table>
-
-<pre><code class="language-javascript">// sw.js：Service Worker 本體（示範用；你的 next-one 專案目前沒有使用 Service Worker）
-// 監聽 'fetch' 事件：這個網站發出的每一個請求，都會先經過這裡
-self.addEventListener('fetch', (event) => {
-  const req = event.request // event.request 是一個 Request 物件，也就是你在查的 req
-  const url = new URL(req.url) // req.url 是絕對網址字串；包成 URL 物件才方便取出路徑
-
-  // 只處理同一個網站的請求，別人家的 API 不管
-  if (url.origin !== self.location.origin) return // self.location 是這支 sw.js 所在位置，origin 是「協定＋網域＋埠」
-
-  // 路徑以 /api/ 開頭的請求：不要快取，直接走網路
-  if (url.pathname.startsWith('/api/')) return // 直接 return＝不攔截，交給瀏覽器照常處理
-
-  // 其他（圖片、CSS、JS…）：先找快取，沒有再上網拿
-  event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req)) // 有快取就回快取；沒有就用 fetch 真的去拿
-  )
-})</code></pre>
-<p>這段程式的白話：Service Worker 像大樓門口的警衛，每個人進出（每個請求）都先經過他。他看 <code>req.url</code> 決定「API 請求放行、圖片先看倉庫有沒有」。所以在 Service Worker 與「攔截請求」的文章裡，<code>req.url</code> 幾乎每段程式都會出現。</p>
-<p>它跟事件循環的關係：Service Worker 的 <code>fetch</code> 事件，是以事件的形式被排進 worker 自己的事件循環處理（⚠️ 一般知識）。事件循環的基本觀念見 [[事件循環-Event-Loop-微任務與巨任務]]。</p>
-
-<h2>5. 自我測驗</h2>
-<div class="toolbar"><button type="button" id="showAll">全部顯示</button><button type="button" id="hideAll">全部隱藏</button></div>
-<h3>填空</h3>
-<div id="fills"></div>
-<h3>是非</h3>
-<div id="tf"></div>
-<h3>申論（寫完再看參考答案）</h3>
-<div id="essay"></div>
+<p>同一個伺服器改用 <code>fetch</code> 讀：<code>Response</code> 沒有 <code>trailers</code> 屬性，<code>res.headers.get('x-checksum')</code> 是 <code>null</code>（Node v24.14.0 實測，沒有在瀏覽器試）。</p>
+</details>
 
 <h2>資料來源（含查證時間）</h2>
-<table>
+<table class="src-table">
 <thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
 <tbody>
-<tr><th scope="row">Response.ok 範圍 200–299</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a></td><td>MDN 頁面最後修改 2025-03-13；查證 2026-11-28</td></tr>
-<tr><th scope="row">Request.url 唯讀、值是請求的 URL</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a></td><td>MDN 頁面最後修改 2025-03-13；查證 2026-11-28</td></tr>
+<tr><th scope="row">fetcher 的定義（SWR 用語）</th><td><a href="https://swr.vercel.app/docs/data-fetching" target="_blank" rel="noopener">SWR Data Fetching</a></td><td class="fine">本專案 swr 2.3.6</td></tr>
+<tr><th scope="row">useSWRMutation 手動觸發、狀態不共用、trigger、isMutating</th><td><a href="https://swr.vercel.app/docs/mutation" target="_blank" rel="noopener">SWR Mutation &amp; Revalidation</a></td><td class="fine">—</td></tr>
+<tr><th scope="row">Step Into F11</th><td><a href="https://code.visualstudio.com/docs/debugtest/debugging" target="_blank" rel="noopener">VS Code Debug code</a></td><td class="fine">—</td></tr>
+<tr><th scope="row">Accept（§12.5.1）、Content-Type（§8.3）、205 Reset Content（§15.3.6）與 origin server 等角色（§3.3、§3.5、§3.6、§3.7）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110" target="_blank" rel="noopener">RFC 9110 HTTP Semantics</a></td><td class="fine">Internet Standard（STD 97），2022 年 6 月；讀 §8.3、§12.5.1、§15.3.6、§3.3–§3.7；逐字讀取範圍是第 1～3 章與 §4.1 開頭，在這個範圍內沒有出現 backend、back-end、back end、application server、database；之後的章節沒有逐字檢查；頁首未見 Updated by</td></tr>
+<tr><th scope="row">205 Reset Content：成功回應、重設畫面</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/205" target="_blank" rel="noopener">MDN 205 Reset Content</a></td><td class="fine">頁面最後修改 2026-06-22</td></tr>
+<tr><th scope="row">IPC（Interprocess Communication）的定義</th><td><a href="https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap03.html" target="_blank" rel="noopener">POSIX.1-2024 Definitions §3.192 Local Interprocess Communication (Local IPC)</a></td><td class="fine">POSIX.1-2024</td></tr>
+<tr><th scope="row">Unix domain socket 用於本機行程之間的通訊</th><td><a href="https://man7.org/linux/man-pages/man7/unix.7.html" target="_blank" rel="noopener">Linux man-pages unix(7)</a></td><td class="fine">—</td></tr>
+<tr><th scope="row">OSI 七層清單、application process 的定義與例子（含資料庫伺服器）、第 7 層的用途</th><td><a href="https://www.itu.int/rec/T-REC-X.200/en/" target="_blank" rel="noopener">ITU-T X.200 (07/94) Open Systems Interconnection – Basic Reference Model</a></td><td class="fine">狀態 In force，1994-07-01 核定；讀 §4.2.2、§4.2.4、§6.1.2、§7.1.2.1、§7.2.2；本文取自官方 PDF 轉成的文字</td></tr>
+<tr><th scope="row">three-tier 的分法、layer 與 tier 的差別、只允許中間層存取資料層</th><td><a href="https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/n-tier" target="_blank" rel="noopener">Microsoft Learn N-tier architecture style</a></td><td class="fine">頁面 front matter updated_at 2026-10-11；整頁讀過，front end 出現一次，沒有 back end 一詞</td></tr>
+<tr><th scope="row">網際網路的 Application Layer 與 OSI 最上面兩層的關係</th><td><a href="https://www.rfc-editor.org/rfc/rfc1122" target="_blank" rel="noopener">RFC 1122 Requirements for Internet Hosts – Communication Layers</a></td><td class="fine">Internet Standard（STD 3），1989 年 10 月；被 RFC 1349、4379、5884、6093、6298、6633、6864、8029、9293 更新，未被取代；§1.1.3 取自 rfc-editor 資訊頁的 HTML，.txt 版沒有逐字讀到該節</td></tr>
+<tr><th scope="row">autoAttachChildProcesses（子程序自動接上偵錯器）</th><td><a href="https://github.com/microsoft/vscode-js-debug/blob/main/OPTIONS.md" target="_blank" rel="noopener">vscode-js-debug OPTIONS.md</a></td><td class="fine">讀 main 分支，node: launch 章節，預設 true；檔案沒有日期</td></tr>
+<tr><th scope="row">Response.ok 範圍 200–299</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/ok" target="_blank" rel="noopener">MDN Response.ok</a></td><td>MDN 頁面最後修改 2025-03-13</td></tr>
+<tr><th scope="row">Response 的實例屬性（含 ok）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response" target="_blank" rel="noopener">MDN Response</a></td><td>頁面最後修改 2026-09-11</td></tr>
+<tr><th scope="row">IncomingMessage 的 url、statusCode、statusMessage、rawHeaders</th><td><a href="https://nodejs.org/api/http.html#class-httpincomingmessage" target="_blank" rel="noopener">Node http 文件</a></td><td>v26.15.0；該節部分內容未逐字讀取</td></tr>
+<tr><th scope="row">fetch、Response 的版本歷史</th><td><a href="https://nodejs.org/api/globals.html#fetch" target="_blank" rel="noopener">Node globals 文件</a></td><td>v26.15.0</td></tr>
+<tr><th scope="row">各版本的 get ok 與 inspect.custom</th><td><a href="https://github.com/nodejs/node/blob/v24.14.0/deps/undici/src/lib/web/fetch/response.js" target="_blank" rel="noopener">nodejs/node v24.14.0 response.js</a>、<a href="https://github.com/nodejs/node/blob/v18.0.0/deps/undici/src/lib/fetch/response.js" target="_blank" rel="noopener">v18.0.0</a></td><td>依版本標籤讀取原始碼</td></tr>
+<tr><th scope="row">getter</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/get" target="_blank" rel="noopener">MDN get</a></td><td>頁面最後修改 2026-11-02</td></tr>
+<tr><th scope="row">Response 屬性實測值、三種物件有沒有 ok</th><td>本機實驗</td><td>Node v24.14.0、undici 7.21.0</td></tr>
+<tr><th scope="row">Request.url 唯讀、值是請求的 URL</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request/url" target="_blank" rel="noopener">MDN Request.url</a></td><td>MDN 頁面最後修改 2025-03-13</td></tr>
 <tr><th scope="row">相對網址補成絕對網址</th><td>本篇實測（在 MDN 頁面的瀏覽器環境與 Node 各跑一次）</td><td>實測 2026-11-28</td></tr>
-<tr><th scope="row">Service Worker 概念、生命週期、限制</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN Service Worker API</a></td><td>查證 2026-11-28（頁面長，生命週期之後的段落沒讀完）</td></tr>
-<tr><th scope="row">狀態碼名稱與分類</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">MDN HTTP response status codes</a></td><td>查證 2026-11-28</td></tr>
-<tr><th scope="row">fetch 回傳「resolves to a Response」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch" target="_blank" rel="noopener">MDN Window.fetch()</a></td><td>MDN 頁面最後修改 2025-12-16；查證 2026-11-28</td></tr>
-<tr><th scope="row">res.json() 回傳「resolves to a JavaScript object」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a></td><td>MDN 頁面最後修改 2025-08-19；查證 2026-11-28</td></tr>
-<tr><th scope="row">await 取出 Promise 的完成值</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a></td><td>MDN 頁面最後修改 2026-11-23；查證 2026-11-28</td></tr>
-<tr><th scope="row">Date.now()</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/now" target="_blank" rel="noopener">MDN Date.now()</a></td><td>MDN 頁面最後修改 2026-10-26；查證 2026-11-28</td></tr>
-<tr><th scope="row">server.listen 的參數、埠號 0</th><td><a href="https://nodejs.org/api/net.html#serverlistenport-host-backlog-callback" target="_blank" rel="noopener">Node.js net.Server.listen</a></td><td>頁面顯示 v26.13.1；查證 2026-11-28</td></tr>
-<tr><th scope="row">createServer、message.url</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js HTTP 文件</a></td><td>頁面顯示 v26.13.1；查證 2026-11-28</td></tr>
-<tr><th scope="row">⚠️ 未重讀：Request 其他屬性、manual 轉址在瀏覽器的表現、Service Worker 事件循環</th><td>一般知識</td><td>待查證</td></tr>
+<tr><th scope="row">Service Worker 概念、生命週期、限制</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API" target="_blank" rel="noopener">MDN Service Worker API</a></td><td>（頁面長，生命週期之後的段落沒讀完）</td></tr>
+<tr><th scope="row">狀態碼名稱與分類</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">MDN HTTP response status codes</a></td><td>—</td></tr>
+<tr><th scope="row">全部狀態碼清單</th><td><a href="https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml" target="_blank" rel="noopener">IANA HTTP Status Code Registry</a></td><td>Last Updated 2025-09-15</td></tr>
+<tr><th scope="row">1xx、HEAD、TRACE 的定義</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110" target="_blank" rel="noopener">RFC 9110 HTTP Semantics</a> §9.3.2、§9.3.8、§15.2</td><td>Internet Standard，2022-06</td></tr>
+<tr><th scope="row">202 與 noncommittal</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.3" target="_blank" rel="noopener">RFC 9110 §15.3.3</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202" target="_blank" rel="noopener">MDN 202 Accepted</a></td><td>RFC：Internet Standard，2022-06；MDN 最後修改 2025-07-04</td></tr>
+<tr><th scope="row">203 的現行定義與原文</th><td><a href="https://www.rfc-editor.org/info/rfc9110/#section-15.3.4" target="_blank" rel="noopener">RFC 9110 §15.3.4</a></td><td>Internet Standard，2022-06</td></tr>
+<tr><th scope="row">各狀態碼的順序、名稱、意思</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status" target="_blank" rel="noopener">MDN HTTP response status codes</a>（203 改用 RFC 9110）</td><td>最後修改 2026-09-17</td></tr>
+<tr><th scope="row">HTTP/2 不支援 101</th><td><a href="https://www.rfc-editor.org/rfc/rfc9113#section-8.6" target="_blank" rel="noopener">RFC 9113 §8.6</a></td><td>Proposed Standard，2022-06</td></tr>
+<tr><th scope="row">102 已移除</th><td><a href="https://www.rfc-editor.org/rfc/rfc4918#appendix-F.3" target="_blank" rel="noopener">RFC 4918 附錄 F.3</a></td><td>Proposed Standard，2007-06，被 RFC 5689 更新</td></tr>
+<tr><th scope="row">103 Early Hints</th><td><a href="https://www.rfc-editor.org/rfc/rfc8297" target="_blank" rel="noopener">RFC 8297</a></td><td>2017-12，文件本身標示 Experimental</td></tr>
+<tr><th scope="row">preload、preconnect、prefetch</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preload" target="_blank" rel="noopener">MDN preload</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preconnect" target="_blank" rel="noopener">MDN preconnect</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/prefetch" target="_blank" rel="noopener">MDN prefetch</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/103" target="_blank" rel="noopener">MDN 103</a></td><td>最後修改依序 2026-05-20、2026-04-22、2026-11-24、2026-06-22</td></tr>
+<tr><th scope="row">next/font 的預載</th><td><a href="https://nextjs.org/docs/15/app/api-reference/components/font" target="_blank" rel="noopener">Next.js 15 Font Module</a></td><td>最後更新 2025-08-06</td></tr>
+<tr><th scope="row">JavaScript 不能設 Expect、Upgrade</th><td><a href="https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header" target="_blank" rel="noopener">MDN Forbidden request header</a></td><td>最後修改 2026-05-07</td></tr>
+<tr><th scope="row">fetch 禁用的方法</th><td><a href="https://fetch.spec.whatwg.org/#forbidden-method" target="_blank" rel="noopener">WHATWG Fetch §2.2.1</a></td><td>Living Standard，2026-12-07</td></tr>
+<tr><th scope="row">100、101、HEAD、TRACE 實測</th><td>next-one 專案開發伺服器加 curl</td><td>實測 2026-12-08</td></tr>
+<tr><th scope="row">fetch 回傳「resolves to a Response」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch" target="_blank" rel="noopener">MDN Window.fetch()</a></td><td>MDN 頁面最後修改 2025-12-16</td></tr>
+<tr><th scope="row">res.json() 回傳「resolves to a JavaScript object」</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json" target="_blank" rel="noopener">MDN Response.json()</a></td><td>MDN 頁面最後修改 2025-08-19</td></tr>
+<tr><th scope="row">await 取出 Promise 的完成值</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a></td><td>MDN 頁面最後修改 2026-11-23</td></tr>
+<tr><th scope="row">await 暫停的是 async 函式、呼叫者繼續執行、醒來排進微任務、rejected 在原地丟出</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a>（Control flow effects of await）</td><td>MDN 頁面最後修改 2026-11-23</td></tr>
+<tr><th scope="row">async 函式：第一個 await 之前同步執行、await 之後像 .then 的回呼、每次呼叫回傳 Promise</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function" target="_blank" rel="noopener">MDN async function</a></td><td>MDN 頁面最後修改 2026-11-17</td></tr>
+<tr><th scope="row">await 的內部做法（包成 promise、掛處理函式、暫停；微任務佇列在回到事件迴圈前清空）</th><td><a href="https://v8.dev/blog/fast-async" target="_blank" rel="noopener">V8 blog：Faster async functions and promises</a></td><td>2018-11-12 的文章（講引擎實作的演進，用來印證 MDN）</td></tr>
+<tr><th scope="row">F5 偵錯：全端設定（serverReadyAction、debugWithChrome）與 launch.json 的寫法</th><td><a href="https://nextjs.org/docs/app/guides/debugging" target="_blank" rel="noopener">Next.js Debugging 指南</a></td><td>頁面標示最後更新 2026-08-25</td></tr>
+<tr><th scope="row">F5、F10、F11、F9 等偵錯快捷鍵與面板名稱</th><td><a href="https://code.visualstudio.com/docs/debugtest/debugging" target="_blank" rel="noopener">VS Code Debugging</a></td><td>頁面顯示 12/2/2026</td></tr>
+<tr><th scope="row">SWR 的 trigger 把 fetcher 完成的值原封不動 return</th><td>本機 <code>node_modules/swr/dist/mutation/index.mjs</code> 第 90～126 行</td><td>swr 2.3.6</td></tr>
+<tr><th scope="row">註冊頁的呼叫鏈：handleRegisterSubmit → register → trigger → fetchWithRefresh</th><td>專案原始碼：<code>app/user/combination/page.js</code> 第 251 行、<code>services/rest-client/use-user.js</code> 第 150～152 行、<code>services/rest-client/use-fetcher.js</code> 第 13～21、40～96、117～128 行</td><td>—</td></tr>
+<tr><th scope="row">實驗 11：有無 flushHeaders 的對照（/slow 與 /slow-noflush）</th><td>同資料夾 <code>fetch-標頭先到內容後到-demo.mjs</code></td><td>Node 實測 2026-12-15（v24.14.0）；同時用 fetch 與原始 TCP（<code>net.connect</code>）各量一次</td></tr>
+<tr><th scope="row">實驗 10：同一個 POST 的三種樣子</th><td>同資料夾 <code>fetch-標頭先到內容後到-demo.mjs</code></td><td>Node 實測 2026-12-15（v24.14.0）；另用 <code>node -e</code> 測 <code>new Request('/echo')</code>，並在以 file:// 開啟的頁面測同一行</td></tr>
+<tr><th scope="row">HTTP/1.1 訊息格式（§2.1）、請求目標 origin-form（§3.2.1）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9112" target="_blank" rel="noopener">RFC 9112</a></td><td>Internet Standard（STD 99），2022-06；資訊頁標示 Updated by RFC 9931（本篇沒讀 9931）</td></tr>
+<tr><th scope="row">flushHeaders 與 RFC 的關係：訊息各段順序、以串流處理（§6）；內容長度與 chunked（RFC 9112 §6.3、§7.1）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-6" target="_blank" rel="noopener">RFC 9110 §6</a>、<a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1" target="_blank" rel="noopener">RFC 9112 §7.1</a></td><td class="fine">RFC 9110：Internet Standard，2022-06，逐字讀 §6～§6.6.2；RFC 9112：Internet Standard，2022-06，逐字讀 §1～§9.6。讀過的範圍內沒有 flush 這個字，其餘章節沒有逐字檢查</td></tr>
+<tr><th scope="row">flushHeaders() 的作用與「先暫存標頭」的規則；writeHead() 的說明</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js http 文件</a>（outgoingMessage.flushHeaders、response.flushHeaders、response.writeHead）</td><td>頁面顯示 v26.15.0，flushHeaders 標示 Added in v1.6.0，writeHead 標示 Added in v0.1.30（⚠️ 文件沒有說 writeHead 是否跳過暫存，靠實驗 11 判斷）</td></tr>
+<tr><th scope="row">API 的定義</th><td><a href="https://developer.mozilla.org/en-US/docs/Glossary/API" target="_blank" rel="noopener">MDN Glossary：API</a></td><td>MDN 最後修改 2025-07-11</td></tr>
+<tr><th scope="row">JSDoc 註解要以 /** 開頭才會被辨認</th><td><a href="https://jsdoc.app/about-getting-started" target="_blank" rel="noopener">JSDoc 官網 Getting Started</a></td><td>頁面沒有標版本或日期（⚠️ 頁面沒有出現 @returns，@returns 的說明沒有從這一頁核對）</td></tr>
+<tr><th scope="row">JavaScript IntelliSense 依據型別推論、JSDoc 註解與 TypeScript 宣告</th><td><a href="https://code.visualstudio.com/docs/nodejs/working-with-javascript" target="_blank" rel="noopener">VS Code：Working with JavaScript</a></td><td>頁面標示 12/15/2026</td></tr>
+<tr><th scope="row">IntelliSense 的 quick info（提示卡）</th><td><a href="https://code.visualstudio.com/docs/editing/intellisense" target="_blank" rel="noopener">VS Code：IntelliSense</a></td><td>頁面標示 12/15/2026（⚠️ 頁面沒有出現 JSDoc 與 hover 兩個詞，只寫 quick info）</td></tr>
+<tr><th scope="row">TCP 伺服器與 IPC 伺服器的分別、named pipe 路徑格式、Unix domain socket 路徑</th><td><a href="https://nodejs.org/api/net.html" target="_blank" rel="noopener">Node.js net 文件</a>（IPC support、net.Server、server.listen）</td><td>頁面標題 v26.15.0；pipe 的 address() 回傳值為本機實測（Windows named pipe）；⚠️ 文件沒有寫 IPC 是否不經過網路；文件只用縮寫 IPC，沒有展開全名（前半頁逐字讀，後半頁依擷取摘要）</td></tr>
+<tr><th scope="row">server.address() 的回傳內容、null 的時機、埠號 0 由系統挑（net.Server）</th><td><a href="https://nodejs.org/api/net.html" target="_blank" rel="noopener">Node.js net 文件</a></td><td>頁面顯示 v26.15.0，條目標示 Added in v0.1.90；回傳值由本機 Node v24.14.0 實測（⚠️ http.Server 繼承 net.Server 的原文沒讀到）</td></tr>
+<tr><th scope="row">Internet Protocol 的功能</th><td><a href="https://www.rfc-editor.org/rfc/rfc791" target="_blank" rel="noopener">RFC 791 Internet Protocol</a></td><td>Internet Standard（STD 5），1981-09；資訊頁標示被 RFC 1349、RFC 2474、RFC 6864 更新</td></tr>
+<tr><th scope="row">IPv6 是 IPv4 的後繼版本</th><td><a href="https://www.rfc-editor.org/rfc/rfc8200" target="_blank" rel="noopener">RFC 8200 IPv6 Specification</a></td><td>Internet Standard（STD 86），2017-07；Obsoletes RFC 2460；資訊頁標示被 RFC 9673 更新（本篇只讀簡介）</td></tr>
+<tr><th scope="row">IncomingMessage 的 url、headers（鍵一律小寫）</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js http 文件</a></td><td>頁面顯示 v26.15.0，沒有標最後更新日</td></tr>
+<tr><th scope="row">Request 建構函式如何解析網址（§5.4）</th><td><a href="https://fetch.spec.whatwg.org/#request-class" target="_blank" rel="noopener">WHATWG Fetch Standard</a></td><td>Living Standard，Last Updated 8 December 2026（⚠️ §5.6 fetch() 方法的步驟原文沒讀到，所以不寫 fetch() 內部流程）</td></tr>
+<tr><th scope="row">Content-Type 標頭</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Type" target="_blank" rel="noopener">MDN Content-Type</a></td><td>MDN 最後修改 2026-03-08</td></tr>
+<tr><th scope="row">HTTP 訊息是文字、請求目標的寫法</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Messages" target="_blank" rel="noopener">MDN HTTP messages</a></td><td>MDN 最後修改 2026-07-28</td></tr>
+<tr><th scope="row">route.js 收到 NextRequest</th><td><a href="https://nextjs.org/docs/app/api-reference/file-conventions/route" target="_blank" rel="noopener">Next.js route.js 文件</a></td><td>頁面 lastUpdated 2026-12-15</td></tr>
+<tr><th scope="row">實驗 9：四層 async 的暫停與醒來順序</th><td>同資料夾 <code>fetch-標頭先到內容後到-demo.mjs</code></td><td>Node 實測 2026-12-09（瀏覽器行為依規格相同，未在瀏覽器實測）</td></tr>
+<tr><th scope="row">Date.now()</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/now" target="_blank" rel="noopener">MDN Date.now()</a></td><td>MDN 頁面最後修改 2026-10-26</td></tr>
+<tr><th scope="row">server.listen 的參數、埠號 0</th><td><a href="https://nodejs.org/api/net.html#serverlistenport-host-backlog-callback" target="_blank" rel="noopener">Node.js net.Server.listen</a></td><td>頁面顯示 v26.13.1</td></tr>
+<tr><th scope="row">全域 fetch 的加入版本（v17.5.0 加入、v18.0.0 起不用旗標、v21.0.0 起不再實驗性）</th><td><a href="https://nodejs.org/api/globals.html" target="_blank" rel="noopener">Node.js 全域物件文件</a></td><td>頁面顯示 v26.15.0，沒有標最後更新日（⚠️ 讀到的部分沒看到 fetch 條目自己的穩定度標示）</td></tr>
+<tr><th scope="row">副檔名 .mjs 一律載入成 ES 模組、不受 package.json 影響</th><td><a href="https://nodejs.org/api/packages.html" target="_blank" rel="noopener">Node.js packages 文件</a>（Determining module system）</td><td>頁面顯示 v26.15.0（⚠️ 文件沒有明說「沒有 package.json 也能直接執行」，這點靠本機實跑確認）</td></tr>
+<tr><th scope="row">createServer、message.url</th><td><a href="https://nodejs.org/api/http.html" target="_blank" rel="noopener">Node.js HTTP 文件</a></td><td>頁面顯示 v26.13.1</td></tr>
+<tr><th scope="row">Request 的實例屬性：url、method、headers、destination、mode</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Request" target="_blank" rel="noopener">MDN Request</a></td><td class="fine">頁面最後修改 2026-11-13</td></tr>
+<tr><th scope="row">⚠️ 未重讀：manual 轉址在瀏覽器的表現（opaqueredirect、status 0）</th><td>一般知識</td><td>待查證</td></tr>
+<tr><th scope="row">ok getter 與 ok status 的定義</th><td><a href="https://fetch.spec.whatwg.org/#dom-response-ok" target="_blank" rel="noopener">Fetch 規格</a></td><td>Living Standard，Last Updated 2026-12-08；條文讀自 whatwg/fetch 的 fetch.bs（main）</td></tr>
+<tr><th scope="row">trailer 的定義、用途、使用條件</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110#section-6.5" target="_blank" rel="noopener">RFC 9110 §6.5</a></td><td>Internet Standard，2022-06</td></tr>
+<tr><th scope="row">chunked 傳輸的 trailer section</th><td><a href="https://www.rfc-editor.org/rfc/rfc9112#section-7.1" target="_blank" rel="noopener">RFC 9112 §7.1</a></td><td>Internet Standard，2022-06，被 RFC 9931 更新</td></tr>
+<tr><th scope="row">Node 內部欄位、listen 的 callback</th><td><a href="https://github.com/nodejs/node/tree/v24.14.0/lib" target="_blank" rel="noopener">Node.js 原始碼 lib/</a></td><td>v24.14.0</td></tr>
+<tr><th scope="row">listen 的 callback 與埠號 0</th><td><a href="https://nodejs.org/api/net.html#serverlisten" target="_blank" rel="noopener">Node net 文件</a></td><td>讀自 v24.14.0 的 doc/api/net.md</td></tr>
+<tr><th scope="row">Promise 建構函式的兩個參數</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise" target="_blank" rel="noopener">MDN Promise()</a></td><td>頁面最後修改 2026-10-26</td></tr>
+<tr><th scope="row">await 暫停 async 函式</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await" target="_blank" rel="noopener">MDN await</a></td><td>頁面最後修改 2026-11-23</td></tr>
+<tr><th scope="row">Symbol、instanceof</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol" target="_blank" rel="noopener">MDN Symbol</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/instanceof" target="_blank" rel="noopener">MDN instanceof</a></td><td>讀自 mdn/content（main）</td></tr>
+<tr><th scope="row">http.Server 的型別參數</th><td><a href="https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/types/node/v22/http.d.ts" target="_blank" rel="noopener">@types/node 的 http.d.ts</a></td><td>讀本機安裝的 22.18.6；型別以 TypeScript 5.9.2 實測</td></tr>
 </tbody></table>
 
 <h2>相關筆記</h2>
@@ -338,17 +1259,21 @@ NoteQuiz.mount({
     ['404 的 Promise 狀態是 ', 'fulfilled', '，要靠 res.ok 才看得出失敗。'],
     ['只有 ', '連不上伺服器', '（斷線、DNS 失敗）時，fetch 的 Promise 才會 rejected。'],
     ['Fetch API 的 Request.url 是 ', '唯讀', ' 的絕對網址字串。'],
-    ['Service Worker 靠監聽 ', 'fetch', ' 事件來攔截請求。']
+    ['Service Worker 靠監聽 ', 'fetch', ' 事件來攔截請求。'],
+    ['await 暫停的是 ', '包住它的 async 函式', '，不是整個網頁；呼叫它的程式與其他事件照常執行。']
   ],
   tf: [
     { q: 'fetch 遇到 HTTP 500，Promise 會 rejected。', a: false, e: '500 代表伺服器有回話，所以 Promise 是 fulfilled，要自己檢查 res.ok。' },
     { q: 'res.ok 在狀態碼 302 時是 true。', a: false, e: 'ok 只有 200～299 為 true，302 是 false。' },
     { q: 'Node 伺服器的 req.url 與瀏覽器 Request.url 都是完整絕對網址。', a: false, e: 'Node 的 req.url 只有路徑與查詢字串（例如 /slow）；Request.url 才是絕對網址。' },
-    { q: 'fetch 只能在瀏覽器的前端檔案裡使用。', a: false, e: 'Node 18 以上也內建 fetch，Next.js 的 API route 與 lib 都可以用。' }
+    { q: 'fetch 只能在瀏覽器的前端檔案裡使用。', a: false, e: 'Node 18 以上也內建 fetch，Next.js 的 API route 與 lib 都可以用。' },
+    { q: 'await 會讓整個網頁停住，直到 Promise 完成。', a: false, e: '只有包住 await 的那個 async 函式暫停；呼叫它的程式與其他事件照常執行（實驗 9：呼叫者在 1ms 就繼續，醒來在 312ms）。' },
+    { q: 'const res = await register(registerUser) 之後，可以直接用 res.status === \'success\' 判斷註冊成功。', a: false, e: 'res 是 fetch 的 Response，res.status 是 HTTP 狀態碼（數字 200）；「success」寫在內容裡，要先 await res.json() 再看 resData.status。' }
   ],
   essay: [
     { q: '用自己的話說明：為什麼 fetch 的 404 不會 reject？寫程式時該怎麼處理？', m: '404 代表請求順利抵達伺服器、伺服器也回話了，只是說「找不到」，所以 Promise 是 fulfilled。寫程式時要在 await fetch 之後檢查 res.ok（或 res.status），false 時自己丟出錯誤或顯示訊息，再去讀 res.json()。' },
-    { q: 'Service Worker 為什麼常出現 req.url？它在做什麼？', m: 'Service Worker 坐在網頁與網路之間，會攔截每一個請求。它要靠 request.url 判斷這是哪個請求（API、圖片、頁面），再決定放行、回快取，或改寫回應。' }
+    { q: 'Service Worker 為什麼常出現 req.url？它在做什麼？', m: 'Service Worker 坐在網頁與網路之間，會攔截每一個請求。它要靠 request.url 判斷這是哪個請求（API、圖片、頁面），再決定放行、回快取，或改寫回應。' },
+    { q: '用註冊頁第 251 行 const res = await register(registerUser) 說明：await 怎麼拿到 register 的結果？', m: 'register 是 async 函式，被呼叫時同步執行到第一個 await，就回傳 pending 的 Promise P1。await P1 登記「醒來後要做的事」並暫停 handleRegisterSubmit，控制權還給呼叫者，頁面照常運作。請求回來、P1 完成後，「醒來」被排進微任務佇列，輪到時從第 251 行繼續，await 運算式的值就是 P1 的完成值（Response），所以 res 是 Response。若 P1 rejected，await 會在原地丟出錯誤，由 try/catch 接住。' }
   ]
 })
 </script>

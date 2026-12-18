@@ -16,6 +16,7 @@ updated: 2026-11-28
 |---|---|
 | fetch 的 Promise | 標頭到達就 fulfilled，值是 Response 物件；內容要再等 `res.json()` |
 | `res.ok` | 只有 200～299 為 true，**3xx 不是**；404、500 不會 reject，只有連不上才 reject |
+| 1xx、HEAD、TRACE | 1xx 是中途的 interim response；HEAD 只回標頭；TRACE 把收到的請求送回來。全部 64 個已指派狀態碼在互動版第 2 節 |
 | `Request.url` | 唯讀的絕對網址字串，相對網址以當前頁面為基準補成絕對網址；Node 伺服器的 `req.url` 只有路徑，是另一個東西 |
 | Service Worker | 坐在網頁與網路之間的代理，監聽 `fetch` 事件，靠 `request.url` 決定怎麼處理每個請求 |
 
