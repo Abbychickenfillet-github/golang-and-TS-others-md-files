@@ -45,6 +45,7 @@ title: "CLAUDE"
 | 有英文名稱的概念，pill 寫成「English（中文）」、英文在前嗎（Abby 2026-12-03：英文比較正統，中英文都要，盡量以英文為主） | 補上英文並放前面；中文翻譯要有出處（例如 RFC 的標題），不自己創譯名 |
 | 同一個概念全庫是同一種寫法嗎（沿用既有 pill 與 `glossary.js` 的用語） | 先查既有寫法再用；新字加進 `DICT` |
 | 兩個容易混淆的概念（例如 JWS 與 JWE）各自有 pill 嗎 | 各給一個定義型 pill，寫清楚差別 |
+| 筆記裡有 OSI 相關的概念（HTTP、DNS、TCP、port、IP 位址、Wi-Fi 等）時，頁首有標第幾層嗎（Abby 2026-12-20） | 在原有 pill 正下方加一列 `<div class="pills osi-layers">`，每層一顆，由上層排到下層：`<span class="pill gl-term" tabindex="0" data-gl="OSI L4">L4 Transport（傳輸層）：TCP、port</span>`。只標內文真的講到的概念；`OSI L7`、`L4`、`L3`、`L2` 的說明在 `glossary.js`。TLS 不硬配層號，寫「TLS：在 L4 之上、HTTP 之下」。和網路無關的筆記不加 |
 
 ### 📌 來源引用規則（找資料必附出處）
 - **只要有查資料**（web 搜尋、抓網頁、從 Gemini/ChatGPT 對話萃取），就要在筆記裡附上**實際參考的網址**，並標出該來源自己的**版本／最後更新日**，讓 Abby 能判斷新舊、也能核對我沒有引用過時資料或憑空杜撰。**查證日期整篇只寫一個**（寫在頁首 meta，例如「查證日期 2026-12-16」），來源表每一列不再逐列寫「查證 YYYY-MM-DD」，頁首也不寫補了什麼的修改歷程（2026-12-16 Abby 指示：「查證日期其實真的不重要，整篇有一個就好」）。
@@ -139,6 +140,7 @@ Abby 的批評：「你一直沒有照著我說的去找圖片」。她說要附
 - **愛關聯**：多用 `[[wikilink]]` 互連，但要兼顧obsidian跟ithome還有github.io的github pages能否使用連結；不要吝嗇**截圖**（例如問到 Cookie/Session 就去截 F12 的 Cookie），能用美麗圖表或截圖展示的就做。
 - **程式碼示範**：把 `.html/.js/.css/.go/.py` 這類檔案跟它的筆記 `.md` 放在**同一個資料夾**。
 - **開頭先寫「遇到的問題」前言**（2026-12-12 Abby 指示）：每篇新筆記、每個新補的段落，先用一兩句寫在哪裡、看到什麼現象、這段要回答什麼（`<p><b>遇到的問題：</b>…</p>`），再進主軸圖與解釋，不要一開頭就直接解釋。
+- **每個全形句號「。」之後換行，一句話一行**（2026-12-18 Abby 指示）：`assets/notes.js` 的 `initSentenceBreaks()` 會在載入時自動處理（不處理 pre、code、標題、pill、`.out`、svg；區塊加 `data-no-sentence-break`、整頁在 `<html>` 加 `data-no-sentence-breaks` 可關閉）。沒引入 `notes.js` 的頁面與 `.md` 不會自動換行，要手動換。寫新句子時一句只講一件事。
 - **新筆記只建互動 HTML，不建薄索引 `.md`**（2026-12-12 Abby 指示）：來源表、pills、相關筆記連結都寫在 `-互動版.html` 裡。既有的 `.md` 不主動刪，要刪先問。
 - 引用的官方文件連結直接嵌入到筆記的關鍵字中不需要太長的字元顯示
 - **要貼到 Obsidian**：善用外掛 HTML reader、highlightr（螢光筆配色）、excalidraw。HTML Reader 預設模式（`BalanceMode`）會移除 `<script>`，互動頁在 Obsidian 裡不會動，要切到 Unrestricted Mode 才行。

@@ -5,6 +5,7 @@
    3. .term 名詞：滑過預覽（CSS）、點擊釘成可拖曳說明卡；有 data-link 的詞滑過會浮出可點連結的卡片
    4. 「各對話來源」「追加回合」（Gemini 對話備查）預設收合
    5. 同一個字同一個顏色：該篇筆記放 <script type="application/json" id="word-colors">{"字":"色名"}</script> 才啟用（色名見 notes.css 的 --word-color-*）
+   6. 句號換行：每個全形句號「。」之後自動換行，一句話佔一行（不處理程式碼、標題、pill、流程圖；某區塊加 data-no-sentence-break、整頁在 <html> 加 data-no-sentence-breaks 可關閉）
    ========================================================================== */
 (function () {
   'use strict';
@@ -172,7 +173,11 @@
       if (!kids.length) return;
       main = document.createElement('div');
       main.className = 'notes-main';
-      host.insertBefore(main, kids[0]);
+      // 插入點要跳過換行空白與註解：kids[0] 常是 <header> 前面的換行，用它會把格線插到頁首前面，頁首就掉到頁面最底下
+      var anchor = kids.filter(function (n) {        // 找第一個真正有內容的節點
+        return n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()); // 元素，或不是空白的文字
+      })[0] || kids[0];                              // 全是空白時退回第一個節點
+      host.insertBefore(main, anchor);               // 內容區放在它的位置，頁首留在上面
       kids.forEach(function (n) { main.appendChild(n); });
     }
 
@@ -595,7 +600,79 @@
     });
   }
 
-  ready(function () { layout(); initLeadArrow(); initFold(); initGlossary(); initTerms(); initTermLinks(); initScrollSpy(); });
+  /* ---------- 句號換行（2026-12-18 Abby 指示：每個句號就換行，一句話佔一行） ---------- */
+  /**
+   * 判斷一個元素是不是「區塊級」：區塊自己會換行（例如 p、div、table、display:block 的 span.in），後面就不必再插 <br>。
+   * @param {Element} el 要判斷的元素
+   * @returns {boolean} 是區塊級回傳 true，是行內元素（span、b、code、a…）回傳 false
+   */
+  function isBlockEl(el) {
+    var d = getComputedStyle(el).display; // 讀瀏覽器實際算出的 display 值：行內元素是 inline，區塊是 block
+    return d.indexOf('inline') !== 0 && d !== 'contents' && d !== 'none'; // inline、inline-block、inline-flex 都算行內；其餘（block、flex、table…）算區塊
+  }
+
+  /**
+   * 找出「某個節點之後、同一個區塊裡」的下一個有內容的節點。
+   * 先看右邊的兄弟；沒有就往上一層（上一層是行內元素時）繼續找；碰到區塊邊界就停。
+   * @param {Node} node 起點節點（這裡是剛處理完句號的那段文字）
+   * @returns {Node|null} 下一個有內容的節點；這個區塊已經到尾端時回傳 null
+   */
+  function nextContentInBlock(node) {
+    var cur = node; // cur：目前所在的節點
+    while (cur) { // 一層一層往上找
+      var sib = cur.nextSibling; // sib：右邊的兄弟節點
+      while (sib) { // 逐個檢查右邊的兄弟
+        if (sib.nodeType === 3 && !sib.nodeValue.trim()) { sib = sib.nextSibling; continue; } // 純空白的文字節點：跳過，看再下一個
+        if (sib.nodeType === 1 || sib.nodeType === 3) return sib; // 元素（1）或有字的文字（3）：就是下一個有內容的節點
+        sib = sib.nextSibling; // 其他種類（例如 HTML 註解）：跳過
+      }
+      var parent = cur.parentNode; // 右邊沒有了，往上一層
+      if (!parent || parent.nodeType !== 1 || isBlockEl(parent)) return null; // 上一層已經是區塊（或不存在）：到區塊尾端了，沒有下一個
+      cur = parent; // 上一層是行內元素（span、b…）：改從它的右邊繼續找
+    }
+    return null; // 找不到
+  }
+
+  /**
+   * 句號換行：在每個全形句號「。」（含後面緊跟的收尾括號與引號）之後插入 <br>，讓一句話佔一行。
+   * 不處理：程式碼區塊、標題、大綱、pill、流程圖、按鈕與輸入框，以及有 data-no-sentence-break 的區域。
+   * 不重複換行：句號已經在區塊結尾，或後面本來就會換行（<br>、區塊元素）時不插。
+   * 關閉方式：整頁在 <html> 加 data-no-sentence-breaks；單一區塊加 data-no-sentence-break。
+   * @returns {void} 沒有回傳值，直接改頁面
+   */
+  function initSentenceBreaks() {
+    if (document.documentElement.hasAttribute('data-no-sentence-breaks')) return; // 這頁選擇關閉：直接結束
+    var SKIP_BREAK = 'pre,code,kbd,samp,script,style,svg,textarea,input,button,select,h1,h2,h3,h4,h5,h6,summary,nav,.toc,.pill,.tc-term,.out,.fc,[data-no-sentence-break]'; // 這些地方底下的文字不處理
+    var root = document.querySelector('main') || document.body; // 處理範圍：和詞典、同字同色一樣，有 <main> 就用 <main>，否則整頁
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { // 走訪文字節點；acceptNode 決定這個節點要不要收
+      var p = n.parentElement; // 這段文字的上一層元素
+      return p && n.nodeValue.indexOf('。') !== -1 && !p.closest(SKIP_BREAK) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; // 有上層、含「。」、不在跳過區域才收
+    } });
+    var nodes = []; // 先把要處理的文字節點全部收集起來（邊走邊改會讓 walker 迷路）
+    while (walker.nextNode()) nodes.push(walker.currentNode); // 一個一個放進陣列
+    nodes.forEach(function (node) { // 逐一處理每個文字節點
+      var ends = []; // 每個句號（連同收尾符號）結束的位置
+      var re = /。[」』）)”’]*/g; // 一個「。」加上緊跟的收尾括號、引號；g＝找出全部
+      var m; // 每次比對到的結果
+      while ((m = re.exec(node.nodeValue))) ends.push(m.index + m[0].length); // 記下結束位置（不含）
+      for (var i = ends.length - 1; i >= 0; i--) { // 由後往前處理：切開後面的部分，前面的位置不會位移
+        var e = ends[i]; // 這個句號結束的位置
+        var restHasText = node.nodeValue.slice(e).trim() !== ''; // 句號後面、同一段文字裡還有字嗎（用目前的文字，因為後面可能已經切掉了）
+        var needBreak; // 這裡要不要換行
+        if (restHasText) { // 後面還有字：一定要換行
+          needBreak = true; // 要
+        } else { // 句號後面只剩空白：看這段文字「之後」的內容
+          var next = nextContentInBlock(node); // 同一個區塊裡的下一個內容
+          needBreak = !!next && !(next.nodeType === 1 && (next.tagName === 'BR' || isBlockEl(next))); // 沒有下一個＝句尾不用換；下一個本來就是 <br> 或區塊＝已經會換行；其餘（文字、行內元素）才要換
+        }
+        if (!needBreak) continue; // 不用換行：看前一個句號
+        if (restHasText) node.splitText(e); // 把句號之後的字切成獨立的文字節點，<br> 才有地方插
+        node.parentNode.insertBefore(document.createElement('br'), node.nextSibling); // 在這段文字（到句號為止）後面插一個 <br>
+      }
+    });
+  }
+
+  ready(function () { initSentenceBreaks(); layout(); initLeadArrow(); initFold(); initGlossary(); initTerms(); initTermLinks(); initScrollSpy(); });
   // 同字同色要等詞典（glossary.js 動態載入）把單字包完才做，才知道哪些字已經是 .gl-term；window 的 load 事件會等動態插入的 <script> 執行完才發出
   if (document.readyState === 'complete') initWordColors(); else window.addEventListener('load', initWordColors);
 })();
