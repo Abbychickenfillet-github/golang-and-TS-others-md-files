@@ -60,7 +60,8 @@ pre{overflow:auto}
 <header class="hero">
 <h1>DNS 查詢、TCP 與 TLS 握手 RTT、邊緣節點與網頁效能</h1>
 <div class="pills"><span class="pill term" tabindex="0" data-def="整個分送網路：很多地點的伺服器合作，把內容更有效地送給使用者。" data-link="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" data-link-text="RFC 6707 §1.1（Informational，2012-09）">CDN（內容傳遞網路）</span><span class="pill gl-term" data-gl="edge location">edge location（邊緣節點）</span><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span></div>
-<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-18（CDN 段落同日查證）· 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
+<div class="pills osi-layers"><span class="pill gl-term" tabindex="0" data-gl="OSI L7">L7 Application（應用層）：DNS、HTTP</span><span class="pill gl-term" tabindex="0" data-gl="TLS">TLS：在 L4 之上、HTTP 之下</span><span class="pill gl-term" tabindex="0" data-gl="OSI L4">L4 Transport（傳輸層）：TCP</span><span class="pill gl-term" tabindex="0" data-gl="OSI L3">L3 Network（網路層）：IP 位址</span></div>
+<div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-19（CDN 段落 2026-12-18 查證；RTT 是時間不是次數 2026-12-19 查證）· 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
 </header>
 
 <div class="toolbar">
@@ -179,7 +180,19 @@ pre{overflow:auto}
 </table>
 <p>口頭版：<b>CDN 是分布在很多地點的一群伺服器。使用者的請求會被導到延遲最低的邊緣節點：節點有快取就直接回，沒有就回源站拿。</b></p>
 <p>(l) 邊緣節點確實是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">分布在世界各地城市的實體機房</mark>，術語叫 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">PoP（Point of Presence）</mark>，一個 PoP 可能有幾台到幾百台機架式伺服器，比起佔地數十萬平方公尺的 Hyper-scale Data Center 精簡許多。<span class="fine">（⚠️ 存疑：台數與面積的比較沒有查到出處）</span></p>
-<p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡飛一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，光纖傳輸本身（來回）從約 100 ms 降到約 0.1 ms（20 公里 ÷ 每秒 20 萬公里）；實際 RTT 量級見下表。</p>
+<p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡來回一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，光纖傳輸本身（來回）從約 100 ms 降到約 0.1 ms（20 公里 ÷ 每秒 20 萬公里）；實際 RTT 量級見下方的架構比較表。</p>
+<p>遇到的問題：直接拿 20,000 除以 2×10⁸，答案會錯，因為距離的單位是公里，速度的單位是公尺／秒。
+<b>先把公里換成公尺再除，答案是 0.1 秒，也就是 100 毫秒。</b></p>
+<table id="fiber-calc">
+<thead><tr><th>步驟</th><th>算式</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 公里換公尺</th><td>20,000 × 1,000</td><td>2×10⁷ 公尺</td></tr>
+<tr><th scope="row">2. 距離 ÷ 速度</th><td>2×10⁷ ÷ 2×10⁸ ＝ 10⁷⁻⁸ ＝ 10⁻¹</td><td>0.1 秒</td></tr>
+<tr><th scope="row">3. 秒換毫秒</th><td>0.1 × 1,000</td><td>100 毫秒（來回）</td></tr>
+</tbody>
+</table>
+<p>相除時，10 的次方是相減，不是相加。
+m/s 是每秒幾公尺（秒速），不是時速；時速是 km/h。</p>
 <table>
 <thead><tr><th>架構</th><th>使用者到伺服器距離</th><th>純光纖傳輸時間</th><th>實際 RTT 量級</th></tr></thead>
 <tbody>
@@ -210,6 +223,38 @@ HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-lab
 <h2 id="s5">五、TCP 三向握手、TLS 握手各需幾個 RTT，以及握完手之後的慢啟動</h2>
 <div class="callout note"><b>什麼是 RTT</b>
 <p><mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">RTT（Round Trip Time，往返時間）</mark>＝封包從瀏覽器發出、到達伺服器、再傳回瀏覽器的一整趟來回時間。</p>
+<p>遇到的問題：讀到「訊號往返的物理延遲（RTT）」時，容易以為 RTT 是在數「封包來回了幾次」，或以為一個檔案切成 5000 個封包，就要付 5000 次 RTT。</p>
+<p><b>RTT 是一段時間，單位是秒或毫秒，不是次數。</b>
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc2681#section-2.3" target="_blank" rel="noopener">RFC 2681 §2.3</a> 規定它的值是「秒數」，送不回來就是未定義，非正式說法是無限大）</span></p>
+<p>RTT 量的是一個封包：送出第一個位元（bit）開始計時，收到對方回應的最後一個位元時停錶。
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc2681#section-2.4" target="_blank" rel="noopener">RFC 2681 §2.4</a>）</span></p>
+<p><b>瀏覽器發請求時，RTT 的方向是前端到後端，再從後端回到前端。</b>
+RTT 的起點不一定是前端：誰先送出封包，誰就是起點，對方收到後回應，回到起點才算一趟。
+後端查資料庫、跑程式的時間不算在 RTT 裡，那是伺服器處理時間；TTFB 才會把兩者都算進去。</p>
+<p>「來回幾次」是另一個數字，叫「要付幾個 RTT」。總等待時間大約是「RTT 次數 × 每次 RTT 的長度」。</p>
+<table>
+<thead><tr><th>說法</th><th>對不對</th><th>正確的講法</th></tr></thead>
+<tbody>
+<tr><th scope="row">RTT 是一個封包旅人在網路裡來回 500 次</th><td>不對</td><td>RTT 是封包旅人去一趟、回一趟花掉的時間。來回 500 次要寫成「付了 500 個 RTT」</td></tr>
+<tr><th scope="row">RTT 是一個封包出去到收到回應所花的時間</th><td>對</td><td>這就是 RFC 2681 的定義</td></tr>
+<tr><th scope="row">檔案切成 5000 個封包，就要付 5000 次 RTT</th><td>不對</td><td>TCP 不必等前一個封包的回應才送下一個。擁塞視窗（cwnd）允許很多封包同時在路上，所以 5000 個封包是分幾輪送完，每一輪大約 1 個 RTT</td></tr>
+<tr><th scope="row">每一次 API 請求只會在網路來回一次</th><td>不一定</td><td>連線已建立時（Keep-Alive），一次請求加回應至少 1 個 RTT。全新的 HTTPS 連線要先付 TCP 1 個 RTT 加 TLS 1.3 的 1 個 RTT，請求本身再 1 個 RTT；回應很大時，送資料還要多付幾輪</td></tr>
+</tbody>
+</table>
+<p>同時在路上、還沒被確認的資料量叫 flight size。
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc5681#section-2" target="_blank" rel="noopener">RFC 5681 §2</a>：已送出但還沒被累計確認的資料量）</span>
+擁塞視窗每輪會長大，見下面的<span class="ll-src" data-link-to="#rtt-cwnd">慢啟動成長節奏 (w)</span>。</p>
+<pre><code>全新 HTTPS 連線、TLS 1.3、回應 5000 個封包，時間由上往下：
+
+第 1 個 RTT   TCP 三向握手（SYN → SYN,ACK → ACK）
+第 2 個 RTT   TLS 1.3 握手
+第 3 個 RTT   送出 API 請求，收到第一批回應封包（約 10 個）
+第 4 個 RTT   再收一批，cwnd 變大（約 20 個）
+……           每一輪大約一個 RTT，直到 5000 個封包都送完
+
+要付的是「輪數」個 RTT，不是「封包數」個 RTT。</code></pre>
+<p>TCP 自己也會量 RTT，用來決定多久沒收到確認就重送。它至少每個 RTT 量一次，不必每個封包都量；重送過的封包不拿來量，因為分不出回應是對應哪一次送出。
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6298#section-3" target="_blank" rel="noopener">RFC 6298 §3</a>，Karn 演算法）</span></p>
 </div>
 <p>(r) <mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">TCP 三向握手固定 1 個 RTT</mark>（SYN → SYN-ACK → ACK），與 TLS 版本無關。</p>
 <pre><code>Client (瀏覽器)                                Server (伺服器)
@@ -317,7 +362,7 @@ HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-lab
 <div class="callout note"><b>實際送出量＝min(CWND, RWND)</b>
 <p>發送端每一輪能送的量取兩個視窗的<mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">最小值</mark>：CWND 是「怕塞車」（網路狀況），RWND 是「怕爆倉」（接收端處理能力）。慢啟動只管 CWND 這一邊。</p>
 </div>
-<p>(w) 成長節奏：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每經過 1 個 RTT，CWND 大致加倍（指數成長）</mark></p>
+<p id="rtt-cwnd">(w) 成長節奏：<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">每經過 1 個 RTT，CWND 大致加倍（指數成長）</mark></p>
 <pre><code>第 1 輪 RTT：送 10 個封包  ──收到 ACK──&gt;
 第 2 輪 RTT：送 20 個封包  ──收到 ACK──&gt;
 第 3 輪 RTT：送 40 個封包  ──收到 ACK──&gt;
@@ -544,12 +589,15 @@ HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-lab
 <thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
 <tbody>
 <tr><th scope="row">Gemini 對話原文</th><td><a href="https://gemini.google.com/app/1f474e0298a19e6b" target="_blank" rel="noopener">https://gemini.google.com/app/1f474e0298a19e6b</a></td><td>對話日期 2026-08、整理日 2026-08-14</td></tr>
-<tr><th scope="row">TLS 1.3 規範（RFC 8446，含 1-RTT 握手與 0-RTT Early Data）</th><td><a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc8446</a></td><td>RFC 發布 2018-08、查證日 2026-08-14</td></tr>
+<tr><th scope="row">TLS 1.3 規範（RFC 8446，含 1-RTT 握手與 0-RTT Early Data）</th><td><a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc8446</a></td><td>RFC 發布 2018-08；已被 <a href="https://www.rfc-editor.org/rfc/rfc9846" target="_blank" rel="noopener">RFC 9846</a>（2026-07，Proposed Standard）取代，TLS 1.3 現行規格請看 RFC 9846</td></tr>
+<tr><th scope="row">RFC 2681：A Round-trip Delay Metric for IPPM（RTT 是秒數、從送出第一個位元（bit）量到收到回應最後一個位元，§2.3、§2.4）</th><td><a href="https://www.rfc-editor.org/rfc/rfc2681" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc2681</a></td><td>Proposed Standard，1999-09，資訊頁沒有標示被取代或更新</td></tr>
+<tr><th scope="row">RFC 6298：Computing TCP's Retransmission Timer（至少每個 RTT 量一次、重送的封包不拿來量，§3）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6298" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6298</a></td><td>Proposed Standard，2011-06，取代 RFC 2988</td></tr>
+<tr><th scope="row">RFC 9293：TCP（三向握手 §3.4.1、§3.5 Figure 6）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9293" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9293</a></td><td>Internet Standard（STD 7），2022-08，取代 RFC 793</td></tr>
 <tr><th scope="row">TLS 1.2 規範（RFC 5246）</th><td><a href="https://www.rfc-editor.org/rfc/rfc5246" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc5246</a></td><td>RFC 發布 2008-08、查證日 2026-08-14</td></tr>
 <tr><th scope="row">Resource Hints（dns-prefetch／preconnect）規範</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preconnect" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/rel/preconnect</a></td><td>查證日 2026-08-14</td></tr>
 <tr><th scope="row">Populating the page 原文（web.dev／MDN 效能章節）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></td><td>查證日 2026-08-14</td></tr>
 <tr><th scope="row">Gemini 對話原文（TCP Slow Start 慢啟動）</th><td><a href="https://gemini.google.com/app/d3170a12b286f9b1" target="_blank" rel="noopener">https://gemini.google.com/app/d3170a12b286f9b1</a></td><td>對話日期 2026-09、整理日 2026-09-21</td></tr>
-<tr><th scope="row">RFC 5681：TCP Congestion Control（Slow Start、Congestion Avoidance、ssthresh 的規範定義）</th><td><a href="https://www.rfc-editor.org/rfc/rfc5681" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc5681</a></td><td>RFC 發布 2009-09、查證日 2026-09-21</td></tr>
+<tr><th scope="row">RFC 5681：TCP Congestion Control（Slow Start、Congestion Avoidance、ssthresh、flight size 的規範定義）</th><td><a href="https://www.rfc-editor.org/rfc/rfc5681" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc5681</a></td><td>RFC 發布 2009-09，Draft Standard，被 RFC 9438 更新、查證日 2026-09-21</td></tr>
 <tr><th scope="row">RFC 6928：Increasing TCP's Initial Window（初始 CWND 提高到 10 個 MSS 的依據）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6928" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6928</a></td><td>RFC 發布 2013-04、查證日 2026-09-21</td></tr>
 <tr><th scope="row">RFC 9002：QUIC Loss Detection and Congestion Control（QUIC 同樣有 Slow Start）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9002" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9002</a></td><td>RFC 發布 2021-05、查證日 2026-09-21</td></tr>
 <tr><th scope="row">MDN：TCP slow start 與 TTFB／效能的關係</th><td><a href="https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start</a></td><td>查證日 2026-09-21</td></tr>

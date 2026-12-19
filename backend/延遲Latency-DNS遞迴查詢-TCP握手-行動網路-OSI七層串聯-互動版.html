@@ -141,6 +141,7 @@ svg.fc { width: 100%; height: auto; max-width: 760px; display: block; margin: 0 
 
 <header class="page-head">
   <h1>延遲 Latency：DNS 遞迴查詢、TCP 握手、行動網路與 OSI 七層串聯</h1>
+<div class="pills osi-layers"><span class="pill gl-term" tabindex="0" data-gl="OSI L7">L7 Application（應用層）：DNS、HTTP、WebSocket</span><span class="pill gl-term" tabindex="0" data-gl="TLS">TLS：在 L4 之上、HTTP 之下</span><span class="pill gl-term" tabindex="0" data-gl="OSI L4">L4 Transport（傳輸層）：TCP、UDP、port</span><span class="pill gl-term" tabindex="0" data-gl="OSI L3">L3 Network（網路層）：IP 位址</span><span class="pill gl-term" tabindex="0" data-gl="OSI L2">L2 Data Link（資料連結層）：Wi-Fi、Ethernet</span></div>
   <div class="meta">互動版 · 對應筆記 <a href="延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯.md">延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯.md</a> · 前一篇 <a href="DNS查詢-TCP與TLS握手RTT-邊緣節點與網頁效能-原文Populating-the-page導讀.html">DNS 查詢、TCP 與 TLS 握手 RTT</a> · 整理日 2026-10-03</div>
   <div class="meta">資料來源：MDN <a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work">How browsers work</a>（2025-12-18 修改）、<a href="https://www.rfc-editor.org/rfc/rfc1034#section-5.3">RFC 1034 §5.3</a>、<a href="https://www.iso.org/standard/11955.html">ISO 5807:1985</a>（查證日 2026-10-03）</div>
 </header>
@@ -156,13 +157,28 @@ svg.fc { width: 100%; height: auto; max-width: 760px; display: block; margin: 0 
     <tr><th>層號</th><th>名稱</th><th>偏軟還是偏硬</th><th>這一層在解決什麼</th><th>本篇例子</th></tr>
     <tr><td>7</td><td>應用層 Application</td><td>軟體（程式與函式庫）</td><td>程式之間用什麼「語言」溝通</td><td>DNS、HTTP、WebSocket</td></tr>
     <tr><td>6</td><td>展示層 Presentation</td><td>軟體</td><td>資料格式、編碼、加密</td><td>TLS（常被歸在此）</td></tr>
-    <tr><td>5</td><td>會談層 Session</td><td>軟體</td><td>建立與管理一次對話</td><td>實務少獨立看待</td></tr>
-    <tr><td>4</td><td>傳輸層 Transport</td><td>作業系統核心（軟體）</td><td>送到對方機器上的「哪個程式」，並決定可不可靠</td><td>TCP、UDP</td></tr>
-    <tr><td>3</td><td>網路層 Network</td><td>核心與路由器（軟體為主）</td><td>跨網路送到「哪一台機器」</td><td>IP</td></tr>
+    <tr><td>5</td><td>會談層 Session</td><td>軟體</td><td>安排雙方的對話：建立與結束 session-connection、決定輪到誰、設同步點</td><td>本篇沒有獨立的協定；網際網路把這類工作交給應用程式自己做</td></tr>
+    <tr><td>4</td><td>傳輸層 Transport</td><td>作業系統核心（軟體）</td><td>送到對方機器上的「哪個程式」，並決定可不可靠</td><td>TCP、UDP、<b>port（埠號）</b>、三向握手</td></tr>
+    <tr><td>3</td><td>網路層 Network</td><td>核心與路由器（軟體為主）</td><td>跨網路送到「哪一台機器」</td><td>IP 位址、路由</td></tr>
     <tr><td>2</td><td>資料連結層 Data Link</td><td>網卡與驅動（軟硬交界）</td><td>同一段網路上送給下一台設備</td><td>Wi-Fi、Ethernet、MAC</td></tr>
     <tr><td>1</td><td>實體層 Physical</td><td>硬體</td><td>位元如何變成電波或光訊號</td><td>光纖、無線電波、雙絞線</td></tr>
   </table></div>
   <p class="hint">TCP/IP 四層模型的教材常把「連結、網際網路、傳輸、應用」由下往上標成 1～4（不同教材編法不一）；業界說 L3、L4、L7 一律指 OSI 編號。</p>
+
+  <h3 id="osi-345">第 3、4、5 層怎麼分：IP 位址、port、對話</h3>
+  <p>遇到的問題：有些教材寫「Session layer 負責控制 port 和 session，並用 checkpoint 續傳」，看起來和第 4 層的 TCP 重疊。這段回答 port、切塊、續傳各屬於哪一層。</p>
+  <p><b>第 3 層找到機器，第 4 層找到機器上的程式，第 5 層安排兩邊怎麼對話。</b>所以 port 屬於第 4 層，不屬於第 5 層。</p>
+  <div class="tscroll"><table>
+    <thead><tr><th>教材的說法</th><th>標準怎麼寫</th><th>結論</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">第 5 層控制 port</th><td>TCP 用 port number 辨識應用服務，並區分兩台主機之間的多條資料流<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9293#section-2.2" target="_blank" rel="noopener">RFC 9293 §2.2</a>）</span></td><td>⚠️ 更正：port 在第 4 層</td></tr>
+    <tr><th scope="row">第 5 層開啟與關閉 session</th><td>第 5 層提供建立連線、有秩序地交換資料、有秩序地結束連線的服務<span class="fine">（X.200 §7.3.2.1）</span></td><td>正確</td></tr>
+    <tr><th scope="row">第 5 層用 checkpoint 續傳</th><td>第 5 層讓雙方設定「同步點」，並重設回約定的位置<span class="fine">（§7.3.3.7.1）</span>；但它不負責相關的 checkpoint 動作<span class="fine">（§7.3.3.7.3）</span></td><td>對一半：第 5 層只標位置，存檔要由上層自己做</td></tr>
+    <tr><th scope="row">第 5 層把大檔切成小塊</th><td>端到端的切段列在第 4 層的功能裡<span class="fine">（§7.4.4.1.1 g）</span></td><td>⚠️ 更正：傳輸用的切段在第 4 層</td></tr>
+    </tbody>
+  </table></div>
+  <p>網頁的「中斷後續傳」通常不靠第 5 層。HTTP 在第 7 層用 Range 請求只要還沒拿到的那一段<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-14" target="_blank" rel="noopener">RFC 9110 §14</a>）</span>。</p>
+  <p>登入用的 session 和第 5 層只是同名。登入 session 的編號放在 HTTP 的 Cookie 標頭裡，HTTP 在第 7 層。細節見 <a href="Session-Token-Cookie-認證系列/1-Cookie-與-Session-互動版.html">Cookie 與 Session</a>。</p>
 
   <h3>(a-1) 名詞導覽（依 OSI 層由 L7 排到 L1，可搜尋）</h3>
   <input type="search" id="gSearch" class="search" placeholder="輸入關鍵字篩選，例如 UDP、L4、快取、基地台">
@@ -379,6 +395,18 @@ svg.fc { width: 100%; height: auto; max-width: 760px; display: block; margin: 0 
   <div id="essay"></div>
 </section>
 
+<section class="card" id="sources">
+  <h2>資料來源：第 3、4、5 層的分工</h2>
+  <div class="tscroll"><table>
+    <thead><tr><th>主題</th><th>連結</th><th>版本／時間（2026-12-20 查證）</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">第 3、4、5 層的用途、同步點、切段</th><td><a href="https://www.itu.int/rec/T-REC-X.200/en/" target="_blank" rel="noopener">ITU-T X.200 Basic Reference Model</a></td><td class="fine">1994-07，In force；讀 §7.3.2、§7.3.3、§7.4.2、§7.4.4.1.1、§7.5.2</td></tr>
+    <tr><th scope="row">port number 的用途</th><td><a href="https://www.rfc-editor.org/rfc/rfc9293" target="_blank" rel="noopener">RFC 9293 Transmission Control Protocol</a></td><td class="fine">Internet Standard（STD 7），2022-08；讀 §2.2</td></tr>
+    <tr><th scope="row">Range 請求</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110" target="_blank" rel="noopener">RFC 9110 HTTP Semantics</a></td><td class="fine">Internet Standard（STD 97），2022-06；讀 §14 開頭</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
 </div>
 
 <script>
@@ -546,7 +574,7 @@ const layers = [
    d:'<b>DNS 協定本身在這一層</b>；HTTP、HTTPS 也在這。DNS 查完、TCP 與 TLS 握手完，才輪到 HTTP 送出真正的請求。'},
   {n:6,c:'l6',name:'展示層 Presentation',items:'TLS（常被歸此）',pdu:'訊息',add:'（DNS 查詢本身不加密；HTTPS 才有 TLS）',
    d:'資料格式化、編碼、加密。TLS 在 OSI 沒有明確位置，教材常放在這；實務上它疊在 TCP 之上、HTTP 之下。'},
-  {n:5,c:'l5',name:'會談層 Session',items:'TCP/IP 模型合併進應用層',pdu:'訊息',add:'—',d:'建立、管理、終止會談。TCP/IP 四層模型把 5～7 層合成「應用層」，實務很少獨立看待這層。'},
+  {n:5,c:'l5',name:'會談層 Session',items:'TCP/IP 模型合併進應用層',pdu:'訊息',add:'—',d:'安排雙方的對話：建立、結束 session-connection，並設同步點。<b>port 不在這一層，在第 4 層。</b>TCP/IP 四層模型沒有獨立的第 5 層，常見教材把 5～7 層合成「應用層」。'},
   {n:4,c:'l4',name:'傳輸層 Transport',hit:true,items:'TCP（三向握手）、UDP（DNS 預設）',pdu:'區段 segment／資料報 datagram',add:'UDP 標頭：目的埠 53',
    d:'<b>TCP 在這一層</b>：SYN → SYN-ACK → ACK 固定約 1 RTT。DNS 預設用 UDP 53 埠，回應太大或需加密才改走 TCP、DoT、DoH。'},
   {n:3,c:'l3',name:'網路層 Network',hit:true,items:'IP 位址、路由、ICMP',pdu:'封包 packet',add:'IP 標頭：目的 IP 為 resolver',
@@ -599,7 +627,7 @@ const gloss = [
   ['L7 應用層','<a href="https://www.rfc-editor.org/rfc/rfc9499.html" target="_blank" rel="noopener">Stub resolver</a>','存根解析器','「無法自己完成整個解析、依賴 recursive resolver」的解析器（RFC 9499）；確實負責替程式解析（查 hosts 與快取、送查詢、重送、快取答案），不做的是追查 root、TLD、authoritative','下方說明'],
   ['L7 應用層','<a href="https://www.rfc-editor.org/rfc/rfc9499.html" target="_blank" rel="noopener">Recursive resolver</a>','遞迴解析器','「以遞迴模式運作、通常會快取答案」的解析器（RFC 9499）；快取沒有時，代替你一站一站追到最終答案','第二節'],
   ['L6 展示層','<a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">TLS</a>','Transport Layer Security 傳輸層安全性協定','疊在 TCP 之上做加密、防竄改、驗證身分（OSI 沒有明確位置，常被歸在此層）','第四、五節'],
-  ['L5 會談層','（本篇沒有獨立名詞）','Session 會談','概念上負責建立與管理一次對話；TCP/IP 模型把它併進應用層，實務少獨立看待','第四節'],
+  ['L5 會談層','（本篇沒有獨立名詞）','Session 會談','安排雙方的對話：建立、結束、設同步點；不管 port，port 在 L4','(a-0)、第四節'],
   ['L4 傳輸層','<a href="https://www.rfc-editor.org/rfc/rfc9293" target="_blank" rel="noopener">TCP</a>','Transmission Control Protocol 傳輸控制協定','兩端先握手建立連線，之後保證資料不遺失、不重複、依序抵達的可靠位元組流','(a-2)、第五節'],
   ['L4 傳輸層','<a href="https://www.rfc-editor.org/rfc/rfc768" target="_blank" rel="noopener">UDP</a>','User Datagram Protocol 使用者資料報協定','不握手、不保證送達與順序，把獨立的資料報直接丟出去，額外負擔最小','(a-2)'],
   ['L4 傳輸層','<a href="https://www.rfc-editor.org/rfc/rfc9000" target="_blank" rel="noopener">QUIC（HTTP/3 跑在它上面）</a>','QUIC','建在 UDP 上的傳輸協定，自己做可靠傳輸並把加密握手合併；HTTP/3 是 L7 的 HTTP 跑在 QUIC 之上','(b-3)、第五節'],
@@ -751,6 +779,7 @@ const tfs = [
   {q:'TCP 三向握手的另一端是 root name server。',a:false,e:'握手的對方是網站的 web server；root name server 是 DNS 查詢鏈上的角色，DNS 在握手之前。'},
   {q:'libuv 的 Worker Pool 執行緒也會跑 event loop。',a:false,e:'它們只跑阻塞工作（檔案系統、DNS 的 getaddrinfo 等），做完把結果交回 loop 所在的執行緒；fs.readFile 的回呼仍在主執行緒（threadId 0）執行。'},
   {q:'DNS 用 UDP 53，所以 DNS 只能走 UDP。',a:false,e:'UDP 是傳輸方式、53 是埠號；DNS 也能走 TCP 53（截斷、區域傳輸，RFC 7766 要求必須支援）、DoT 的 TCP 853、DoQ 的 UDP 853，或 DoH 走 HTTPS。'},
+  {q:'port（埠號）由第 5 層 Session layer 控制。',a:false,e:'port 在第 4 層：TCP 用 port number 辨識應用服務（RFC 9293 §2.2）。第 5 層安排的是雙方的對話。'},
   {q:'第 1 層是應用層，第 7 層是實體層。',a:false,e:'相反：OSI 編號由下往上，第 1 層是實體層（硬體），第 7 層是應用層（軟體）。'},
   {q:'頻寬變大，延遲就一定變小。',a:false,e:'頻寬是水管多粗，latency 是水管多長；加粗水管縮短不了長度，延遲主要受距離與往返次數影響。'},
   {q:'web.dev 的 TTFB「好」門檻是 0.8 秒以內。',a:true,e:'0.8 秒以內為好，0.8 到 1.8 秒需改善，超過 1.8 秒為差；TTFB 已含 DNS、TCP、TLS 與伺服器處理。'},
