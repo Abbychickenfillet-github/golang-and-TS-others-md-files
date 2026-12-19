@@ -130,6 +130,22 @@ curl 是命令列的 **HTTP(S) 用戶端**：你給它一個網址，它代替�
 
 ---
 
+### 把網頁存成檔案：`curl -sL -m 50 <網址> -o 檔名`
+
+`-sL` 是 `-s` 和 `-L` 兩個選項合寫。
+
+| 選項 | 全名 | 作用 |
+|---|---|---|
+| `-s` | `--silent` | 安靜模式，不顯示下載進度 |
+| `-L` | `--location` | 網址被轉址時，跟著去新網址 |
+| `-m 50` | `--max-time` | 最多等 50 秒，超過就放棄 |
+| `-o 檔名` | `--output` | 存成檔案，不印在畫面上 |
+
+遇到的問題：用 curl 存下 SSL Pulse 的網頁，再用 `grep` 找 `TLS 1.3` 的數字，只找到 `src="…/ssl-pulse-min.js`。
+**curl 只下載伺服器給的原始 HTML，不會執行 JavaScript。**
+SSL Pulse 的數字是瀏覽器執行那支 JS 之後才另外下載的 JSON，所以原始 HTML 裡沒有。
+那行 `src=` 就是線索：打開那支 JS，可以找到資料檔的網址 `/assets/project/ssl-pulse/data/index.json`。
+
 ## 五、GET、POST、PUT、DELETE 怎麼打
 
 - (k) **方法用 `-X` 指定。** 沒寫 `-X` 也沒寫 `-d` 時，curl 送 `GET`。有寫 `-d` 時，curl 用 `POST` 送出內容，所以 POST 可以省略 `-X POST`。
