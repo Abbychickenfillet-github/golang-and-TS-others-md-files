@@ -65,10 +65,11 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <span class="pill term" tabindex="0" data-def="WebSocket 是一條雙向、持續開著的連線。開頭先送一個 HTTP Upgrade 請求，之後改傳 WebSocket 訊框。" data-link="https://www.rfc-editor.org/rfc/rfc6455" data-link-text="RFC 6455（Proposed Standard，2011-12，被 RFC 7936、8307、8441 更新）">WebSocket Protocol（WebSocket 協定）</span>
 <span class="pill">9230 回 400 是正常的</span>
 <span class="pill gl-term" data-gl="PID">PID（程序編號）</span>
+<span class="pill gl-term" data-gl="process 物件">process 物件（Node 的全域物件）</span>
 <span class="pill">$_ 是管線裡的這一筆</span>
 <span class="pill">Client Component 也會先在 server 渲染</span>
 </div>
-<div class="meta">查證日期 2026-12-09 · 情境：next-one-main 專案用 VS Code「Next.js: 全端 (full stack)」設定啟動，dev server 在 3001 · 來源見文末表格</div>
+<div class="meta">查證日期 2026-12-09～12-18 · 情境：next-one-main 專案用 VS Code「Next.js: 全端 (full stack)」設定啟動，dev server 在 3001 · 來源見文末表格</div>
 </header>
 
 <h2>本篇路線</h2>
@@ -137,6 +138,25 @@ pre code{display:block;font-size:.88rem;line-height:1.6;}
 <img src="../obsidian-attachment/VSCode偵錯-終端機-inspector-9230-address-already-in-use-2026-12-09.png" alt="VS Code 終端機顯示 router server should be inspected at 9230 與 address already in use">
 <figcaption>圖 1：VS Code 終端機。圖上的文字有「the Next.js router server should be inspected at 9230」、「Local: http://localhost:3001」，以及兩次「Starting inspector on 127.0.0.1:9230 failed: address already in use」。截圖由使用者提供。<span class="fine">（repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7">b08d22a</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/b08d22a4a11b9b0cad7adee3f0e480f70b82b3a7/obsidian-attachment/VSCode%E5%81%B5%E9%8C%AF-%E7%B5%82%E7%AB%AF%E6%A9%9F-inspector-9230-address-already-in-use-2026-12-09.png">永久連結</a>）</span></figcaption>
 </figure>
+
+<h3>「程序」和「process 物件」怎麼稱呼</h3>
+<p class="bridge">遇到的問題：在 Node 終端機印出 <code>process</code> 會看到一大包物件，launch.json 啟動除錯時又出現「Node 程序」，兩個都叫 process。這一段先分清楚它們各是什麼，再說中文怎麼寫。</p>
+<table>
+<thead><tr><th>名稱</th><th>是什麼</th><th>簡稱</th><th>本篇的例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">程序（process）</th><td>作業系統裡一個執行中的程式，有自己的 PID</td><td>「程序」；要指明是哪一個時說「PID 28484 的程序」</td><td>launch.json 用 <code>node --inspect</code> 啟動的 next dev（PID 20636）和 router server（PID 28484）</td></tr>
+<tr><th scope="row">process 物件</th><td>Node 提供給程式碼用的全域物件，用來查詢與控制目前這個 Node.js 程序<span class="fine">（Node.js 文件 Process 開頭第一句：provides information about, and control over, the current Node.js process）</span></td><td>「process 物件」；程式碼裡寫 <code>process</code>，不翻譯</td><td>連到 9230 那個程序，算 <code>process.pid</code> 得到 28484，與第 1 節表格的 PID 一致</td></tr>
+</tbody></table>
+<p class="indent">程序是作業系統管理的那個執行中的程式。process 物件是這個程式裡拿來查詢與控制自己的物件。</p>
+<p class="indent">9229 那個程序（PID 20636）的 <code>process.pid</code> 沒有實際算過，所以這裡只確認 9230 那一個。</p>
+<table>
+<thead><tr><th>中文用詞</th><th>讀到的出處</th><th>本篇怎麼用</th></tr></thead>
+<tbody>
+<tr><th scope="row">程序</th><td class="fine">Microsoft Learn 繁中〈使用任務管理員對程序進行疑難解答〉：標題與索引標籤表都寫「程序」</td><td>採用，全篇統一寫「程序（process）」</td></tr>
+<tr><th scope="row">行程</th><td class="fine">Linux 核心 zh_TW 術語表：process 對應「行程」。同一份微軟頁面的內文也出現 [行程]</td><td>不用，避免同一篇混用</td></tr>
+<tr><th scope="row">處理程序</th><td class="fine">⚠️ 這次讀到的兩份文件都沒有這個詞</td><td>沒有查到出處，所以不採用。若 Windows 工作管理員的分頁文字是這個詞，以畫面為準，再貼截圖補上</td></tr>
+<tr><th scope="row">進程</th><td class="fine">Linux 核心術語表的 zh_CN 欄（进程，簡體）</td><td>簡體中文的用詞，不用</td></tr>
+</tbody></table>
 
 <h3>查 port 的指令，逐段拆開</h3>
 <pre><code class="language-powershell"># 列出正在監聽 3001、9229、9230 的連線，並顯示是哪個程式
@@ -484,7 +504,7 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 </tbody></table>
 <p class="indent">結論：use-fetcher.js 第 17、19 行（畫面上的 18、20）不在註冊路徑上，可以拿掉；第 15 行改下在第 16 行。建議補上 page.js 第 363 行（看 resData）與 user.service.js 第 251 行（看建立好的 user），這樣每個 await 後面都有一個斷點。「註解行的斷點會被移到下一個可執行行」是依圖 10 畫面顯示 16、18 推得，沒有查到文件。</p>
 <h3 id="step-218">停在 user.service.js 第 218 行：在伺服器上，資料庫查詢還沒送出</h3>
-<p>從第 190 行繼續往下跑，第 193 行的驗證通過，就會停在第 218 行 const dbUser = await prisma.user.findFirst({ where: { email } })。這時程式在 Node.js 伺服器行程裡（呼叫堆疊仍是 start-server.js），瀏覽器那邊的 fetch 還在等回應。</p>
+<p>從第 190 行繼續往下跑，第 193 行的驗證通過，就會停在第 218 行 const dbUser = await prisma.user.findFirst({ where: { email } })。這時程式在 Node.js 伺服器程序裡（呼叫堆疊仍是 start-server.js），瀏覽器那邊的 fetch 還在等回應。</p>
 <table>
 <thead><tr><th>時間點</th><th>發生什麼事</th><th>在變數面板看得到什麼</th></tr></thead>
 <tbody>
@@ -597,6 +617,9 @@ Get-NetTCPConnection -LocalPort 3001 -State Listen</code></pre>
 <tr><th scope="row">[pscustomobject] 與 hashtable 轉型、成員存取運算子 .</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pscustomobject">about_PSCustomObject</a>、<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_operators">about_Operators</a></td><td class="fine">PowerShell 7.6 版文件，查證 2026-12-09</td></tr>
 <tr><th scope="row">import 提升、被 import 的模組先評估、同一模組只評估一次</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import">MDN：import</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules/Module_graph">MDN：Module graph</a></td><td class="fine">import 頁 last modified 2026-11-17；Module graph 頁 2026-11-05；查證 2026-12-13</td></tr>
 <tr><th scope="row">debugger 陳述式（§14.16）</th><td><a href="https://tc39.es/ecma262/#sec-debugger-statement">ECMA-262</a></td><td class="fine">ECMAScript 2027 草案版（tc39.es），查證 2026-12-09</td></tr>
+<tr><th scope="row">process 物件的定義（開頭第一句）</th><td><a href="https://nodejs.org/api/process.html">Node.js：Process</a></td><td class="fine">頁首標示 Node.js v26.15.1</td></tr>
+<tr><th scope="row">process 的繁中用詞「行程」、thread 的「執行緒」</th><td><a href="https://docs.kernel.org/translations/zh_TW/glossary.html">Linux 核心文件：zh_TW 術語表</a></td><td class="fine">頁面標示版本 7.4.0-rc7，沒有更新日期</td></tr>
+<tr><th scope="row">繁中文件同時出現「程序」與「行程」</th><td><a href="https://learn.microsoft.com/zh-tw/troubleshoot/windows-server/support-tools/support-tools-task-manager">Microsoft Learn：使用任務管理員對程序進行疑難解答</a></td><td class="fine">頁首 metadata updated_at 為 2026-10-14</td></tr>
 </tbody></table>
 <figure class="fig">
 <img src="../obsidian-attachment/fetch筆記-await等待鏈四層表格-page.js251-2026-12-09.png" alt="fetch 筆記的 await 等待鏈四層表格">

@@ -54,13 +54,21 @@ textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8
 .box-content{background:#7fb6e8;display:flex;align-items:center;justify-content:center;color:#0b2e63;font-size:13px;font-weight:bold;transition:all .25s;}
 .demo-readout{font-size:13.5px;background:var(--soft);border-radius:8px;padding:10px 14px;min-width:220px;}
 .demo-readout div{margin:3px 0;}
+/* scrollWidth 實測 demo：外框是 content-box，內容寬 200、左右 padding 各 20、border 5、高 100，內容超出時出現捲軸 */
+.sw-box{box-sizing:content-box;width:200px;height:100px;padding:10px 20px;border:5px solid oklch(0.84 0.14 90);overflow:auto;background:oklch(0.81 0.09 145 / .35);}
+/* 子元素預設高 150，比外框高，才會出現垂直捲軸 */
+.sw-child{height:150px;background:oklch(0.76 0.08 245);}
+/* 三種寬度對應三個按鈕：沒溢出、溢出、溢出且子元素自己有右 margin */
+.sw-child.narrow{width:100px;height:50px;}
+.sw-child.wide{width:500px;}
+.sw-child.wide-m{width:500px;margin-right:30px;}
 </style><link rel="stylesheet" href="../../assets/notes.css">
 </head>
 <body><div class="wrap">
 <header class="note">
 <h1>盒模型與border-box互動練習</h1>
-<div><span class="pill">#css</span><span class="pill">#box-model</span><span class="pill">#border-box</span><span class="pill">#前端</span><span class="pill">#面試</span></div>
-<div class="meta">更新於2026-07-19‧延伸自「02-1-盒模型-BoxModel與border-box.md」</div>
+<div><span class="pill">#css</span><span class="pill">#box-model</span><span class="pill">#border-box</span><span class="pill">#前端</span><span class="pill">#面試</span><span class="pill gl-term" data-gl="scrollWidth">scrollWidth</span><span class="pill gl-term" data-gl="clientWidth">clientWidth</span><span class="pill gl-term" data-gl="offsetWidth">offsetWidth</span><span class="pill gl-term" data-gl="scrolling area">scrolling area</span></div>
+<div class="meta">更新於2026-12-18‧查證日期 2026-12-18‧延伸自「02-1-盒模型-BoxModel與border-box.md」</div>
 </header>
 <div class="toolbar">
 <span class="btn" id="hideAll">🙈 全部隱藏重點</span>
@@ -70,6 +78,156 @@ textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8
 
 <h2>一‧盒模型四層</h2>
 <p>由內到外：<mark class="hl tog" style="background:#7fb6e8;color:oklch(0.22 0.03 260);">content內容</mark> → <mark class="hl tog" style="background:#a7d8a0;color:oklch(0.22 0.03 260);">padding內距</mark> → <mark class="hl tog" style="background:#f6c945;color:oklch(0.22 0.03 260);">border邊框</mark> → <mark class="hl tog" style="background:var(--soft);">margin外距</mark>。</p>
+
+<h3 id="scrollwidth">scrollWidth 從哪一邊量到哪一邊</h3>
+<p class="bridge">遇到的問題：用 JavaScript 判斷元素有沒有橫向溢出時，常拿 <code>scrollWidth</code> 和 <code>clientWidth</code> 比較，MDN 的範例就是這樣寫。上面的四層盒模型只畫了靜態大小，沒有說明內容溢出之後，<code>scrollWidth</code> 的左端和右端落在哪裡。這一段先給答案，再用兩份規格和實測驗證。</p>
+<p><b>scrollWidth 從元素的左 padding 邊量起，量到可捲動內容的最右端。</b>
+<b>左 border、垂直捲軸、元素自己的 margin 都不在這段範圍裡。</b>
+右端要不要再加一份右 padding，規格與實測有出入，見下方 ⚠️。</p>
+<figure style="margin:14px 0;">
+<svg viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="同一個盒子上 offsetWidth、clientWidth、scrollWidth 各自量到的範圍" style="width:100%;max-width:880px;height:auto;display:block;color:var(--ink)" font-family="sans-serif" font-size="11">
+<defs>
+<marker id="swArr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="currentColor"/></marker>
+<marker id="swArrC" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" style="fill:var(--juice-coral)"/></marker>
+</defs>
+<rect x="20" y="3" width="10" height="10" style="fill:var(--soft);stroke:var(--line)"/><text x="34" y="12" fill="currentColor">margin</text>
+<rect x="84" y="3" width="10" height="10" style="fill:oklch(0.84 0.14 90)"/><text x="98" y="12" fill="currentColor">border</text>
+<rect x="146" y="3" width="10" height="10" style="fill:oklch(0.81 0.09 145)"/><text x="160" y="12" fill="currentColor">padding</text>
+<rect x="216" y="3" width="10" height="10" style="fill:oklch(0.76 0.08 245)"/><text x="230" y="12" fill="currentColor">內容</text>
+<rect x="274" y="3" width="10" height="10" style="fill:oklch(0.80 0.01 260)"/><text x="288" y="12" fill="currentColor">垂直捲軸</text>
+<rect x="20" y="30" width="30" height="44" style="fill:var(--soft);stroke:var(--line)"/>
+<rect x="50" y="30" width="5" height="44" style="fill:oklch(0.84 0.14 90)"/>
+<rect x="55" y="30" width="20" height="44" style="fill:oklch(0.81 0.09 145)"/>
+<rect x="75" y="30" width="183" height="44" style="fill:oklch(0.76 0.08 245)"/>
+<rect x="258" y="30" width="20" height="44" style="fill:oklch(0.81 0.09 145)"/>
+<rect x="278" y="30" width="17" height="44" style="fill:oklch(0.80 0.01 260)"/>
+<rect x="295" y="30" width="5" height="44" style="fill:oklch(0.84 0.14 90)"/>
+<rect x="300" y="30" width="30" height="44" style="fill:var(--soft);stroke:var(--line)"/>
+<text x="166.5" y="56" text-anchor="middle" style="fill:oklch(0.25 0.04 260)">內容區（可見部分）</text>
+<g font-size="10" text-anchor="middle" fill="currentColor"><text x="35" y="88">30</text><text x="52.5" y="88">5</text><text x="65" y="88">20</text><text x="166.5" y="88">183</text><text x="268" y="88">20</text><text x="286.5" y="88">17</text><text x="297.5" y="88">5</text><text x="315" y="88">30</text></g>
+<rect x="55" y="125" width="20" height="34" style="fill:oklch(0.81 0.09 145)"/>
+<rect x="75" y="125" width="203" height="34" style="fill:oklch(0.76 0.08 245)"/>
+<rect x="278" y="125" width="297" height="34" style="fill:oklch(0.76 0.08 245 / .35);stroke:currentColor;stroke-dasharray:4 3"/>
+<rect x="575" y="125" width="20" height="34" style="fill:oklch(0.81 0.09 145 / .55);stroke:currentColor;stroke-dasharray:4 3"/>
+<text x="82" y="146" style="fill:oklch(0.25 0.04 260)">子元素 width 500</text>
+<text x="426" y="146" text-anchor="middle" fill="currentColor">看不到的部分（要往右捲才看得到）</text>
+<g font-size="10" text-anchor="middle" fill="currentColor"><text x="65" y="172">20</text><text x="325" y="172">500</text><text x="585" y="172">20</text></g>
+<g style="stroke:currentColor;stroke-width:1;stroke-dasharray:3 3;opacity:.55" fill="none"><path d="M50 94 V186"/><path d="M300 94 V186"/><path d="M278 94 V218"/></g>
+<g style="stroke:var(--juice-coral);stroke-width:1.2;stroke-dasharray:3 3" fill="none"><path d="M55 94 V250"/><path d="M595 159 V250"/></g>
+<line x1="50" y1="186" x2="300" y2="186" stroke="currentColor" marker-start="url(#swArr)" marker-end="url(#swArr)"/>
+<text x="175" y="200" text-anchor="middle" fill="currentColor">offsetWidth 250（含 border、捲軸，不含 margin）</text>
+<line x1="55" y1="218" x2="278" y2="218" stroke="currentColor" marker-start="url(#swArr)" marker-end="url(#swArr)"/>
+<text x="166.5" y="232" text-anchor="middle" fill="currentColor">clientWidth 223（含 padding，不含 border、捲軸）</text>
+<line x1="55" y1="250" x2="595" y2="250" style="stroke:var(--juice-coral);stroke-width:2.5" marker-start="url(#swArrC)" marker-end="url(#swArrC)"/>
+<text x="325" y="266" text-anchor="middle" font-weight="bold" style="fill:var(--juice-text)">scrollWidth 540＝左 padding 20＋子元素 500＋右 padding 20</text>
+<text x="55" y="288" style="fill:var(--juice-text)">左端：左 padding 邊</text>
+<text x="595" y="288" text-anchor="end" style="fill:var(--juice-text)">右端：子元素右端＋右 padding（實測）</text>
+</svg>
+<figcaption class="fine">第一列是盒子各層，捲動位置在最左。第二列是盒子裡寬 500 的子元素，虛線外框是平常看不到、要往右捲才看得到的部分。下方三條線是三個屬性各自量到的範圍。數字來自 Chrome/131.0.0.0（Windows，由 puppeteer 啟動）的實測。</figcaption>
+</figure>
+<p>下表用圖中的同一個盒子，逐層比較三個屬性有沒有算進去。</p>
+<table>
+<thead><tr><th>層（圖中盒子的實測 px）</th><th>clientWidth</th><th>offsetWidth</th><th>scrollWidth</th></tr></thead>
+<tbody>
+<tr><th scope="row">左 margin 30</th><td>不算</td><td>不算</td><td>不算</td></tr>
+<tr><th scope="row">左 border 5</th><td>不算</td><td>算</td><td>不算</td></tr>
+<tr><th scope="row">左 padding 20</th><td>算</td><td>算</td><td>算（左端從這裡開始）</td></tr>
+<tr><th scope="row">內容區 183</th><td>算</td><td>算</td><td>算，連同看不到的溢出部分，子元素共 500</td></tr>
+<tr><th scope="row">右 padding 20</th><td>算</td><td>算</td><td>算（實測）</td></tr>
+<tr><th scope="row">垂直捲軸 17</th><td>不算</td><td>算</td><td>不算</td></tr>
+<tr><th scope="row">右 border 5</th><td>不算</td><td>算</td><td>不算</td></tr>
+<tr><th scope="row">右 margin 30</th><td>不算</td><td>不算</td><td>不算</td></tr>
+<tr><th scope="row">合計</th><td>223</td><td>250</td><td>540</td></tr>
+</tbody></table>
+<p class="fine">clientWidth、offsetWidth、scrollWidth 各層算不算，依據 MDN 對三個屬性的說明，並用實測核對。offsetWidth 不含 margin 這一點，MDN 正文沒有列出，只有實測。</p>
+<p>三份來源對 scrollWidth 兩端的寫法不同，並排如下。</p>
+<table>
+<thead><tr><th>來源</th><th>左端</th><th>右端</th><th>其他</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://drafts.csswg.org/cssom-view/">CSSOM View</a><br><span class="fine">Editor's Draft，26 October 2026，§6.1、§2</span></th><td>元素的左 padding 邊</td><td>右 padding 邊與所有後代 box 的右 margin 邊之中，最右的那一條（以該元素的後代為 containing block 的 box 不算）</td><td>以向右、向下溢出的方向為例。scrollWidth 回傳 scrolling area 的寬度</td></tr>
+<tr><th scope="row"><a href="https://drafts.csswg.org/css-overflow-3/">CSS Overflow 3</a><br><span class="fine">Editor's Draft，14 December 2026，§2.2、§3.3</span></th><td>自己的 padding box</td><td>自己的 padding box、直接包含的 line box、以它為 containing block 的盒子的 border box（flex、grid 項目連 margin 區），這些的聯集，再加上必要時補的額外 padding</td><td>這份規格沒有提到 scrollWidth</td></tr>
+<tr><th scope="row"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollWidth">MDN scrollWidth</a><br><span class="fine">頁面標示最後更新 2025-04-19</span></th><td>頁面沒寫</td><td>頁面沒寫</td><td>量的是內容寬度，含因溢出看不到的部分。含 padding，不含 border、margin、垂直捲軸。放得下時等於 clientWidth</td></tr>
+</tbody></table>
+<p>⚠️ 規格與實測有一處對不上。
+CSSOM View 的表格（向右溢出的情況）把右端寫成右 padding 邊與後代右 margin 邊中最右的那一條，照這個算，圖中盒子是 20＋500＝520。
+Chrome/131 實測是 540，多出來的 20 剛好等於右 padding。
+CSS Overflow 3 §3.3 有一項「必要時補上額外的 padding」，說明它是為了讓 place-content 的 start 與 end 對齊都成立，方向和實測一致，但那一頁沒有寫 540，也沒有連到 scrollWidth。
+所以「右端含右 padding」目前只有一個瀏覽器的實測當證據，Firefox 與 Safari 沒測。
+下面的 demo 可以在讀者自己的瀏覽器重測。</p>
+<p>scrollWidth 並不是永遠在量盒子。依 CSSOM View §6.1 的步驟，下列情況回傳的東西不同。</p>
+<table>
+<thead><tr><th>情況</th><th>回傳</th></tr></thead>
+<tbody>
+<tr><th scope="row">文件不是 active document</th><td>0</td></tr>
+<tr><th scope="row">根元素（&lt;html&gt;），非 quirks mode</th><td>viewport 的捲動區域寬度，與不含捲軸的 viewport 寬度，兩者取較大的那一個</td></tr>
+<tr><th scope="row">&lt;body&gt;，quirks mode，且 x 軸不可捲動</th><td>同上</td></tr>
+<tr><th scope="row">元素沒有關聯的 box</th><td>0</td></tr>
+<tr><th scope="row">其他元素</th><td>該元素 scrolling area 的寬度</td></tr>
+</tbody></table>
+<p>下面的盒子就是圖中的盒子。切換子元素的寬度，右側會用讀者自己的瀏覽器重新量一次。</p>
+<div class="demo" id="swDemo">
+  <div class="demo-controls">
+    <button type="button" data-case="narrow" class="active">子元素寬 100（沒溢出）</button>
+    <button type="button" data-case="wide">子元素寬 500（溢出）</button>
+    <button type="button" data-case="wide-m">寬 500，加右 margin 30</button>
+  </div>
+  <div class="demo-stage">
+    <div class="sw-box" id="swBox"><div class="sw-child narrow" id="swChild"></div></div>
+    <div class="demo-readout" id="swReadout"></div>
+  </div>
+</div>
+<script>
+(function () { // 用立即執行函式包起來，避免變數和頁面上其他 script 衝突
+  var box = document.getElementById('swBox'); // 外框：設了 overflow:auto 的盒子
+  var child = document.getElementById('swChild'); // 子元素：寬度會依按鈕切換
+  var readout = document.getElementById('swReadout'); // 顯示量測結果的區塊
+  var buttons = document.querySelectorAll('#swDemo .demo-controls button'); // 三個切換按鈕
+
+  /**
+   * 把 "20px" 這種 CSS 長度字串轉成數字 20
+   * @param {string} v getComputedStyle 回傳的長度字串
+   * @returns {number} 以 px 為單位的數字，轉不出來時回傳 0
+   */
+  function px(v) { return parseFloat(v) || 0; } // parseFloat 取出開頭的數字，失敗時用 0 代替
+
+  /**
+   * 量測外框的三種寬度，並把結果寫進右側的 readout
+   * @returns {void} 沒有回傳值，直接更新畫面
+   */
+  function measure() {
+    var cs = getComputedStyle(box); // 外框的計算後樣式，用來讀 padding 與 border
+    var cc = getComputedStyle(child); // 子元素的計算後樣式，用來讀 width 與右 margin
+    var client = box.clientWidth; // 內寬：padding 加可見內容，不含 border 與垂直捲軸
+    var offset = box.offsetWidth; // 外寬：含 border 與捲軸，不含 margin
+    var scroll = box.scrollWidth; // 要驗證的捲動寬度
+    var bars = offset - client - px(cs.borderLeftWidth) - px(cs.borderRightWidth); // 垂直捲軸寬度＝外寬扣掉內寬與左右 border
+    box.scrollLeft = 99999; // 把水平捲動位置設成極大值，瀏覽器會自動夾到最大可捲距離
+    var maxLeft = box.scrollLeft; // 讀回實際能捲到的最大距離
+    box.scrollLeft = 0; // 還原到最左邊，避免畫面停在最右邊
+    var needed = px(cs.paddingLeft) + px(cc.width) + px(cc.marginRight) + px(cs.paddingRight); // 左 padding＋子元素寬＋子元素右 margin＋右 padding
+    var expected = Math.max(needed, client); // 放得下時等於 clientWidth，放不下時取 needed
+    var same = Math.abs(expected - scroll) < 1; // 容許小於 1px 的誤差（畫面縮放時可能出現小數）
+    readout.innerHTML = // 用字串組出 readout 內容，裡面只有數字，沒有使用者輸入
+      '<div>clientWidth：' + client + '</div>' +
+      '<div>offsetWidth：' + offset + '</div>' +
+      '<div><b>scrollWidth：' + scroll + '</b></div>' +
+      '<div>垂直捲軸寬度（offsetWidth − clientWidth − 左右 border）：' + bars + '</div>' +
+      '<div>scrollLeft 設成極大值後讀回：' + maxLeft + '（scrollWidth − clientWidth ＝ ' + (scroll - client) + '）</div>' +
+      '<div>左 padding＋子元素寬＋子元素右 margin＋右 padding ＝ ' + needed + '</div>' +
+      '<div>放得下時取 clientWidth，放不下時取上一行 ＝ ' + expected + '，與 scrollWidth ' + (same ? '一致' : '不一致') + '（本頁歸納的算法，不是規格公式）</div>';
+  }
+
+  buttons.forEach(function (btn) { // 對每個按鈕綁定點擊事件
+    btn.addEventListener('click', function () { // 點擊時
+      buttons.forEach(function (b) { b.classList.remove('active'); }); // 先把所有按鈕的選取狀態拿掉
+      btn.classList.add('active'); // 再把被點的按鈕標成選取
+      child.className = 'sw-child ' + btn.dataset.case; // 換掉子元素的 class，寬度就跟著變
+      measure(); // 重新量測並更新畫面
+    });
+  });
+  measure(); // 頁面載入時先量一次（預設是沒溢出的情況）
+})();
+</script>
 
 <h2>二‧互動demo：content-box vs border-box（width固定160px、padding20px、border8px實心紅框示意）</h2>
 <div class="demo">
@@ -95,6 +253,7 @@ textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8
 <p><code>content-box</code>是CSS的<span class="cloze" data-answer="預設值">____</span>；`width`只算<span class="cloze" data-answer="content內容區">____</span>，padding跟border會<span class="cloze" data-answer="另外加總在外面">____</span>。</p>
 <p><code>border-box</code>的`width`已經<span class="cloze" data-answer="包含padding跟border">____</span>，content區會被自動<span class="cloze" data-answer="往內擠壓縮小">____</span>。</p>
 <p>不管哪種box-sizing，<span class="cloze" data-answer="margin外距">____</span>永遠不算進width的計算範圍裡。</p>
+<p><code>scrollWidth</code>的左端是<span class="cloze" data-answer="左 padding 邊">____</span>，不含<span class="cloze" data-answer="border、margin、垂直捲軸">____</span>；內容放得下、沒有溢出時，<code>scrollWidth</code>等於<span class="cloze" data-answer="clientWidth">____</span>。</p>
 
 <h2>四‧是非題</h2>
 
@@ -108,12 +267,21 @@ textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8
 </div>
 
 <div class="qa-card">
-  <div class="qa-q">2. `<table>`、`<select>`、`<button>`這類表單相關元素，瀏覽器原生預設的box-sizing就是border-box。</div>
+  <div class="qa-q">2. <code>&lt;table&gt;</code>、<code>&lt;select&gt;</code>、<code>&lt;button&gt;</code>這類表單相關元素，瀏覽器原生預設的box-sizing就是border-box。</div>
   <div class="tf-btns">
     <div class="tf-btn" data-correct="true">是</div>
     <div class="tf-btn" data-correct="false">非</div>
   </div>
   <div class="tf-explain">答案：是。一般區塊元素預設是content-box，但`&lt;table&gt;`、`&lt;select&gt;`、`&lt;button&gt;`跟部分`&lt;input&gt;`類型（如radio、checkbox）瀏覽器原生預設就是border-box。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">3. 元素的 <code>scrollWidth</code> 會把 border 和垂直捲軸的寬度一起算進去。</div>
+  <div class="tf-btns">
+    <div class="tf-btn" data-correct="false">是</div>
+    <div class="tf-btn" data-correct="true">非</div>
+  </div>
+  <div class="tf-explain">答案：非。MDN 寫明 scrollWidth 含 padding，但不含 border、margin 與垂直捲軸。本頁實測的盒子：border 5、垂直捲軸 17 都沒有被加進 540。</div>
 </div>
 
 <h2>五‧申論題</h2>
@@ -124,8 +292,20 @@ textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8
   <div class="essay-answer">因為預設的content-box會讓「寫在CSS裡的width數字」跟「畫面上實際看到的總寬度」不一致，只要加了padding或border，總寬度就會比width數字大，之後只要改一次padding就得重新心算一次width才能維持版面不跑掉，非常容易出錯也難維護。改成border-box後，width寫多少、畫面上就是多少，padding和border只會往內壓縮content區，不會撐大外層總尺寸，跟響應式版面（RWD）或Grid/Flex排版搭配時也更好預測，這是為什麼幾乎所有CSS reset（包括normalize.css的延伸寫法）都會加上這一行。</div>
 </div>
 
+<h2>六‧資料來源</h2>
+<table>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><th scope="row">scrollWidth 的定義</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollWidth">MDN Element.scrollWidth</a></td><td class="fine">頁面標示最後更新 2025-04-19</td></tr>
+<tr><th scope="row">clientWidth 的定義</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Element/clientWidth">MDN Element.clientWidth</a></td><td class="fine">頁面標示最後更新 2025-04-19</td></tr>
+<tr><th scope="row">offsetWidth 與三個寬度的比較</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/CSS_Object_Model/Determining_the_dimensions_of_elements">MDN Determining the dimensions of elements</a></td><td class="fine">頁面標示最後更新 2025-06-10</td></tr>
+<tr><th scope="row">scrollWidth 演算法（§6.1）、scrolling area（§2）</th><td><a href="https://drafts.csswg.org/cssom-view/">CSSOM View Module</a></td><td class="fine">Editor's Draft，26 October 2026（草稿）</td></tr>
+<tr><th scope="row">scrollable overflow 的組成（§2.2、§3.3）</th><td><a href="https://drafts.csswg.org/css-overflow-3/">CSS Overflow Module Level 3</a></td><td class="fine">Editor's Draft，14 December 2026（草稿）</td></tr>
+<tr><th scope="row">圖與表的數字</th><td>本頁 demo 與測試頁</td><td class="fine">Chrome/131.0.0.0，Windows，puppeteer 啟動</td></tr>
+</tbody></table>
+
 <footer style="margin-top:40px;color:var(--muted);font-size:12px;text-align:center;border-top:1px solid var(--line);padding-top:16px;">
-互動練習延伸自「02-1-盒模型-BoxModel與border-box.md」‧更新於2026-07-19
+互動練習延伸自「02-1-盒模型-BoxModel與border-box.md」‧更新於2026-12-18
 </footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>

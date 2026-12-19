@@ -4,14 +4,14 @@ type: topic-note
 tags: [css, custom-properties, css-variables, var, theming, dark-mode]
 related:
   - "[[前端開發工具-打包編譯Lint與Parser]]"
-updated: 2026-09-09
+updated: 2026-12-18
 ---
 
 # CSS 自訂屬性（`--bg` 與 `var()`）
 
 > 你在 widget 看到的 `background: var(--bg)` 就是這個機制。**先單獨這一篇**；之後要跟其他 CSS 語法整合再另寫整合篇。
 >
-> **本篇重點 (a)–(f)，共 6 個**（並排、無先後，用字母）。
+> **本篇重點 (a)–(h)，共 8 個**（並排、無先後，用字母）。
 
 ---
 
@@ -86,6 +86,25 @@ document.documentElement.style.setProperty('--bg', '#123');
 
 整理在 [[為了將固定深色背景自動調整成白色字]]：Sass 變數與 CSS 變數的流程圖、三種做法（CSS 變數、`contrast-color()`、Sass 函式）、`#1a202c` 是什麼黑色。
 
+## (h) `.indent` 和 `--indent` 差在哪
+
+遇到的問題：Abby-notes 的 CSS 同時有 `.indent { margin-left: var(--indent); }` 和 `:root { --indent: 4ch; }`，兩個名字都叫 indent，分不清誰是誰。
+
+| 寫法 | 種類 | 作用 | 在 Abby-notes 的位置 |
+|---|---|---|---|
+| `.indent { … }` | 類別選擇器（class selector）規則 | 挑出 `class="indent"` 的元素，套用大括號裡的樣式 | 各篇筆記自己的 `<style>` |
+| `--indent: 4ch;` | 自訂屬性（custom property）宣告 | 把值 `4ch` 存進名字 `--indent` | `assets/notes.css` 的 `:root` |
+| `var(--indent)` | `var()` 函式 | 在屬性值的位置，取出 `--indent` 存的值 | `margin-left: var(--indent)` |
+
+分工是：`.indent` 決定「誰要縮排」，`--indent` 決定「縮多少」。`var()` 只能放在屬性值裡，不能放在屬性名稱或選擇器裡（MDN 原文：cannot be used in property names, selectors），所以「誰」一定要靠選擇器來挑。
+
+| 單位 | 代表什麼 | 在本 vault 的實測 |
+|---|---|---|
+| `em`、`px` | 這次沒有查證它們的定義，不寫 | 各篇舊 `.indent` 的數字不一致：`1.6em`、`26px`、`28px` 三種 |
+| `ch` | 這個元素字型裡「0」字形的寬度（MDN：advance measure of the glyph 0） | 字級 16px 時 `4ch` 量到 32px（2026-12-18，Chromium 量測） |
+
+舊筆記的 `.indent` 各自多帶了別的樣式：10 篇有 `color`（`var(--muted)` 或 `var(--sub)`），部分還有 `font-size`、`border-left`。縮排本身只需要 `margin-left`，空白不是字，沒有顏色可設；這些是各篇自己加的裝飾，不是縮排的一部分。
+
 ---
 
 ## 相關筆記
@@ -98,4 +117,7 @@ document.documentElement.style.setProperty('--bg', '#123');
 | CSS 自訂屬性（Custom Properties／CSS variables） | https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties | MDN，2026-09-09 查 |
 | `var()` 函式與 fallback | https://developer.mozilla.org/en-US/docs/Web/CSS/var | MDN，2026-09-09 查 |
 | `--*`（自訂屬性語法） | https://developer.mozilla.org/en-US/docs/Web/CSS/--* | MDN，2026-09-09 查 |
+| `var()` 不能用在屬性名稱與選擇器（第 (h) 節） | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/var | MDN，頁面 Last modified 2026-09-10，2026-12-18 查 |
+| 類別選擇器 `.class_name`（第 (h) 節） | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Class_selectors | MDN，頁面 Last modified 2025-11-07，2026-12-18 查 |
+| `ch` 單位的定義（第 (h) 節） | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length | MDN，頁面 Last modified 2026-07-08，2026-12-18 查 |
 

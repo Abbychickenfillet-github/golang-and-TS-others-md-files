@@ -10,7 +10,9 @@ tags:
   - 面試
 sources:
   - https://developer.mozilla.org/en-US/docs/Web/CSS/box-sizing
-updated: 2026-07-19
+  - https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollWidth
+  - https://drafts.csswg.org/cssom-view/
+updated: 2026-12-18
 ---
 # 02-1‧盒模型（Box Model）與border-box
 
@@ -105,3 +107,19 @@ updated: 2026-07-19
 - 忘記设定`box-sizing: border-box`，結果`width`寫得剛剛好，卻因為padding疊加而爆版。
 - 以為`margin`也會被`border-box`吃進去，其實margin永遠在盒子計算範圍外面。
 - 把「盒子變圓」（`border-radius`）跟「背景裁切範圍」（`background-clip`）搞混，這兩個是不同圖層的概念，細節見[[background-clip-text-文字鏤空]]。
+
+## 七‧內容溢出時：`scrollWidth`從哪裡量到哪裡
+
+遇到的問題：四層盒模型只畫靜態大小，沒有說明內容溢出之後，`scrollWidth`量的範圍。
+**`scrollWidth`從元素的左padding邊量起，量到可捲動內容的最右端，含padding，不含border、margin與垂直捲軸。**
+完整圖解、逐層比較表、規格與實測的出入、可在瀏覽器重測的demo，見[互動練習 02-2](02-2-盒模型與border-box-互動練習.html#scrollwidth)。
+
+| 屬性 | 含padding | 含border | 含垂直捲軸 | 含看不到的溢出內容 |
+|---|---|---|---|---|
+| clientWidth | 含 | 不含 | 不含 | 不含 |
+| offsetWidth | 含 | 含 | 含 | 不含 |
+| scrollWidth | 含 | 不含 | 不含 | 含 |
+
+三者都不含元素自己的margin。
+來源：[Element.scrollWidth - MDN](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollWidth)（頁面標示最後更新2025-04-19）、[CSSOM View](https://drafts.csswg.org/cssom-view/)（Editor's Draft，2026-10-26）。
+「含看不到的溢出內容」這一欄，以及offsetWidth不含margin，來自Chrome/131的實測，MDN正文沒有直接寫。
