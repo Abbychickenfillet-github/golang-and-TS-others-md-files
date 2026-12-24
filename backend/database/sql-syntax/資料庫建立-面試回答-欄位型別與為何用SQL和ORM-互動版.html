@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>資料庫建立面試回答：欄位型別、為何用 SQL、為何用 ORM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../../assets/note-theme.css">
+<link rel="stylesheet" href="../../../assets/notes.css">
+<style>
+  body { padding: 40px 16px 80px; }
+  .ctl { display: grid; gap: 14px; margin: 12px 0; }
+  .ctl input[type=text] { width: 100%; box-sizing: border-box; font: 15px/1.6 monospace; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+  .ctl input[type=range] { width: 100%; accent-color: var(--juice-coral); }
+  .bar { height: 22px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--juice-coral); transition: width .3s; }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+  .say { border-left: 5px solid var(--juice-coral); background: var(--soft); border-radius: 0 8px 8px 0; padding: 12px 18px; margin: 12px 0; }
+  th code { white-space: nowrap; }
+  td code { white-space: normal; overflow-wrap: normal; }
+  .flow text { font-size: 18px; fill: var(--ink); text-anchor: middle; }
+  .flow .s { font-size: 14px; letter-spacing: 0; fill: var(--sub); }
+  .flow .b { fill: var(--card); stroke: var(--juice-coral); stroke-width: 2; }
+  .flow .a { stroke: var(--sub); stroke-width: 2; marker-end: url(#ah); }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .btns button { font: 14px/1.5 inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .hex { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; }
+  .hex button { font: 16px/1.4 monospace; padding: 4px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .hex button[aria-pressed=true] { background: var(--juice-lemon); color: var(--juice-ink); }
+  details { margin: 10px 0; } summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="container">
+<h1>資料庫建立面試回答：欄位型別、為何用 SQL、為何用 ORM</h1>
+<div class="pills">
+  <span class="pill gl-term" tabindex="0" data-gl="ORM">ORM（物件關聯對映）</span>
+  <span class="pill gl-term" tabindex="0" data-gl="foreign key">Foreign key（外鍵）</span>
+  <span class="pill">型別跟著資料的意義走</span>
+  <span class="pill">關聯資料選 SQL</span>
+  <span class="pill">ORM 換開發速度</span>
+  <span class="pill">金額用 DECIMAL</span>
+  <span class="pill gl-term" tabindex="0" data-gl="VARCHAR">VARCHAR（可變長度字串）</span>
+  <span class="pill gl-term" tabindex="0" data-gl="utf8mb4">utf8mb4（一字最多 4 bytes）</span>
+  <span class="pill">只存實際長度</span>
+  <span class="pill">上限要配合欄位意義</span>
+  <span class="pill">名字欄位要留寬</span>
+  <span class="pill gl-term" tabindex="0" data-gl="E.164">E.164（國際電話號碼格式）</span>
+  <span class="pill term" tabindex="0" data-def="tel: 連結的規格。以 + 開頭的號碼是全球唯一的寫法，建議優先使用。" data-link="https://www.rfc-editor.org/rfc/rfc3966" data-link-text="RFC 3966（Standards Track，2004-12，被 RFC 5341 更新）">tel URI（電話連結）</span>
+  <span class="pill">地址另開一張表</span>
+  <span class="pill">加長容易、縮短麻煩</span>
+  <span class="pill">密碼欄存雜湊值</span>
+  <span class="pill term" tabindex="0" data-def="寄送電子郵件的協定。它限制路徑最長 256 octets，扣掉前後的角括號，email 地址最長 254。" data-link="https://www.rfc-editor.org/rfc/rfc5321#section-4.5.3.1.3" data-link-text="RFC 5321 §4.5.3.1.3（2008-10，被 RFC 7504 更新）">SMTP（簡單郵件傳輸協定）</span>
+  <span class="pill">多對多要用中間表</span>
+  <span class="pill">購物車看現價，訂單存成交價</span>
+  <span class="pill term" tabindex="0" data-def="128 位元的唯一識別碼，寫成文字是 32 個 16 進位字元加 4 個連字號，共 36 個字元。" data-link="https://www.rfc-editor.org/rfc/rfc9562" data-link-text="RFC 9562（Standards Track，2024-05，取代 RFC 4122）">UUID（通用唯一識別碼）</span>
+  <span class="pill">1 個 16 進位字元＝4 位元</span>
+  <span class="pill">#後端面試</span>
+</div>
+
+<section class="card">
+<h2>遇到的問題</h2>
+<p>練習建 user 資料表時，四個欄位都要選型別。面試官會問：每個欄位為什麼這樣選？為什麼用 SQL？為什麼用 ORM？</p>
+<p>橘線框裡是可以直接講出口的回答，表格是被追問時的依據。</p>
+</section>
+
+<section class="card">
+<h2>主軸圖：一筆資料怎麼進資料庫</h2>
+<svg class="flow" viewBox="0 0 900 290" role="img" aria-label="表單資料經 API 驗證後分成兩條路：自己寫 SQL，或用 ORM 產生 SQL。兩條路都把 SQL 送到資料庫，再寫入一筆 user" style="width:100%;height:auto;display:block;max-width:100%">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  <path class="b" d="M20 110H146L130 180H4z"/><text x="75" y="141">表單資料</text><text class="s" x="75" y="163">姓名、信箱、密碼</text>
+  <line class="a" x1="140" y1="145" x2="170" y2="145"/>
+  <rect class="b" x="174" y="110" width="130" height="70"/><text x="239" y="141">API 驗證</text><text class="s" x="239" y="163">檢查格式、雜湊密碼</text>
+  <line class="a" x1="306" y1="145" x2="334" y2="145"/>
+  <path class="b" d="M412 90L486 145L412 200L338 145z"/><text x="412" y="142">SQL</text><text x="412" y="162">誰來寫？</text>
+  <path class="a" fill="none" d="M412 90V50H526"/><text class="s" x="470" y="40">自己寫</text>
+  <path class="a" fill="none" d="M412 200V240H526"/><text class="s" x="470" y="260">交給 ORM</text>
+  <rect class="b" x="530" y="15" width="150" height="70"/><text x="605" y="46">自己寫 SQL</text><text class="s" x="605" y="68">INSERT INTO user …</text>
+  <rect class="b" x="530" y="205" width="150" height="70"/><text x="605" y="236" data-gl="ORM">ORM 產生 SQL</text><text class="s" x="605" y="258">prisma.user.create()</text>
+  <path class="a" fill="none" d="M680 50H725V106"/><path class="a" fill="none" d="M680 240H725V184"/>
+  <rect class="b" x="660" y="110" width="130" height="70"/><text x="725" y="141">SQL 資料庫</text><text class="s" x="725" y="163">檢查型別與約束</text>
+  <line class="a" x1="792" y1="145" x2="814" y2="145"/>
+  <path class="b" d="M828 110H898L884 180H814z"/><text x="856" y="141">一筆</text><text class="s" x="856" y="163">user</text>
+</svg>
+<p><b>ORM 是選項，不是必經之路。</b>兩條路最後送進資料庫的都是 SQL，差別是誰來寫。同一個專案也可以兩條路都用。</p>
+</section>
+
+<section class="card">
+<h2>為什麼每個欄位選這個型別</h2>
+<p class="bridge">不管走圖上的哪一條路，最後都會到資料庫。資料庫靠型別與約束，擋下不合理的資料。</p>
+<div class="say">「我先看資料的意義，再看它會怎麼被查詢，最後才訂長度。資料庫是最後一道防線，所以必填用 NOT NULL，不能重複用 UNIQUE。」</div>
+<table>
+<thead><tr><th>欄位</th><th>型別與約束</th><th>面試怎麼說</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>id</code></th><td><code>INT PRIMARY KEY AUTO_INCREMENT</code></td><td>每筆資料需要一個不會變的編號。INT 只要 4 bytes，最大約 21 億，練習專案夠用。編號由資料庫產生 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/integer-types.html">§13.1.2</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/example-auto-increment.html">§5.6.9</a>）</span></td></tr>
+<tr><th scope="row"><code>name</code></th><td><code>VARCHAR(255) NOT NULL</code></td><td>有些文化的名字很長，W3C 建議資料庫不要限制名字長度。VARCHAR 一定要寫上限，所以留寬一點，反正只佔實際長度。用一個欄位存全名，不拆姓和名 <span class="fine">（<a href="https://www.w3.org/International/questions/qa-personal-names">W3C</a>）</span></td></tr>
+<tr><th scope="row"><code>email</code></th><td><code>VARCHAR(255) NOT NULL UNIQUE</code></td><td>email 是登入帳號，不能重複。UNIQUE 會建立索引，用 email 查使用者也比較快</td></tr>
+<tr><th scope="row"><code>password_hash</code></th><td><code>VARCHAR(255) NOT NULL</code></td><td>只存雜湊值，外洩時看不到原始密碼。長度留給以後更換演算法 <span class="fine">（<a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">OWASP</a>）</span></td></tr>
+</tbody>
+</table>
+<p>面試官常會換一個欄位追問，這幾種最常見：</p>
+<table>
+<thead><tr><th>資料</th><th>選</th><th>不選</th><th>原因</th></tr></thead>
+<tbody>
+<tr><th scope="row">電話</th><td><code>VARCHAR</code></td><td><code>INT</code></td><td>電話不會拿來加減。存成數字，0912 開頭的 0 會不見。格式見下面的「電話與地址」</td></tr>
+<tr><th scope="row">金額</th><td><code>DECIMAL</code></td><td><code>FLOAT</code></td><td>DECIMAL 存精確的值，官方文件就用金額當例子 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/fixed-point-types.html">§13.1.3</a>）</span></td></tr>
+<tr><th scope="row">生日</th><td><code>DATE</code></td><td><code>DATETIME</code></td><td>生日只有日期，沒有時間</td></tr>
+<tr><th scope="row">建立時間</th><td><code>DATETIME</code> 或 <code>TIMESTAMP</code></td><td><code>VARCHAR</code></td><td>TIMESTAMP 會自動換算時區，但只能存到 2038 年。DATETIME 不換算時區 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/datetime.html">§13.2.2</a>）</span></td></tr>
+<tr><th scope="row">是否啟用</th><td><code>BOOLEAN</code></td><td><code>VARCHAR</code></td><td>只有兩種值。MySQL 的 BOOLEAN 就是 TINYINT(1) <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/numeric-type-syntax.html">§13.1.1</a>）</span></td></tr>
+</tbody>
+</table>
+<h3 id="phone-address">電話與地址</h3>
+<p>這兩個欄位和名字一樣，各國寫法不同，所以先統一格式，再決定型別。</p>
+<div class="say">「電話存成字串，統一轉成 E.164 格式，例如 +886912345678，這樣比對和發簡訊都不會混亂。地址我會另開一張表，因為一個使用者可能有好幾個地址。」</div>
+<table>
+<thead><tr><th>欄位</th><th>型別</th><th>為什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>phone</code></th><td><code>VARCHAR(20)</code></td><td>E.164 最多 15 個數字，加上開頭的 + 是 16 個字元，20 留一點空間 <span class="fine">（<a href="https://www.itu.int/rec/T-REC-E.164/en">ITU-T E.164</a>、<a href="https://www.twilio.com/docs/glossary/what-e164">Twilio 說明</a>）</span></td></tr>
+<tr><th scope="row"><code>country</code></th><td><code>CHAR(2)</code></td><td>國家代碼固定兩個字母，例如 TW。長度固定，所以用 CHAR</td></tr>
+<tr><th scope="row"><code>postal_code</code></th><td><code>VARCHAR(20)</code></td><td>有些郵遞區號以 0 開頭，例如美國 02139，存成數字會少一碼</td></tr>
+<tr><th scope="row"><code>city</code>、<code>district</code></th><td><code>VARCHAR(100)</code></td><td>縣市和鄉鎮市區分開存，才能依地區查詢或算運費</td></tr>
+<tr><th scope="row"><code>address_line</code></th><td><code>VARCHAR(255)</code></td><td>路名、門牌、樓層各地寫法不同，不再細拆，讓使用者自由填寫</td></tr>
+</tbody>
+</table>
+<p class="fine">地址的拆法參考 <a href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill">HTML 標準的 autofill 欄位</a>（country、postal-code、address-level1、address-level2、street-address）。長度 20、100、255 是設計時自己訂的上限，標準沒有規定。</p>
+<svg class="flow" viewBox="0 0 900 210" role="img" aria-label="一位 user 對應多筆 address，address 用 user_id 指回 user" style="width:100%;height:auto;display:block;max-width:100%">
+  <rect class="b" x="40" y="55" width="230" height="100"/><text x="155" y="92">user</text><text class="s" x="155" y="120">id = 1，phone = +8869…</text>
+  <path class="a" fill="none" d="M560 55H420V95H276"/><path class="a" fill="none" d="M560 155H420V115H276"/>
+  <text class="s" x="345" y="82">user_id 指回 id</text>
+  <rect class="b" x="560" y="15" width="300" height="80"/><text x="710" y="48">address：住家</text><text class="s" x="710" y="74">user_id = 1</text>
+  <rect class="b" x="560" y="115" width="300" height="80"/><text x="710" y="148">address：公司</text><text class="s" x="710" y="174">user_id = 1</text>
+</svg>
+<pre><code>CREATE TABLE address(
+    id INT PRIMARY KEY AUTO_INCREMENT,           -- 每個地址自己的編號
+    user_id INT NOT NULL,                        -- 這個地址屬於哪位使用者
+    country CHAR(2) NOT NULL,                    -- 國家代碼，例如 TW
+    postal_code VARCHAR(20),                     -- 有些地方沒有郵遞區號，所以可以是空的
+    city VARCHAR(100) NOT NULL,                  -- 縣市
+    district VARCHAR(100),                       -- 鄉鎮市區
+    address_line VARCHAR(255) NOT NULL,          -- 路名、門牌、樓層
+    FOREIGN KEY (user_id) REFERENCES user(id)    -- 使用者不存在就不能新增地址
+);</code></pre>
+<details><summary>追問：電話要加 UNIQUE 嗎？</summary><div class="say">「看用途。只當聯絡方式就不加，因為家人可能共用一支電話，號碼也會被回收給別人。用電話登入時才加，而且要先用簡訊驗證。」</div><p class="fine">共用與回收的情況出自 Google 的 <a href="https://github.com/google/libphonenumber/blob/master/FALSEHOODS.md">libphonenumber 文件</a>，它也寫明電話不要存成數字型別。以 + 開頭的號碼全球唯一，見 <a href="https://www.rfc-editor.org/rfc/rfc3966#section-5.1.4">RFC 3966 §5.1.4</a>。</p></details>
+<details><summary>追問：使用者改了地址，舊訂單怎麼辦？</summary><div class="say">「下單時把當時的地址複製一份到訂單。訂單只存 address 的 id 的話，使用者一改地址，舊訂單的寄送地址也會跟著變。」</div></details>
+<h3 id="uuid-bits">id 用 INT 還是 UUID</h3>
+<div class="say">「單一資料庫的小專案，自動遞增的整數簡單又省空間。資料來自多台機器時我會用 UUID，因為每台機器可以各自產生 id，不用先問資料庫下一號是多少。我的 next-one 專案用 PostgreSQL，id 就是 UUID。」</div>
+<p>UUID 不能代替權限檢查。標準寫明不要假設 UUID 很難猜，所以 API 還是要檢查「這筆資料是不是這個使用者的」 <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9562#section-8">RFC 9562 §8</a>）</span>。</p>
+<p><b>為什麼 128 位元會寫成 32 個 16 進位字元？</b>UUID 真正的內容是 128 個 0 或 1。直接寫出來太長，所以每 4 個位元縮寫成 1 個字元。</p>
+<table>
+<thead><tr><th>步驟</th><th>算式</th><th>意思</th></tr></thead>
+<tbody>
+<tr><th scope="row">1. 4 個位元有幾種組合</th><td>2 × 2 × 2 × 2 ＝ 16</td><td>每個位元是 0 或 1，所以共 16 種</td></tr>
+<tr><th scope="row">2. 16 進位有幾個符號</th><td>0～9 和 a～f ＝ 16</td><td>剛好一種組合配一個符號，不多也不少</td></tr>
+<tr><th scope="row">3. 128 位元要幾個字元</th><td>128 ÷ 4 ＝ 32</td><td>所以是 32 個 16 進位字元</td></tr>
+<tr><th scope="row">4. 加上連字號</th><td>32 ＋ 4 ＝ 36</td><td>4 個 - 只是方便人閱讀，不算資料 <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9562#section-4">RFC 9562 §4</a>）</span></td></tr>
+</tbody>
+</table>
+<p>點一個字元，看它代表哪 4 個位元：</p>
+<div class="hex" id="hex"></div>
+<div class="btns"><button type="button" id="newUuid">換一個 UUID</button></div>
+<div class="juice-out" id="hexOut" aria-live="polite"></div>
+<p>不用 10 進位，是因為 10 不是 2 的次方，一個數字沒辦法剛好對應固定幾個位元。128 位元則是 UUID 標準規定的固定長度，等於 16 bytes <span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9562">RFC 9562</a>）</span>。</p>
+<details><summary>追問：UUID 在資料庫要存成文字嗎？</summary><div class="say">「有原生型別就用原生型別，例如 PostgreSQL 的 uuid，它存的是 128 位元。存成 36 個字元的文字要 288 位元，是兩倍以上。」</div><p class="fine">36 個字元 × 8 位元 ＝ 288 位元。標準建議可行時存成 128 位元的二進位值（<a href="https://www.rfc-editor.org/rfc/rfc9562#section-6.13">RFC 9562 §6.13</a>）。</p></details>
+</section>
+
+<section class="card">
+<h2>為什麼用 SQL 資料庫</h2>
+<p class="bridge">型別只管一個欄位，表和表之間的關係就要靠 SQL 資料庫來管。</p>
+<div class="say">「我的資料有固定欄位，而且彼此有關聯，例如一個使用者有很多筆紀錄。SQL 資料庫可以用外鍵保證關聯正確，用 JOIN 一次查出來，用交易保證多個步驟一起成功或一起取消。」</div>
+<table>
+<thead><tr><th>理由</th><th>具體例子</th></tr></thead>
+<tbody>
+<tr><th scope="row">外鍵</th><td>不存在的使用者，不能有訂單，資料庫會拒絕寫入 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html">§15.1.20.5</a>）</span></td></tr>
+<tr><th scope="row">交易</th><td>扣庫存和建訂單，其中一步失敗就用 ROLLBACK 全部取消 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/mysql-acid.html">§17.2</a>）</span></td></tr>
+<tr><th scope="row">JOIN</th><td>一次查出「使用者和他的所有紀錄」</td></tr>
+</tbody>
+</table>
+<details><summary>追問：什麼時候會選 NoSQL？</summary><div class="say">「資料結構常常變動，或每筆欄位差很多時，我會考慮 MongoDB 這類文件資料庫。它也支援交易，所以不是有沒有交易的差別，而是資料關聯多不多。」</div><p class="fine">MongoDB 文件說明它有彈性的資料模型（<a href="https://www.mongodb.com/docs/manual/data-modeling/">Data Modeling</a>），也支援多文件 ACID 交易，但成本通常高於單一文件寫入（<a href="https://www.mongodb.com/docs/manual/core/transactions/">Transactions</a>）。</p></details>
+</section>
+
+<section class="card" id="cart-design">
+<h2>商品跟購物車怎麼關聯</h2>
+<p class="bridge">上一節說 SQL 資料庫擅長管理關聯，購物車就是最常被問的例子。</p>
+<div class="say">「購物車和商品是多對多：一台購物車可以放很多商品，一個商品也會出現在很多人的購物車。所以我用中間表 cart_item 連接兩邊，裡面存 cart_id、product_id 和數量。」</div>
+<svg class="flow" viewBox="0 0 900 190" role="img" aria-label="user 一對一 cart，cart 一對多 cart_item，product 一對多 cart_item" style="width:100%;height:auto;display:block;max-width:100%">
+  <rect class="b" x="10" y="50" width="150" height="90"/><text x="85" y="88">user</text><text class="s" x="85" y="114">id</text>
+  <line class="a" x1="250" y1="95" x2="166" y2="95"/><text class="s" x="206" y="82">1 對 1</text>
+  <rect class="b" x="254" y="50" width="150" height="90"/><text x="329" y="88">cart</text><text class="s" x="329" y="114">id、user_id</text>
+  <line class="a" x1="494" y1="95" x2="410" y2="95"/><text class="s" x="450" y="82">1 對多</text>
+  <rect class="b" x="498" y="35" width="160" height="120" style="fill:var(--soft)"/><text x="578" y="66">cart_item</text><text class="s" x="578" y="90">cart_id</text><text class="s" x="578" y="112">product_id</text><text class="s" x="578" y="134">quantity</text>
+  <line class="a" x1="660" y1="95" x2="744" y2="95"/><text class="s" x="702" y="82">多對 1</text>
+  <rect class="b" x="748" y="50" width="142" height="90"/><text x="819" y="88">product</text><text class="s" x="819" y="114">id、name、price</text>
+</svg>
+<p>箭頭從「存外鍵的表」指向「被指的表」。中間的 <code>cart_item</code> 同時指向購物車和商品。</p>
+<pre><code>CREATE TABLE product(
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(255) NOT NULL,
+    price DECIMAL(10, 2) NOT NULL        -- 現在的售價
+);
+CREATE TABLE cart(
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL UNIQUE,         -- UNIQUE：一個人只有一台購物車
+    FOREIGN KEY (user_id) REFERENCES user(id)
+);
+CREATE TABLE cart_item(
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    cart_id INT NOT NULL,                -- 在哪一台購物車
+    product_id INT NOT NULL,             -- 是哪一個商品
+    quantity INT NOT NULL DEFAULT 1,     -- 買幾個
+    UNIQUE (cart_id, product_id),        -- 同一台車，同一個商品只有一列
+    FOREIGN KEY (cart_id) REFERENCES cart(id),
+    FOREIGN KEY (product_id) REFERENCES product(id)
+);</code></pre>
+<h3>動手試：加入、改價、結帳</h3>
+<p>先加入商品，再結帳，最後改價，看哪個金額會變。</p>
+<div class="btns" id="shop">
+  <button type="button" data-act="add" data-id="1">加入咖啡</button>
+  <button type="button" data-act="add" data-id="2">加入蛋糕</button>
+  <button type="button" data-act="checkout">結帳</button>
+  <button type="button" data-act="price">咖啡漲價 20 元</button>
+  <button type="button" data-act="reset">重來</button>
+</div>
+<div class="juice-out" id="shopOut" aria-live="polite" style="white-space:pre-line"></div>
+<details><summary>追問：為什麼不把商品 id 直接存在購物車，例如 "1,2,5"？</summary><div class="say">「那樣沒辦法加外鍵，商品不存在也擋不住。數量沒有地方放，要查某個商品在哪些購物車，也只能拆字串。」</div></details>
+<details><summary>追問：cart_item 為什麼不存價格？</summary><div class="say">「購物車要顯示現在的價格，所以每次都從 product 讀。結帳後才把成交價複製到 order_item，之後商品漲價，舊訂單的金額也不會變。」</div></details>
+<details><summary>追問：同一個商品加入兩次會怎樣？</summary><div class="say">「cart_id 和 product_id 合起來設 UNIQUE，所以不會有兩列。第二次加入時，把原本那一列的 quantity 加 1。」</div></details>
+<p>訂單的完整設計見<a href="../購物車資料表設計/購物車關聯設計－member-product-order-互動版.html">購物車資料表關聯設計</a>。那篇的使用者表叫 <code>member</code>，金額用整數「分」儲存。這裡用 <code>DECIMAL</code>，兩種做法都能避免浮點數誤差。</p>
+</section>
+
+<section class="card">
+<h2>為什麼用 ORM</h2>
+<p class="bridge">資料表和關聯都設計好後，就走到圖上的分叉：SQL 要自己寫，還是交給 ORM 產生？</p>
+<div class="say">「ORM 讓我用 JavaScript 物件操作資料表，它負責產生 SQL。我用的是 Prisma，好處是有型別提示、少寫重複的程式。缺點是控制比較少，所以複雜查詢我會改寫原生 SQL。」</div>
+<table>
+<thead><tr><th>比較</th><th>自己寫 SQL</th><th>Prisma</th></tr></thead>
+<tbody>
+<tr><th scope="row">控制程度</th><td>完全控制</td><td>較少</td></tr>
+<tr><th scope="row">開發速度</th><td>較慢，要自己處理連線和重複程式</td><td>較快</td></tr>
+<tr><th scope="row">欄位打錯字</th><td>執行時才發現</td><td>搭配 TypeScript，編譯時就能發現</td></tr>
+<tr><th scope="row">適合</th><td>需要特別調校效能的查詢</td><td>一般的新增、查詢、修改、刪除</td></tr>
+</tbody>
+</table>
+<p class="fine">比較依據是 Prisma 自己的文件（<a href="https://www.prisma.io/docs/orm/overview/introduction/why-prisma">Why Prisma</a>、<a href="https://www.prisma.io/docs/orm/prisma-client/using-raw-sql/raw-queries">Raw queries</a>），屬於廠商的說法。</p>
+<pre><code>-- 自己寫 SQL：? 是參數，值會分開送，不會被當成 SQL 執行
+SELECT id, name FROM user WHERE email = ?;</code></pre>
+<pre><code>// Prisma：用物件描述條件，由 Prisma 產生 SQL
+const user = await prisma.user.findUnique({
+  where: { email },                  // 條件：email 相同的那一筆
+  select: { id: true, name: true },  // 只取這兩個欄位，不取密碼雜湊
+})</code></pre>
+<details><summary>追問：用了 ORM 就不會有 SQL injection 嗎？</summary><div class="say">「不能完全保證。防禦的關鍵是參數化查詢。Prisma 的 $queryRaw 樣板寫法是安全的，但用 $queryRawUnsafe 拼接字串，一樣有風險。」</div><p class="fine">參數化查詢是 OWASP 列的主要防禦（<a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention</a>）。</p></details>
+<details><summary>追問：ORM 有什麼缺點？</summary><div class="say">「容易寫出 N+1 查詢：先查 1 次列表，再為每一筆各查 1 次。我會看實際產生的 SQL，改成一次查出關聯資料。」</div><p>解法見<a href="../../DataLoader批次化解N+1-Prisma-findUnique與@unique-互動版.html">DataLoader 批次化解 N+1</a>。</p></details>
+<details><summary>追問：密碼用 bcrypt 可以嗎？</summary><div class="say">「可以運作，我的專案目前用 bcrypt。如果是新專案，我會優先選 Argon2id，因為 OWASP 建議 bcrypt 只留給沒有 Argon2 和 scrypt 的舊系統。」</div></details>
+</section>
+
+<section class="card">
+<h2>深入：VARCHAR(255) 真的好嗎</h2>
+<p class="bridge">型別選好後，最常被追問的是長度。先看 255 這個數字管到哪裡。</p>
+<div class="say">「可以運作，也不會每筆佔滿 255 個字。但 255 只是習慣用的上限，不是效能最佳值，所以我會先想欄位可能多長，再訂上限。」</div>
+<table>
+<thead><tr><th>項目</th><th>VARCHAR(255) 的行為</th></tr></thead>
+<tbody>
+<tr><th scope="row">單位</th><td>255 是「字元數」，不是 bytes <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/char.html">§13.3.2</a>）</span></td></tr>
+<tr><th scope="row">佔用空間</th><td>實際內容的 bytes，加上 1 或 2 bytes 記錄長度，不會補滿 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html">§13.7</a>）</span></td></tr>
+<tr><th scope="row">超過上限</th><td>MySQL 8.4 預設開啟嚴格模式，寫入會失敗並回報錯誤 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html">§7.1.11</a>）</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="card juice-card">
+<h2>動手試：上限和實際佔用是兩回事</h2>
+<p class="bridge">拉動上限，看看「實際佔用」會不會跟著變大。</p>
+<div class="ctl">
+  <label>上限 VARCHAR(<b id="mLabel">255</b>)<input id="m" type="range" min="1" max="300" value="255"></label>
+  <label>要存的內容<input id="txt" type="text" value="王小明"></label>
+</div>
+<div class="bar" aria-hidden="true"><i id="fill"></i></div>
+<div class="juice-out" id="out" aria-live="polite"></div>
+<p class="fine">以 utf8mb4 計算，它是 MySQL 8.4 的預設字元集（<a href="https://dev.mysql.com/doc/refman/8.4/en/charset-server.html">§12.3.2</a>）。</p>
+</section>
+
+<section class="card">
+<h2>「255 可以省 1 byte」只在部分情況成立</h2>
+<p class="bridge">上面的「長度紀錄」有時是 1 byte，有時是 2 bytes，常見的 255 就跟這條界線有關。</p>
+<p>欄位內容最多 255 <b>bytes</b> 時，長度用 1 byte 記錄。可能超過 255 bytes 時，用 2 bytes 記錄。界線算的是 bytes，不是字元數，所以要看字元集。</p>
+<table>
+<thead><tr><th>字元集</th><th>VARCHAR(255) 最多幾 bytes</th><th>長度紀錄</th></tr></thead>
+<tbody>
+<tr><th scope="row">一字 1 byte（例如 latin1）</th><td>255 × 1 ＝ 255</td><td>1 byte，255 剛好是界線</td></tr>
+<tr><th scope="row">utf8mb4</th><td>255 × 4 ＝ 1020</td><td>2 bytes，省 1 byte 的理由不成立</td></tr>
+</tbody>
+</table>
+<p>在 utf8mb4，63 個字以內（63 × 4 ＝ 252）才是 1 byte。只差 1 byte，不值得為它決定長度。</p>
+</section>
+
+<section class="card">
+<h2>三個 VARCHAR 欄位該訂多長</h2>
+<p class="bridge">既然 255 不是效能上的最佳值，長度就回到欄位本身的意義來決定。</p>
+<table>
+<thead><tr><th>欄位</th><th>建議</th><th>原因</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>name</code></th><td><code>VARCHAR(255)</code></td><td>訂太短，名字長的人會無法註冊。例如阿拉伯人名 Abu Karim Muhammad al-Jamil ibn Nidal ibn Abdulaziz al-Filistini 有 64 個字元，VARCHAR(50) 存不下。W3C 建議避免限制資料庫的名字長度 <span class="fine">（<a href="https://www.w3.org/International/questions/qa-personal-names">W3C</a>）</span></td></tr>
+<tr><th scope="row"><code>email</code></th><td><code>VARCHAR(255)</code>，或精確的 <code>VARCHAR(254)</code></td><td>能用來寄信的地址最長 254 <span class="fine">（<a href="https://www.rfc-editor.org/errata/eid1690">RFC 勘誤 1690</a>）</span></td></tr>
+<tr><th scope="row"><code>password_hash</code></th><td><code>VARCHAR(255)</code></td><td>bcrypt 的結果是 60 個字，以後換演算法可能變長，PHP 官方文件也建議 255 <span class="fine">（<a href="https://www.php.net/manual/en/function.password-hash.php">password_hash</a>）</span></td></tr>
+</tbody>
+</table>
+<p>欄位取名 <code>password_hash</code>，是提醒寫程式的人：這裡存雜湊值，不存使用者輸入的密碼。</p>
+<pre><code>CREATE TABLE user(
+    id INT PRIMARY KEY AUTO_INCREMENT,          -- 主鍵，自動遞增
+    name VARCHAR(255) NOT NULL,                 -- 名字可能很長，上限留寬
+    email VARCHAR(255) NOT NULL UNIQUE,         -- 不可重複，UNIQUE 會建立索引
+    password_hash VARCHAR(255) NOT NULL         -- 雜湊後的密碼，不存原始密碼
+);</code></pre>
+<p><code>PRIMARY KEY AUTO_INCREMENT</code> 怎麼被讀懂，見<a href="SQL怎麼切單字-token與空白-PRIMARY-KEY與AUTO_INCREMENT-互動版.html">SQL 怎麼切單字</a>。</p>
+<p>API 的驗證規則要寫同一個上限，例如 zod 的 <code>.max(255)</code>。這樣太長的名字會在 API 就收到 400，不會等到資料庫才報錯。規則檔放哪裡，見<a href="../../完整API怎麼建-從資料表到fetch-curl與Postman觀察-互動版.html">完整 API 的檔案順序</a>。</p>
+</section>
+
+<section class="card">
+<h2>什麼時候長度真的有代價</h2>
+<p class="bridge">日常存取看不出差別，下面三種情況才會碰到上限的影響。</p>
+<table>
+<thead><tr><th>情況</th><th>影響</th></tr></thead>
+<tbody>
+<tr><th scope="row">建立索引</th><td>InnoDB 預設的 DYNAMIC 格式，索引鍵上限 3072 bytes。utf8mb4 的 VARCHAR(255) 是 1020 bytes，所以 email 加 UNIQUE 沒問題 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-limits.html">§17.21</a>）</span></td></tr>
+<tr><th scope="row">暫存表用 MEMORY 引擎</th><td>VARCHAR 會補滿到上限長度。8.4 預設用 TempTable 引擎，不會補滿 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/internal-temporary-tables.html">§10.4.4</a>）</span></td></tr>
+<tr><th scope="row">以後要改長度</th><td>加長通常只改表的定義，但長度紀錄要從 1 byte 變 2 bytes 時不行。縮短一定要複製整張表 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl-operations.html">§17.12.1</a>）</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="card">
+<h2>自我測驗</h2>
+<details><summary>1. VARCHAR(255) 存「abc」，會佔 255 bytes 嗎？</summary><p>不會。內容 3 bytes，加上長度紀錄。utf8mb4 的 VARCHAR(255) 長度紀錄是 2 bytes，共 5 bytes。</p></details>
+<details><summary>2. 為什麼密碼欄留 255，而不是剛好 60？</summary><p>60 是 bcrypt 的長度。換成別的演算法，結果可能更長。</p></details>
+<details><summary>3. 使用者的名字有 80 個字，欄位卻訂成 VARCHAR(50)，會怎樣？</summary><p>MySQL 8.4 預設的嚴格模式會讓寫入失敗。這就是名字欄位要留寬的原因。</p></details>
+</section>
+
+<section class="card">
+<h2>資料來源（含查證時間）</h2>
+<table data-no-compare>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>VARCHAR 的單位、長度紀錄、超長處理</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/char.html">MySQL §13.3.2</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html">§13.7</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/sql-mode.html">§7.1.11</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+<tr><td>預設字元集、索引上限、暫存表、改長度</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/charset-server.html">MySQL §12.3.2</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-limits.html">§17.21</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/internal-temporary-tables.html">§10.4.4</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl-operations.html">§17.12.1</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+<tr><td>名字欄位不要限制太短</td><td class="fine"><a href="https://www.w3.org/International/questions/qa-personal-names">W3C：Personal names around the world</a></td><td class="fine">2026-12-21 查證</td></tr>
+<tr><td>電話號碼格式</td><td class="fine"><a href="https://www.itu.int/rec/T-REC-E.164/en">ITU-T E.164</a>、<a href="https://www.rfc-editor.org/rfc/rfc3966">RFC 3966</a>、<a href="https://www.twilio.com/docs/glossary/what-e164">Twilio：What is E.164</a></td><td class="fine">E.164（02/26）現行。RFC 3966 是 Standards Track，2004-12，被 <a href="https://www.rfc-editor.org/rfc/rfc5341">RFC 5341</a> 更新。15 個數字的上限引自 Twilio，2026-12-21 查證</td></tr>
+<tr><td>電話的常見誤解</td><td class="fine"><a href="https://github.com/google/libphonenumber/blob/master/FALSEHOODS.md">Google libphonenumber：FALSEHOODS</a></td><td class="fine">2026-12-21 查證</td></tr>
+<tr><td>地址欄位的拆法</td><td class="fine"><a href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill">WHATWG HTML：Autofill</a></td><td class="fine">Living Standard，2026-12-21 查證</td></tr>
+<tr><td>email 路徑上限 256 octets</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc5321#section-4.5.3.1.3">RFC 5321 §4.5.3.1.3</a></td><td class="fine">Standards Track，2008-10，被 <a href="https://www.rfc-editor.org/rfc/rfc7504">RFC 7504</a> 更新，2026-12-21 查證</td></tr>
+<tr><td>email 地址上限 254</td><td class="fine"><a href="https://www.rfc-editor.org/errata/eid1690">RFC 勘誤 1690</a></td><td class="fine">2026-12-21 查證</td></tr>
+<tr><td>INT、AUTO_INCREMENT、DECIMAL、日期、BOOLEAN</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/integer-types.html">MySQL §13.1.2</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/example-auto-increment.html">§5.6.9</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/fixed-point-types.html">§13.1.3</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/datetime.html">§13.2.2</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/numeric-type-syntax.html">§13.1.1</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+<tr><td>外鍵、交易</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html">MySQL §15.1.20.5</a>、<a href="https://dev.mysql.com/doc/refman/8.4/en/mysql-acid.html">§17.2</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+<tr><td>UUID</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9562">RFC 9562</a>（§4 格式、§6.13 資料庫、§8 安全）、<a href="https://www.postgresql.org/docs/current/datatype-uuid.html">PostgreSQL §8.12</a></td><td class="fine">RFC 9562：Standards Track，2024-05，取代 RFC 4122，沒有被取代。PostgreSQL 19。2026-12-21 查證</td></tr>
+<tr><td>ORM 的好處與取捨、原生查詢</td><td class="fine"><a href="https://www.prisma.io/docs/orm/overview/introduction/why-prisma">Prisma：Why Prisma</a>、<a href="https://www.prisma.io/docs/orm/prisma-client/using-raw-sql/raw-queries">Raw queries</a></td><td class="fine">Prisma 文件 v6、v7，2026-12-21 查證</td></tr>
+<tr><td>SQL injection、密碼儲存</td><td class="fine"><a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">OWASP SQL Injection</a>、<a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage</a></td><td class="fine">2026-12-21 查證</td></tr>
+<tr><td>NoSQL 的彈性結構與交易</td><td class="fine"><a href="https://www.mongodb.com/docs/manual/data-modeling/">MongoDB Data Modeling</a>、<a href="https://www.mongodb.com/docs/manual/core/transactions/">Transactions</a></td><td class="fine">2026-12-21 查證</td></tr>
+<tr><td>密碼雜湊欄位長度</td><td class="fine"><a href="https://www.php.net/manual/en/function.password-hash.php">PHP 手冊 password_hash</a></td><td class="fine">2026-12-21 查證</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+<script>
+// 上限滑桿
+const m = document.getElementById('m');
+// 要存的內容輸入框
+const txt = document.getElementById('txt');
+
+/** 依目前的上限與內容，重新計算並顯示佔用空間 @returns {void} */
+function render() {
+  // 滑桿的值是文字，轉成數字才能計算
+  const max = Number(m.value);
+  // 用展開運算子算字元數，emoji 才會算 1 個字
+  const chars = [...txt.value].length;
+  // TextEncoder 把文字轉成 UTF-8，length 就是 bytes 數
+  const bytes = new TextEncoder().encode(txt.value).length;
+  // utf8mb4 一字最多 4 bytes；最多可能超過 255 bytes 就需要 2 bytes 記錄長度
+  const prefix = max * 4 > 255 ? 2 : 1;
+  // 更新標題上的上限數字
+  document.getElementById('mLabel').textContent = max;
+  // 長條顯示字元數佔上限的比例，最多 100%
+  document.getElementById('fill').style.width = Math.min(100, chars / max * 100) + '%';
+  // 超過上限顯示錯誤，否則顯示實際佔用
+  document.getElementById('out').textContent = chars > max
+    ? `${chars} 個字超過上限 ${max}，嚴格模式會讓寫入失敗。`
+    : `用了 ${chars} / ${max} 個字。實際佔用：內容 ${bytes} bytes ＋ 長度紀錄 ${prefix} bytes ＝ ${bytes + prefix} bytes`;
+}
+// 拉動滑桿時重新計算
+m.addEventListener('input', render);
+// 修改內容時重新計算
+txt.addEventListener('input', render);
+// 頁面載入後先算一次
+render();
+// ===== UUID：點字元看 4 個位元 =====
+// 放 32 個字元按鈕的容器
+const hexBox = document.getElementById('hex');
+
+/** 產生一個 UUID v4 字串 @returns {string} 含連字號、共 36 個字元 */
+function makeUuid() {
+  // 產生 16 個隨機 byte，也就是 128 位元
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  // 第 7 個 byte 的前 4 個位元固定是 0100，代表第 4 版
+  b[6] = (b[6] & 0x0f) | 0x40;
+  // 第 9 個 byte 的前 2 個位元固定是 10，代表標準格式
+  b[8] = (b[8] & 0x3f) | 0x80;
+  // 每個 byte 轉成 2 個 16 進位字元，不足 2 個就補 0
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  // 依 8-4-4-4-12 的長度插入連字號
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+}
+
+/** 標出被點的字元，並顯示它代表的 4 個位元 @param {HTMLElement} btn 被點的字元按鈕 @returns {void} */
+function pickHex(btn) {
+  // 先取消全部的標示
+  hexBox.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  // 標示目前這一個
+  btn.setAttribute('aria-pressed', 'true');
+  // 把 16 進位字元轉成數字
+  const n = parseInt(btn.textContent, 16);
+  // 轉成 2 進位，不足 4 位就在前面補 0
+  const bits = n.toString(2).padStart(4, '0');
+  // 顯示對應結果
+  document.getElementById('hexOut').textContent = `第 ${btn.dataset.n} 個字元「${btn.textContent}」＝ ${bits}（10 進位的 ${n}）。32 個字元 × 4 位元 ＝ 128 位元`;
+}
+
+/** 換一個 UUID，重新畫出所有字元 @returns {void} */
+function drawUuid() {
+  // 清掉舊的字元
+  hexBox.replaceChildren();
+  // 記錄這是第幾個 16 進位字元，連字號不計算
+  let n = 0;
+  // 逐字處理 36 個字元；ch 是單一字元
+  for (const ch of makeUuid()) {
+    // 連字號用文字顯示，不能點
+    const el = document.createElement(ch === '-' ? 'span' : 'button');
+    // 填入字元
+    el.textContent = ch;
+    // 16 進位字元才編號
+    if (ch !== '-') { el.type = 'button'; el.dataset.n = ++n; }
+    // 放進容器
+    hexBox.append(el);
+  }
+  // 預設選第一個字元
+  pickHex(hexBox.querySelector('button'));
+}
+// 點到字元才處理
+hexBox.addEventListener('click', (e) => { if (e.target.matches('button')) pickHex(e.target); });
+// 按鈕換一個 UUID
+document.getElementById('newUuid').addEventListener('click', drawUuid);
+// 頁面載入後先畫一次
+drawUuid();
+
+// ===== 購物車：現價與成交價 =====
+// shop 存整個示範的資料，重來時會重新建立
+let shop;
+
+/** 把示範資料恢復成一開始的樣子 @returns {void} */
+function resetShop() {
+  // product 是商品表，cartItem 是購物車明細，orderItem 是訂單明細
+  shop = { product: { 1: { name: '咖啡', price: 100 }, 2: { name: '蛋糕', price: 80 } }, cartItem: [], orderItem: [] };
+}
+
+/** 依目前資料，寫出三張表的內容與金額 @returns {void} */
+function drawShop() {
+  // 商品表：顯示現價
+  const lines = ['product：' + Object.values(shop.product).map((p) => `${p.name} ${p.price} 元`).join('、')];
+  // 購物車金額：每次都用 product 的現價計算
+  const cartSum = shop.cartItem.reduce((sum, i) => sum + shop.product[i.productId].price * i.quantity, 0);
+  // 購物車明細只有商品與數量
+  lines.push('cart_item：' + (shop.cartItem.map((i) => `${shop.product[i.productId].name} × ${i.quantity}`).join('、') || '空的') + `，合計 ${cartSum} 元（用現價算）`);
+  // 訂單金額：用結帳時存下的 unitPrice 計算
+  const orderSum = shop.orderItem.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  // 訂單明細多存了成交價
+  lines.push('order_item：' + (shop.orderItem.map((i) => `${shop.product[i.productId].name} × ${i.quantity}，成交價 ${i.unitPrice} 元`).join('、') || '還沒結帳') + (shop.orderItem.length ? `，合計 ${orderSum} 元（不會再變）` : ''));
+  // 一張表一行
+  document.getElementById('shopOut').textContent = lines.join('\n');
+}
+
+// 依按鈕的 data-act 決定做什麼
+document.getElementById('shop').addEventListener('click', (e) => {
+  // act 是動作名稱，id 是商品編號；點到空白處時 act 是 undefined
+  const { act, id } = e.target.dataset;
+  // 加入商品：已經有這一列就加數量，沒有才新增一列
+  if (act === 'add') {
+    // 找購物車裡同一個商品的那一列
+    const row = shop.cartItem.find((i) => i.productId === id);
+    // 對應 UNIQUE (cart_id, product_id)：同商品只有一列
+    if (row) row.quantity += 1; else shop.cartItem.push({ productId: id, quantity: 1 });
+  }
+  // 漲價：只改商品表
+  if (act === 'price') shop.product[1].price += 20;
+  // 結帳：把現價複製成 unitPrice，再清空購物車；購物車是空的就不處理
+  if (act === 'checkout' && shop.cartItem.length) {
+    shop.orderItem = shop.cartItem.map((i) => ({ ...i, unitPrice: shop.product[i.productId].price }));
+    shop.cartItem = [];
+  }
+  // 重來
+  if (act === 'reset') resetShop();
+  // 更新畫面
+  drawShop();
+});
+// 建立初始資料
+resetShop();
+// 頁面載入後先畫一次
+drawShop();
+</script>
+<script src="../../../assets/wikilink.js" data-root="../../../"></script>
+<script src="../../../assets/notes.js" defer></script>
+<script src="../../../assets/note-mask.js"></script>
+</body>
+</html>

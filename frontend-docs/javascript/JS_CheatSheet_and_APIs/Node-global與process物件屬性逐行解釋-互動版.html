@@ -41,17 +41,354 @@ mark.hidden *{color:transparent!important;}
 </style><link rel="stylesheet" href="../../../assets/notes.css">
 </head><body><div class="wrap">
 <header class="note-head"><h1 class="title">Node.js global與process物件屬性逐行解釋</h1>
-<div class="pills"><span class="pill">#nodejs</span><span class="pill">#v8</span><span class="pill">#process</span><span class="pill">#global</span><span class="pill">#JS_CheatSheet_and_APIs</span></div><div class="meta">更新：2026-08-06　· 來源：<a href="使用者本機Node.js REPL實測輸出，2026年8月5日，Node.js v24.14.0，Windows平台，V8版本13.6.233.17-node.41" target="_blank">來源1</a> · <a href="https://gemini.google.com/app/2aaa32d4d098781d" target="_blank">來源2</a></div>
+<div class="pills"><span class="pill">res.json(物件)＝送出，response.json()＝讀取</span><span class="pill gl-term" tabindex="0" data-gl="middleware">middleware（中介軟體）</span><span class="pill">#nodejs</span><span class="pill">#v8</span><span class="pill">#process</span><span class="pill">#global</span><span class="pill">#JS_CheatSheet_and_APIs</span></div><div class="meta">更新：2026-08-06　· 來源：<a href="使用者本機Node.js REPL實測輸出，2026年8月5日，Node.js v24.14.0，Windows平台，V8版本13.6.233.17-node.41" target="_blank">來源1</a> · <a href="https://gemini.google.com/app/2aaa32d4d098781d" target="_blank">來源2</a></div>
 <div class="toolbar"><span class="btn" onclick="toggleAll(false)">🙈 隱藏所有答案</span>
 <span class="btn" onclick="toggleAll(true)">👀 顯示所有答案</span></div>
 </header>
 <h1>Node.js global與process物件屬性逐行解釋</h1>
 <div class="callout" style="border-left-color:#ADCCFF"><div class="callout-title">ℹ️ 📍 這篇是什麼</div><div class="callout-body"><p>這是你在PowerShell打<code>node</code>進REPL、依序打<code>window</code>、<code>document</code>、<code>global</code>、<code>process</code>之後，針對輸出結果逐行做的解釋筆記，直接驗證[[01-引擎-Engine-到底是什麼]]裡(c-7)(c-8)講的內容：<code>window</code>、<code>document</code>丟<code>ReferenceError</code>，證明V8本身不知道瀏覽器的東西；<code>global</code>跟<code>process</code>能正常列出一大包內容，證明這些是Node.js這個Host環境自己加上去的API。</p>
-<p>![[Node_REPL_window與document不存在_global與process_2026-08-05.png]]</p></div></div>
+<p><img src="../../../obsidian-attachment/Node_REPL_window與document不存在_global與process_2026-08-05.png" alt="在 Node.js REPL 輸入 window、document、global、process 的輸出" style="max-width:100%;height:auto"></p></div></div>
 
 <div class="callout" style="border-left-color:#FFB02E"><div class="callout-title">⚠️ ⚠️ 先講一個重要提醒，不是筆記內容，請優先看</div><div class="callout-body"><p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">你貼的<code>process.env</code>輸出裡，有一行<code>GOOGLE_GEMINI_API</code>直接把一組完整的API金鑰用明文列出來了。</mark>環境變數本身沒有錯，但這代表這組金鑰目前是用明文存在你系統的環境變數裡，只要有人（或任何跑在你電腦上的程式）打開<code>process.env</code>就看得到完整金鑰。建議你儘快到Google AI Studio或對應的Google Cloud專案後台，把這組金鑰註銷、重新產生一組新的，往後這類金鑰盡量放在<code>.env</code>檔案裡並加進<code>.gitignore</code>，不要讓它出現在會被截圖、貼到對話或commit進版本控制的地方。這篇筆記後面提到<code>process.env</code>時，我不會把實際的金鑰內容或你電腦上的個人路徑寫進去，只解釋每個變數名稱代表什麼概念。</p></div></div>
 
-<h2>(a) <code>global</code>物件底下的屬性，共14個</h2>
+<h2>Node.js 是什麼</h2>
+<p>平常只記得「Node.js 可以寫後端」，要解釋給別人聽時卻說不清楚。這一節先給一句話，再用圖說明。</p>
+<p><strong>Node.js 是讓 JavaScript 在瀏覽器以外執行的程式。</strong>它裡面用的是 Chrome 的 V8 引擎，並加上讀檔案、開伺服器這些能力（<a href="https://nodejs.org/en/learn/getting-started/introduction-to-nodejs" target="_blank" rel="noopener">Node.js 官方介紹</a>）。</p>
+<svg id="node-map" viewBox="0 0 900 330" role="img" aria-label="Node.js 程序裡有 V8、libuv 與 Node.js API，外面是作業系統" style="width:100%;height:auto;display:block;max-width:100%">
+<style>#node-map text{fill:var(--ink)}#node-map .s{fill:var(--sub)}#node-map .z{fill:var(--soft);stroke:var(--line);stroke-width:1.5}#node-map .b{fill:var(--card);stroke:var(--accent);stroke-width:1.5}#node-map .k{fill:var(--card);stroke:var(--juice-coral);stroke-width:3}#node-map path{stroke:var(--accent);stroke-width:2;fill:none}#node-map marker path{fill:var(--accent);stroke:none}</style>
+<defs><marker id="nm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z"/></marker></defs>
+<rect x="10" y="10" width="880" height="310" rx="12" class="z"/><text x="30" y="38" font-size="14" font-weight="600">電腦的作業系統</text>
+<rect x="35" y="140" width="170" height="76" rx="8" class="b"/><text x="120.0" y="175.0" text-anchor="middle" font-size="15" font-weight="600">server.js</text><text x="120.0" y="197.0" text-anchor="middle" font-size="12" class="s">自己寫的程式</text>
+<rect x="265" y="55" width="605" height="245" rx="12" class="z"/><text x="285" y="83" font-size="14" font-weight="600">一個 Node.js 程序（執行 node server.js 之後才有）</text>
+<rect x="290" y="105" width="265" height="76" rx="8" class="b"/><text x="422.5" y="140.0" text-anchor="middle" font-size="15" font-weight="600">V8</text><text x="422.5" y="162.0" text-anchor="middle" font-size="12" class="s">執行 JavaScript</text><rect x="580" y="105" width="265" height="76" rx="8" class="b"/><text x="712.5" y="140.0" text-anchor="middle" font-size="15" font-weight="600">libuv</text><text x="712.5" y="162.0" text-anchor="middle" font-size="12" class="s">等檔案與網路，不卡住程式</text>
+<rect x="290" y="205" width="265" height="76" rx="8" class="b"/><text x="422.5" y="240.0" text-anchor="middle" font-size="15" font-weight="600">fs、http 等 API</text><text x="422.5" y="262.0" text-anchor="middle" font-size="12" class="s">讀檔案、開伺服器</text><rect x="580" y="205" width="265" height="76" rx="8" class="k"/><text x="712.5" y="240.0" text-anchor="middle" font-size="15" font-weight="600">process</text><text x="712.5" y="262.0" text-anchor="middle" font-size="12" class="s">這個程序自己的資料</text>
+<path d="M207 178H260" marker-end="url(#nm)"/></svg>
+<table><thead><tr><th>別人問</th><th>可以這樣答</th></tr></thead><tbody><tr><th scope="row">Node.js 是語言嗎</th><td>不是。語言是 JavaScript，Node.js 是執行它的環境</td></tr><tr><th scope="row">Node.js 是後端框架嗎</th><td>不是。Express 才是框架，它在 Node.js 上執行</td></tr><tr><th scope="row">和瀏覽器差在哪</th><td>兩邊都能執行 JavaScript。瀏覽器有 <code>document</code> 可以改畫面，Node.js 有 <code>fs</code>、<code>process</code> 可以碰檔案和系統</td></tr><tr><th scope="row">process 是什麼</th><td>執行 <code>node server.js</code> 會產生一個程序。<code>process</code> 物件記錄這個程序的資料，也能控制它（<a href="https://nodejs.org/docs/latest-v24.x/api/process.html" target="_blank" rel="noopener">官方文件</a>）</td></tr></tbody></table>
+<div class="juice-card" data-node-reminder><h4>怎麼建立 Node.js 後端</h4>
+<p><strong>npm init -y 只會產生 package.json。</strong>它不會安裝 Node.js，也不會安裝 Express。</p>
+<ol><li>電腦先裝好 Node.js，<code>npm</code> 會一起裝好。</li><li><code>npm init -y</code>：產生 <code>package.json</code>。</li><li><code>npm install express</code>：安裝 Express。</li><li>自己寫 <code>server.js</code>。</li><li><code>node server.js</code>：啟動後端。</li></ol>
+<p>每個檔案的用途與部署方式，見下面的「一個後端有哪些檔案」與「部署到雲端後怎麼執行」。</p></div>
+
+<h2>process 最常用的屬性</h2>
+<p class="bridge">圖中紅框的 process 有七十多個屬性。平常寫後端會用到的是下面這幾個，先記這些。</p>
+<table><thead><tr><th>屬性</th><th>拿到什麼</th><th>什麼時候用</th></tr></thead><tbody><tr><th scope="row"><code>process.env</code></th><td>環境變數</td><td>讀資料庫網址、金鑰、PORT</td></tr><tr><th scope="row"><code>process.argv</code></th><td>啟動時打的指令，切成陣列</td><td>寫小工具，讀使用者打的參數</td></tr><tr><th scope="row"><code>process.cwd()</code></th><td>在哪個資料夾執行指令</td><td>找不到檔案時，先確認這個</td></tr><tr><th scope="row"><code>process.exitCode</code></th><td>結束代碼，0 是成功</td><td>讓 CI 知道這一步有沒有失敗</td></tr><tr><th scope="row"><code>process.platform</code></th><td>作業系統，Windows 是 <code>win32</code></td><td>不同系統要做不同事</td></tr><tr><th scope="row"><code>process.pid</code></th><td>程序編號</td><td>port 被占用，要找出是哪個程序</td></tr><tr><th scope="row"><code>process.memoryUsage()</code></th><td>記憶體用量，單位 bytes</td><td>查記憶體是不是一直變多</td></tr><tr><th scope="row"><code>process.version</code></th><td>Node.js 版本</td><td>確認本機和雲端版本相同</td></tr></tbody></table>
+<p>完整範例在同資料夾的 <a href="process-demo.js">process-demo.js</a>。</p>
+<pre><code class="language-js">// 執行方式：node process-demo.js Abby
+// process 是 Node.js 放進來的全域物件，不用 import 就能用
+
+console.log(process.version) // 目前執行的 Node.js 版本
+console.log(process.platform) // 作業系統；Windows 一律是 'win32'，64 位元也一樣
+console.log(process.pid) // 作業系統給這個程序的編號，每次執行都不同
+console.log(process.cwd()) // 在哪個資料夾執行這個指令
+
+// argv：啟動時打的整行指令，切成陣列
+const [nodePath, scriptPath, name] = process.argv // 第 0 個是 node 的路徑，第 1 個是這支檔案的路徑，第 2 個起才是自己打的字
+console.log(nodePath) // node 執行檔的路徑
+console.log(scriptPath) // 這支檔案的路徑
+console.log(name) // 'Abby'；沒打就是 undefined
+
+// env：環境變數。資料庫網址、金鑰、port 都從這裡讀，不寫死在程式裡
+const port = process.env.PORT || 3000 // 有設定 PORT 就用它，沒有就用 3000
+console.log(port)
+
+// memoryUsage()：目前用掉多少記憶體，單位是 bytes
+const { rss } = process.memoryUsage() // rss：這個程序實際佔用的記憶體
+console.log(typeof rss) // 'number'
+
+process.exitCode = 0 // 結束時交給作業系統的代碼：0 是成功，其他數字是失敗</code></pre>
+<p>用 Node.js v24.14.0 在 Windows 執行 <code>node process-demo.js Abby</code>，依序印出：</p>
+<pre><code class="language-text">v24.14.0
+win32
+14496
+（執行指令的資料夾）
+C:\Program Files\nodejs\node.exe
+（process-demo.js 的完整路徑）
+Abby
+3000
+number</code></pre>
+<h2>一個後端有哪些檔案</h2>
+<p class="bridge">範例裡的 process.env.PORT 會用在真正的後端。下面用 Express 示範，一個最小的後端要有哪些檔案。</p>
+<table><thead><tr><th>檔案</th><th>誰產生的</th><th>用途</th><th>要 commit 嗎</th></tr></thead><tbody><tr><th scope="row"><code>package.json</code></th><td><code>npm init -y</code>，或直接 <code>npm install express</code></td><td>專案清單：套件與指令</td><td>要</td></tr><tr><th scope="row"><code>package-lock.json</code></th><td><code>npm install</code></td><td>記錄每個套件的確切版本</td><td>要</td></tr><tr><th scope="row"><code>node_modules/</code></th><td><code>npm install</code></td><td>套件的程式碼</td><td>不要</td></tr><tr><th scope="row"><code>server.js</code></th><td>自己寫</td><td>後端程式，請求從這裡進來</td><td>要</td></tr><tr><th scope="row"><code>.env</code></th><td>自己寫</td><td>密碼與金鑰</td><td>不要</td></tr><tr><th scope="row"><code>.gitignore</code></th><td>自己寫</td><td>列出不要 commit 的檔案</td><td>要</td></tr><tr><th scope="row"><code>Dockerfile</code></th><td>自己寫，用 Docker 部署才需要</td><td>打包成 image 的步驟</td><td>要</td></tr></tbody></table>
+<h3>終端機輸入 npm init 會看到什麼</h3>
+<p>兩個指令最後都產生 <code>package.json</code>。差別是 <code>npm init</code> 會一題一題問，<code>npm init -y</code> 全部用預設值，不問問題（<a href="https://docs.npmjs.com/cli/v11/commands/npm-init" target="_blank" rel="noopener">npm</a>）。</p>
+<h4>npm init</h4>
+<p>括號裡是預設值，直接按 Enter 就會採用。下面是在 my-backend 資料夾每題都按 Enter 的結果。</p>
+<pre><code class="language-text">PS C:\coding\my-backend&gt; npm init
+This utility will walk you through creating a package.json file.
+...
+Press ^C at any time to quit.
+package name: (my-backend)
+version: (1.0.0)
+description:
+entry point: (index.js)
+test command:
+git repository:
+keywords:
+author:
+license: (ISC)
+type: (commonjs)
+About to write to C:\coding\my-backend\package.json:
+
+{ ...檔案內容... }
+
+Is this OK? (yes)</code></pre><h4>npm init -y</h4>
+<p>沒有問題，直接寫好檔案並印出內容。</p>
+<pre><code class="language-text">PS C:\coding\my-backend&gt; npm init -y
+Wrote to C:\coding\my-backend\package.json:
+
+{
+  "name": "my-backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" &amp;&amp; exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}</code></pre><p class="fine">（npm 11 實際執行的輸出，資料夾路徑已縮短。）</p>
+<h3>npm init 與 npm install express 各產生什麼</h3>
+<table><thead><tr><th>在空資料夾執行</th><th>產生的檔案</th><th>Express 裝好了嗎</th></tr></thead><tbody><tr><th scope="row">只有 <code>npm init -y</code></th><td><code>package.json</code></td><td>沒有</td></tr><tr><th scope="row">只有 <code>npm install express</code></th><td><code>package.json</code>、<code>package-lock.json</code>、<code>node_modules/</code></td><td>裝好了</td></tr></tbody></table>
+<p>兩個指令都不會產生 <code>server.js</code>。Express 裝好以後，還要自己寫這個檔案，後端才會動。</p>
+<pre><code class="language-js">import express from 'express' // ESM 寫法：載入 npm install 裝進來的 Express；package.json 要有 "type": "module"
+const app = express() // app：這個後端本身，之後的路由都掛在它上面
+const port = process.env.PORT || 3000 // 雲端會給 PORT；本機沒有設定就用 3000
+
+// 收到 GET /api/health 時執行；req 是請求，res 用來回應
+app.get('/api/health', (req, res) =&gt; {
+  res.json({ status: 'success' }) // 回傳 JSON，狀態碼預設 200
+})
+
+app.listen(port, (error) =&gt; { // 開始等待請求；啟動失敗時 error 會有值
+  if (error) throw error // Express 5 要自己丟出錯誤，否則 port 被占用時看不到原因
+  console.log(`後端在 port ${port}`) // 啟動成功才會印出
+})</code></pre>
+<p><code>import</code> 是 ESM 寫法，<code>package.json</code> 的 <code>type</code> 要改成 <code>module</code>。
+<code>type</code> 是 <code>commonjs</code> 時，啟動會出現 <code>Cannot use import statement outside a module</code>。</p>
+<p>整行都要換，不能只把 <code>require</code> 這個字改成 <code>import</code>。</p>
+<table><thead><tr><th>寫法</th><th>express 拿到什麼</th><th>執行 express() 的結果</th></tr></thead><tbody>
+<tr><th scope="row"><code>import express from 'express'</code></th><td>express 函式</td><td>正常</td></tr>
+<tr><th scope="row"><code>const express = import('express')</code></th><td>Promise。加了括號的 <code>import()</code> 是動態匯入，要等它完成才有結果</td><td><code>TypeError: express is not a function</code></td></tr>
+<tr><th scope="row"><code>import * as express from 'express'</code></th><td>裝著所有匯出的物件，函式在 <code>express.default</code></td><td><code>TypeError: express is not a function</code></td></tr>
+</tbody></table>
+<p>前端要送資料過來時，再加上這兩段，放在 <code>app.listen</code> 前面。</p>
+<pre><code class="language-js">app.use(express.json()) // 把請求裡的 JSON 轉成物件，放進 req.body；要寫在路由前面
+
+// 收到 POST /api/users 時執行
+app.post('/api/users', (req, res) =&gt; {
+  const { name, email } = req.body || {} // 沒送內容時 req.body 是 undefined，改用空物件才不會出錯
+  if (!name || !email) return res.status(400).json({ message: 'name 和 email 必填' }) // 缺資料回 400，並結束函式
+  res.status(201).json({ name, email }) // 201 代表已建立；實際專案要先寫進資料庫
+})</code></pre>
+<p>啟動時出現 <code>EADDRINUSE</code>，代表這個 port 已經被別的程式占用。
+Next.js 開發時預設用 3000，所以後端可以改用 4000。</p>
+<h3>app.use 的語法與參數</h3>
+<p>上面的 <code>app.use(express.json())</code> 只傳了一個參數，這一段說明它完整的寫法。
+<strong>app.use 登記一個函式，讓請求在到達後面的路由之前先經過它。</strong>這種函式叫 middleware（<a href="https://expressjs.com/en/guide/using-middleware.html">Express 文件</a>）。</p>
+<pre><code class="language-js">app.use(callback) // 省略路徑：每個請求都經過
+app.use('/api', callback) // 有路徑：/api 和它底下的網址才經過</code></pre>
+<table><thead><tr><th>app.use 的參數</th><th>必填嗎</th><th>意思</th></tr></thead><tbody>
+<tr><th scope="row"><code>path</code></th><td>選填，預設 <code>'/'</code></td><td>哪些網址要經過。<code>'/api'</code> 符合 <code>/api</code> 和 <code>/api/users</code>，不符合 <code>/apiary</code></td></tr>
+<tr><th scope="row"><code style="white-space:nowrap">callback</code></th><td>必填，可以放多個</td><td>要執行的函式。Express 會傳入 <code>req</code>、<code>res</code>、<code>next</code></td></tr>
+</tbody></table>
+<table><thead><tr><th>callback 收到的參數</th><th>是什麼</th></tr></thead><tbody>
+<tr><th scope="row"><code>req</code></th><td>前端送來的請求</td></tr>
+<tr><th scope="row"><code>res</code></th><td>用來回應前端的物件</td></tr>
+<tr><th scope="row"><code>next</code></th><td>呼叫 <code>next()</code>，請求才會往下一個函式走。沒有回應，也沒有呼叫它，前端會一直等</td></tr>
+</tbody></table>
+<p><code>express.json()</code> 執行後會回傳一個 callback，所以可以直接放進 <code>app.use</code>。
+<strong>括號不能省略。</strong>寫成 <code>app.use(express.json)</code> 時，啟動不會報錯，但每個請求都會卡住，等不到回應。
+<code>express.json()</code> 只處理 <code>Content-Type</code> 是 <code>application/json</code> 的請求，內容大小上限預設是 100kb（<a href="https://expressjs.com/en/5x/api/express/">express.json</a>）。</p>
+<p><strong>順序會影響結果。</strong>Express 由上往下執行，<code>app.use(express.json())</code> 寫在路由後面時，那個路由的 <code>req.body</code> 是 <code>undefined</code>。</p>
+<p>假設後端只寫了 <code>app.use(express.json())</code> 和 <code>app.get('/api/users', …)</code>，三個請求會這樣走。
+<strong>app.use 像大門，每個人都要經過。app.get 像房間，門牌和來意都對才進得去。</strong></p>
+<svg id="use-get" viewBox="0 0 880 275" role="img" aria-label="三個請求都經過 app.use，只有 GET /api/users 進入 app.get，另外兩個得到 404" style="width:100%;height:auto;display:block;max-width:100%"><style>#use-get text{fill:var(--ink)}#use-get .s{fill:var(--sub)}#use-get .b,#use-get .g{fill:var(--card);stroke:var(--accent);stroke-width:1.5}#use-get .g{stroke-width:3}#use-get .x{fill:var(--soft);stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 5}#use-get .k{fill:var(--card);stroke:var(--juice-coral);stroke-width:3}#use-get path{stroke:var(--accent);stroke-width:2;fill:none}#use-get marker path{fill:var(--accent);stroke:none}</style><defs><marker id="ug" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z"/></marker></defs><text x="110" y="24" text-anchor="middle" font-size="13" class="s">請求</text><text x="380" y="24" text-anchor="middle" font-size="13" class="s">全部經過</text><text x="650" y="24" text-anchor="middle" font-size="13" class="s">方法和網址都相同才進去</text><rect x="15" y="40" width="190" height="54" rx="8" class="b"/><text x="110" y="73" text-anchor="middle" font-size="14" font-weight="600">GET /api/users</text><path d="M207 67H295" marker-end="url(#ug)"/><path d="M462 67H550" marker-end="url(#ug)"/><rect x="555" y="40" width="190" height="54" rx="8" class="g"/><text x="650" y="64" text-anchor="middle" font-size="14" font-weight="600">app.get 執行</text><text x="650" y="83" text-anchor="middle" font-size="12" class="s">方法、網址都相同</text><path d="M747 67H795" marker-end="url(#ug)"/><text x="803" y="72" font-size="15" font-weight="600">200</text><rect x="15" y="118" width="190" height="54" rx="8" class="b"/><text x="110" y="151" text-anchor="middle" font-size="14" font-weight="600">POST /api/users</text><path d="M207 145H295" marker-end="url(#ug)"/><path d="M462 145H550" marker-end="url(#ug)"/><rect x="555" y="118" width="190" height="54" rx="8" class="x"/><text x="650" y="142" text-anchor="middle" font-size="14" font-weight="600">app.get 不執行</text><text x="650" y="161" text-anchor="middle" font-size="12" class="s">方法不同</text><path d="M747 145H795" marker-end="url(#ug)"/><text x="803" y="150" font-size="15" font-weight="600">404</text><rect x="15" y="196" width="190" height="54" rx="8" class="b"/><text x="110" y="229" text-anchor="middle" font-size="14" font-weight="600">GET /api/users/1</text><path d="M207 223H295" marker-end="url(#ug)"/><path d="M462 223H550" marker-end="url(#ug)"/><rect x="555" y="196" width="190" height="54" rx="8" class="x"/><text x="650" y="220" text-anchor="middle" font-size="14" font-weight="600">app.get 不執行</text><text x="650" y="239" text-anchor="middle" font-size="12" class="s">網址不同</text><path d="M747 223H795" marker-end="url(#ug)"/><text x="803" y="228" font-size="15" font-weight="600">404</text><rect x="300" y="40" width="160" height="210" rx="10" class="k"/><text x="380" y="138" text-anchor="middle" font-size="16" font-weight="600">app.use(…)</text><text x="380" y="162" text-anchor="middle" font-size="12" class="s">express.json()</text></svg>
+<table><thead><tr><th>比較</th><th>app.use</th><th>app.get</th></tr></thead><tbody>
+<tr><th scope="row">用途</th><td>回應之前先做共同的事，例如讀 JSON、檢查登入</td><td>處理一個網址，並回應前端</td></tr>
+<tr><th scope="row">HTTP 方法</th><td>不分 GET、POST，全部經過</td><td>只有 GET。POST 同一個網址會得到 404</td></tr>
+<tr><th scope="row">網址怎麼比對</th><td>開頭相同就經過。<code>'/api'</code> 包含 <code>/api/users</code></td><td>整個網址要相同。<code>'/api/users'</code> 不包含 <code>/api/users/1</code></td></tr>
+<tr><th scope="row">網址可以省略嗎</th><td>可以，代表每個請求</td><td>不行。只傳一個名稱時，<code>app.get('title')</code> 會變成讀取 Express 的設定值</td></tr>
+<tr><th scope="row">最後要做什麼</th><td>通常呼叫 <code>next()</code>，交給下一個</td><td>通常呼叫 <code>res.json()</code>，結束請求</td></tr>
+</tbody></table>
+<h3>一個請求怎麼走：JSON 和物件在哪裡互換</h3>
+<p>app.use 和 app.get 都在後端，前端送資料用的是 <code>fetch</code>。看到 <code>res.json(users)</code> 和 <code>response.json()</code> 名字很像，容易以為它們做同一件事，這張圖說明方向。</p>
+<svg id="req-loop" viewBox="0 0 900 300" role="img" aria-label="前端用 fetch 送出 JSON 文字，express.json 轉成物件，app.post 處理物件，res.json 轉回 JSON 文字，前端用 response.json 轉成物件" style="width:100%;height:auto;display:block;max-width:100%"><style>#req-loop text{fill:var(--ink)}#req-loop .s{fill:var(--sub)}#req-loop .z{fill:var(--soft);stroke:var(--line);stroke-width:1.5}#req-loop .b{fill:var(--card);stroke:var(--accent);stroke-width:1.5}#req-loop .k{fill:var(--card);stroke:var(--juice-coral);stroke-width:3}#req-loop path{stroke:var(--accent);stroke-width:2;fill:none}#req-loop marker path{fill:var(--accent);stroke:none}</style><defs><marker id="rl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z"/></marker></defs><rect x="10" y="10" width="225" height="280" rx="12" class="z"/><text x="30" y="38" font-size="14" font-weight="600">前端（瀏覽器）</text><rect x="395" y="10" width="495" height="280" rx="12" class="z"/><text x="415" y="38" font-size="14" font-weight="600">後端（Express）</text><rect x="30" y="60" width="185" height="76" rx="8" class="b"/><text x="122.5" y="94" text-anchor="middle" font-size="15" font-weight="600">1. fetch()</text><text x="122.5" y="117" text-anchor="middle" font-size="12" class="s">送出請求</text><rect x="410" y="60" width="185" height="76" rx="8" class="k"/><text x="502.5" y="94" text-anchor="middle" font-size="15" font-weight="600">2. app.use(…)</text><text x="502.5" y="117" text-anchor="middle" font-size="12" class="s">express.json()：文字變物件</text><rect x="690" y="60" width="185" height="76" rx="8" class="b"/><text x="782.5" y="94" text-anchor="middle" font-size="15" font-weight="600">3. app.post(…)</text><text x="782.5" y="117" text-anchor="middle" font-size="12" class="s">用 req.body 的物件做事</text><rect x="690" y="195" width="185" height="76" rx="8" class="k"/><text x="782.5" y="229" text-anchor="middle" font-size="15" font-weight="600">4. res.json(物件)</text><text x="782.5" y="252" text-anchor="middle" font-size="12" class="s">物件變文字</text><rect x="30" y="195" width="185" height="76" rx="8" class="b"/><text x="122.5" y="229" text-anchor="middle" font-size="15" font-weight="600">5. response.json()</text><text x="122.5" y="252" text-anchor="middle" font-size="12" class="s">文字變物件</text><path d="M217 98H405" marker-end="url(#rl)"/><text x="315" y="88" text-anchor="middle" font-size="12">JSON 文字</text><path d="M597 98H685" marker-end="url(#rl)"/><text x="641" y="88" text-anchor="middle" font-size="12">JS 物件</text><path d="M782 138V190" marker-end="url(#rl)"/><text x="792" y="169" font-size="12">JS 物件</text><path d="M688 233H220" marker-end="url(#rl)"/><text x="315" y="223" text-anchor="middle" font-size="12">JSON 文字</text></svg>
+<p><strong>網路上傳的是文字，程式裡用的是物件。</strong>要取 <code>req.body.name</code>，就要先把文字轉成物件。所以進後端時轉一次，出後端時再轉回來。</p>
+<table><thead><tr><th>寫法</th><th>在哪裡</th><th>轉換方向</th></tr></thead><tbody>
+<tr><th scope="row"><code>express.json()</code></th><td>後端收到請求</td><td>JSON 文字變成物件，放進 <code>req.body</code></td></tr>
+<tr><th scope="row"><code>res.json(users)</code></th><td>後端回應</td><td>物件變成 JSON 文字。Express 在裡面呼叫 <code>JSON.stringify()</code>，再加上 <code>Content-Type</code> 送出（<a href="https://expressjs.com/en/5x/api/response/">res.json</a>）</td></tr>
+<tr><th scope="row"><code>response.json()</code></th><td>前端收到回應</td><td>JSON 文字變成物件（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json">MDN</a>）</td></tr>
+</tbody></table>
+<p><span class="juice-red">★★★★★ 最容易搞反：</span><strong>傳資料進去的 <code>json(users)</code> 是送出，括號空著的 <code>json()</code> 是讀取。</strong><code>express.json()</code> 也是讀取。</p>
+<p class="bridge">「把 JSON 轉成物件，放進 req.body」聽起來像把餅乾拿出盒子、塗糖霜、再放回同一個盒子。其實盒子是新的。</p>
+<p><strong>經過 <code>express.json()</code> 之前，<code>req</code> 上沒有 <code>body</code> 這個屬性。</strong>前端送來的 JSON 文字還在 <code>req</code> 的資料流（stream）裡，一個位元組都沒讀。
+<code>express.json()</code> 把資料流讀完、用 JSON.parse 轉成物件，再在 <code>req</code> 上新建 <code>body</code> 屬性放進去。資料流讀完就空了，所以不是「放回去」。</p>
+<table><thead><tr><th>時間點</th><th><code>req.body</code></th><th><code>"body" in req</code></th><th>資料流</th></tr></thead><tbody>
+<tr><th scope="row">經過 express.json() 之前</th><td><code>undefined</code></td><td><code>false</code>：屬性還不存在</td><td>還沒讀，<code>readableLength</code> 是 0</td></tr>
+<tr><th scope="row">經過 express.json() 之後</th><td><code>{ name: 'Ben' }</code>，型別是 object</td><td><code>true</code></td><td>讀完了，<code>readableEnded</code> 是 true</td></tr>
+</tbody></table>
+<p class="fine">實測：Express 5.3.0、Node 24.14.0，在 express.json() 前後各掛一個 middleware 印出上面的值，2026-12-24。</p>
+<table><thead><tr><th>容易混淆的問題</th><th>答案</th></tr></thead><tbody>
+<tr><th scope="row">app.use 和 fetch 差在哪</th><td><code>fetch</code> 送出請求，<code>app.use</code> 在後端等請求進來。一個是打電話，一個是接電話</td></tr>
+<tr><th scope="row">app.use 需要一個 JS 物件嗎</th><td>不是。app.use 需要一個函式，這個函式叫 middleware。<code>express.json()</code> 這個 middleware 的工作，才是產生 JS 物件給後面的路由用</td></tr>
+<tr><th scope="row">每個請求經過 express.json() 都會被轉成 JSON 嗎</th><td>不會，方向也相反。express.json() 是把 JSON 文字轉成物件，而且只處理 <code>Content-Type</code> 是 <code>application/json</code> 的請求（type 選項預設值）。其他請求它直接交給下一個函式，不做任何事（<a href="https://github.com/expressjs/body-parser#bodyparserjsonoptions">body-parser json()</a>，Express 5.3.0 內附 2.4.0）</td></tr>
+<tr><th scope="row">GET /api/users 會被 express.json() 處理嗎</th><td>會經過，但不處理。GET 沒有 body、也沒有 JSON 的 <code>Content-Type</code>，所以 <code>req.body</code> 是 <code>undefined</code>。body-parser v2 起，沒有解析時 <code>req.body</code> 是 undefined，不是空物件</td></tr>
+<tr><th scope="row">express.json() 轉出來的是 JSON 嗎</th><td>不是。前端送來的 body 本來就是 JSON 文字，express.json() 把它轉成 JS 物件。所以 <code>req.body</code> 是物件，可以寫 <code>req.body.name</code>。JSON 是文字格式，物件是程式裡的資料，兩者不同</td></tr>
+<tr><th scope="row">送 text/plain 的 POST 會怎樣</th><td>POST 可以送 text/plain，問題在 express.json() 只認 application/json。text/plain 要用 <code>express.text()</code>，它把 body 變成字串放進 req.body，type 預設就是 text/plain（<a href="https://github.com/expressjs/body-parser#bodyparsertextoptions">body-parser text()</a>）。在 server.js 裡 express.json() 不解析，<code>req.body</code> 是 undefined，server.js 的 <code>req.body || {}</code> 變成空物件，回 400「name和email必填」（Node.js 24.14.0，2026-12-23 實測）</td></tr>
+<tr><th scope="row">JSON 字串放在 stack 嗎</th><td>不是。在 V8 裡，物件和字串都放在 heap（<a href="https://v8.dev/blog/pointer-compression">V8 說明</a>）。轉成物件是為了能用 <code>.name</code> 取值，和放在哪裡無關。實測產生 10 萬個 JSON 字串，heap 增加約 5.5 MB。小整數是例外，V8 直接把數值存在變數的位置</td></tr>
+</tbody></table>
+<h3>res 是什麼：Node.js 的回應物件，再加上 Express 的功能</h3>
+<p>上面一直用到 <code>res.json()</code>，但 Node.js 原本的回應物件沒有 <code>json()</code>。
+<strong>Express 的 res 是加強版：保留 Node.js 原有的功能，再加上自己的方法。</strong>不是另外做一個無關的物件（<a href="https://expressjs.com/en/5x/api/response/">Express 文件</a>）。</p>
+<svg id="res-box" viewBox="0 0 880 215" role="img" aria-label="Express 的 res 包含 Node.js ServerResponse 原有的功能，再加上 json、status、send、app" style="width:100%;height:auto;display:block;max-width:100%"><style>#res-box text{fill:var(--ink)}#res-box .s{fill:var(--sub)}#res-box .k{fill:var(--card);stroke:var(--juice-coral);stroke-width:3}#res-box .z{fill:var(--soft);stroke:var(--accent);stroke-width:1.5}</style><rect x="15" y="12" width="850" height="190" rx="12" class="k"/><text x="40" y="45" font-size="16" font-weight="600">Express 的 res</text><text x="40" y="85" font-size="14">res.json()</text><text x="40" y="112" font-size="14">res.status()</text><text x="40" y="139" font-size="14">res.send()</text><text x="40" y="166" font-size="14">res.app</text><text x="180" y="125" font-size="13" class="s">Express 加上去的</text><rect x="400" y="40" width="440" height="140" rx="10" class="z"/><text x="425" y="72" font-size="16" font-weight="600">Node.js 的 ServerResponse</text><text x="425" y="105" font-size="14">res.end()</text><text x="425" y="130" font-size="14">res.setHeader()</text><text x="425" y="155" font-size="14">res.statusCode</text><text x="610" y="130" font-size="13" class="s">Node.js 原本就有的</text></svg>
+<figure><img src="../../../obsidian-attachment/Express-res%E7%89%A9%E4%BB%B6-%E6%98%AFNode-response%E7%9A%84%E5%8A%A0%E5%BC%B7%E7%89%88-2026-12-21.png" alt="Express 5.x 文件的 Response 頁面，說明 res 是 Node 回應物件的 enhanced version" style="max-width:100%;height:auto"><figcaption>Express v5.x 文件：The res object is an enhanced version of Node’s own response object。紅字是閱讀時的註記。<span class="fine">（使用者提供的截圖，授權未標示；repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/d38537e0c07ec0d87327af9e906d932bf0253f46">d38537e</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/d38537e0c07ec0d87327af9e906d932bf0253f46/obsidian-attachment/Express-res%E7%89%A9%E4%BB%B6-%E6%98%AFNode-response%E7%9A%84%E5%8A%A0%E5%BC%B7%E7%89%88-2026-12-21.png">圖片永久連結</a>）</span></figcaption></figure>
+<table><thead><tr><th>讀文件時的疑問</th><th>答案</th></tr></thead><tbody>
+<tr><th scope="row">actual name is determined by the parameters to the callback function</th><td>對，指的就是 <code>req</code> 和 <code>res</code>。名字由自己寫的函式參數決定，寫成 <code>(request, response)</code> 也能執行。Express 只看順序：第一個是請求，第二個是回應。順序寫反成 <code>(res, req)</code>，會出現 <code>res.json is not a function</code></td></tr>
+<tr><th scope="row"><code>res.app</code> 和 <code>app</code></th><td>是同一個物件，<code>res.app === app</code> 是 <code>true</code>。路由拆到別的檔案、拿不到 <code>app</code> 變數時，可以從 <code>res.app</code> 或 <code>req.app</code> 拿</td></tr>
+<tr><th scope="row"><code>express.app</code> 等於 <code>res.app</code> 嗎</th><td>不等於。<code>express.app</code> 是 <code>undefined</code>。<code>express</code> 是用來建立後端的函式，執行 <code>express()</code> 才會得到 <code>app</code></td></tr>
+<tr><th scope="row">JSDoc 為什麼寫 <code>express.Response</code></th><td>它是型別名稱，定義在 <code>@types/express</code>，名字就是大寫開頭。小寫的 <code>express.response</code> 是另一個東西：程式執行時真的存在的物件，放著 <code>json()</code> 這些方法</td></tr>
+</tbody></table>
+<h3>路由一定要寫在 server.js 嗎：用 express.Router 拆檔</h3>
+<p class="bridge">上面的 <code>app.get</code>、<code>app.post</code> 都寫在 server.js。路由變多時，可以把它們搬到別的檔案。</p>
+<p><strong>app 的路由方法就是 HTTP 方法的小寫名稱。</strong>GET 用 <code>app.get</code>，POST 用 <code>app.post</code>，DELETE 用 <code>app.delete</code>。<span class="fine">（<a href="https://expressjs.com/en/guide/routing.html#route-methods">Express Routing：Route methods</a>）</span></p>
+<p>路由不一定要寫在 server.js。<code>express.Router()</code> 建立一個路由物件，官方文件稱它是 mini-app（小型應用程式）。在別的檔案把路由掛在 router 上，再回到 server.js 用 <code>app.use</code> 掛上去。<span class="fine">（<a href="https://expressjs.com/en/guide/routing.html#express-router">Express Routing：express.Router</a>）</span></p>
+<pre data-no-sentence-break><code class="language-js">// routes/users.js：只放和 users 有關的路由
+import express from "express";
+const router = express.Router();   // 建立路由物件，路由掛在它上面，不是掛在 app 上
+
+// 這裡寫 "/"，實際網址是 server.js 掛的前綴加上它：/api/users
+router.get("/", (req, res) =&gt; {
+  res.json([]);
+});
+
+export default router;             // 匯出，讓 server.js 載入
+
+// server.js：只負責組裝
+import usersRouter from "./routes/users.js";   // ESM 要寫副檔名 .js
+app.use("/api/users", usersRouter);            // 網址開頭是 /api/users 的請求交給 usersRouter
+</code></pre>
+<table><thead><tr><th>要寫的東西</th><th>寫在哪裡</th><th>原因</th></tr></thead><tbody>
+<tr><th scope="row"><code>app.use(cors(...))</code>、<code>app.use(express.json())</code></th><td>server.js，寫在所有路由前面</td><td>每個請求都要先經過，寫一次就好</td></tr>
+<tr><th scope="row">各資源的路由</th><td>routes/ 資料夾，一個資源一個檔案</td><td>server.js 不會越來越長</td></tr>
+<tr><th scope="row"><code>app.listen</code></th><td>server.js</td><td>整個後端只啟動一次</td></tr>
+</tbody></table>
+<p>CORS 套件安裝指令是 <code>npm install cors</code>。<code>app.use(cors())</code> 會讓所有路由回應 <code>Access-Control-Allow-Origin: *</code>，代表任何網站都能讀。只允許自己的前端時，寫成 <code>app.use(cors({ origin: "http://localhost:3000" }))</code>。<span class="fine">（<a href="https://github.com/expressjs/cors">expressjs/cors README</a>）</span></p>
+
+<p><strong>CORS 本身不用下載。</strong>CORS 是伺服器在回應裡加的 HTTP 標頭，例如 <code>Access-Control-Allow-Origin</code>。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS">MDN CORS</a>）</span>要不要另外裝套件，看框架有沒有內建：</p>
+<table><thead><tr><th>後端</th><th>要另外裝嗎</th><th>寫法</th></tr></thead><tbody>
+<tr><th scope="row">Express</th><td>不內建，常用 <code>npm install cors</code></td><td>也可以不裝，自己寫一個 middleware 呼叫 <code>res.setHeader("Access-Control-Allow-Origin", "http://localhost:3000")</code>（Node.js 24.14.0、Express 5.3.0，2026-12-23 實測可用）</td></tr>
+<tr><th scope="row">Next.js route.js</th><td>不用</td><td>在回傳的 Response 加標頭。多個 route 要共用時，用 proxy 或 next.config.js 的 headers（<a href="https://nextjs.org/docs/app/api-reference/file-conventions/route#cors">route.js：CORS</a>）</td></tr>
+<tr><th scope="row">FastAPI</th><td>不用</td><td><code>from fastapi.middleware.cors import CORSMiddleware</code>（<a href="https://fastapi.tiangolo.com/tutorial/cors/">FastAPI CORS</a>）</td></tr>
+<tr><th scope="row">Django</th><td>要，<code>pip install django-cors-headers</code></td><td>加進 INSTALLED_APPS 和 MIDDLEWARE（<a href="https://github.com/adamchainz/django-cors-headers">django-cors-headers</a>）</td></tr>
+</tbody></table>
+<p>前端和後端同一個來源（網域、協定、port 都相同）時，瀏覽器不會擋，例如 Next.js 頁面呼叫同一個專案的 <code>/api</code>。</p>
+
+<h3>Next.js 沒有 app.use，用什麼做同樣的事</h3>
+<p>同一件事換到 Next.js，寫的位置不同。Next.js 用檔案位置決定網址，不用自己寫 <code>app.get</code>。</p>
+<table><thead><tr><th>要做的事</th><th>Express</th><th>Next.js App Router</th></tr></thead><tbody>
+<tr><th scope="row">處理 POST /api/users</th><td><code>app.post('/api/users', …)</code></td><td><code>app/api/users/route.js</code> 裡寫 <code>export async function POST(request)</code>（<a href="https://nextjs.org/docs/app/api-reference/file-conventions/route">route.js</a>）</td></tr>
+<tr><th scope="row">把 JSON 變成物件</th><td><code>app.use(express.json())</code> 寫一次</td><td>每個函式裡自己寫 <code>await request.json()</code></td></tr>
+<tr><th scope="row">每個請求先檢查</th><td><code>app.use(檢查函式)</code></td><td>Next.js 16 用 <code>proxy.js</code>，15 以前叫 <code>middleware.js</code>（<a href="https://nextjs.org/docs/app/api-reference/file-conventions/proxy">proxy</a>）。也可以在每個 route 裡呼叫共用函式</td></tr>
+<tr><th scope="row">監聽 port</th><td><code>app.listen(PORT)</code></td><td>不用寫，<code>next dev</code> 會處理</td></tr>
+</tbody></table>
+<h3>寫第一支後端時容易卡住的地方</h3>
+<p>路由和資料流向清楚之後，剩下的是命名、設定和錯誤訊息。</p>
+<table><thead><tr><th>問題</th><th>答案</th></tr></thead><tbody>
+<tr><th scope="row"><code>/api/users</code> 的 users 是資料夾嗎</th><td>不是。它是網址的一部分，叫 resource（資源），意思是「使用者這種資料」。文件寫的 <code>/api/resources</code> 只是範例名稱</td></tr>
+<tr><th scope="row"><code>/api</code> 是 RESTful 規定的嗎</th><td>不是，是常見習慣，用來和網頁網址分開。和 REST 有關的是後半段：網址代表資源，動作交給 GET、POST 這些方法（<a href="https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm">Fielding 論文第 5 章</a>）</td></tr>
+<tr><th scope="row">為什麼用複數 users</th><td>陣列裡有很多位使用者，所以用複數。單一位就叫 <code>user</code>。這是命名習慣，寫單數也能執行</td></tr>
+<tr><th scope="row">哪個 users 對應資料表</th><td>都不會自動對應。<code>const users</code> 是變數，<code>/api/users</code> 是網址。只有 SQL 裡的名稱，例如 <code>SELECT * FROM user</code>，才要和資料表名稱相同</td></tr>
+<tr><th scope="row">少填 name 回 400 對嗎</th><td>對。400 表示伺服器認為是前端的請求有錯（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.1">RFC 9110 §15.5.1</a>）。它不會自動出現，要自己寫 <code>res.status(400)</code>。有些專案用 422，表示格式正確但內容無法處理（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.21">§15.5.21</a>）</td></tr>
+<tr><th scope="row"><code>express.Request</code> 為什麼大寫</th><td>大寫的 <code>Request</code> 是型別名稱，型別習慣大寫開頭。小寫的 <code>req</code> 是變數名稱，可以自己取</td></tr>
+<tr><th scope="row">PORT 是秘密嗎</th><td>不是。它放環境變數，是因為本機和雲端的值不同，換環境就不用改程式（<a href="https://12factor.net/config">Twelve-Factor</a>）。資料庫密碼和金鑰才是秘密，所以 <code>.env</code> 不 commit</td></tr>
+<tr><th scope="row">寫了 .env 就會生效嗎</th><td>不會自動生效。要用 <code>node --env-file=.env server.js</code> 啟動，Node.js 才會讀它</td></tr>
+<tr><th scope="row">提示「檔案為 CommonJS 模組」</th><td>這是編輯器的建議，不是錯誤。原因是自己的檔案寫了 <code>require</code>，和 <code>node_modules</code> 裡的 Express 用什麼寫法無關。改成 <code>import</code>，提示就會消失</td></tr>
+<tr><th scope="row"><code>throw error</code> 和 <code>console.error</code></th><td>兩個都會顯示錯誤。<code>throw</code> 讓程式中斷，並印出一長串位置。<code>console.error(error.message)</code> 只印原因，後面要自己 <code>return</code></td></tr>
+<tr><th scope="row">變數 name 沒宣告，編輯器卻沒標錯</th><td>瀏覽器本來就有 <code>window.name</code>，編輯器以為是它。Node.js 沒有這個變數，執行時才出現 <code>name is not defined</code></td></tr>
+</tbody></table>
+<p>RFC 9110 替 400 舉了三個例子。
+原文的 e.g. 表示「例如」，所以少填欄位這種前端造成的錯，也可以回 400。</p>
+<table><thead><tr><th>RFC 的用語</th><th>意思</th><th>實際例子</th></tr></thead><tbody>
+<tr><th scope="row">malformed request syntax</th><td>請求的格式寫壞了</td><td>JSON 寫成 <code>{bad</code>，<code>express.json()</code> 會自動回 400</td></tr>
+<tr><th scope="row">invalid request message framing</th><td>伺服器無法判斷這則訊息到哪裡結束</td><td><code>Content-Length</code> 不是數字，Node.js 會自動回 400（<a href="https://www.rfc-editor.org/rfc/rfc9112#section-6.3">RFC 9112 §6.3</a>）</td></tr>
+<tr><th scope="row">deceptive request routing</th><td>字面是「有欺騙性的請求轉送」，也就是讓請求被送到錯的地方</td><td>RFC 9110 沒有舉例，也沒有再定義</td></tr>
+</tbody></table>
+<p>其他狀態碼見 <a href="../../web-platform/fetch-Response-ok%E8%88%87HTTP%E7%8B%80%E6%85%8B%E7%A2%BC-Request-url-%E4%BA%92%E5%8B%95%E7%89%88.html">fetch 的 Response.ok 與 HTTP 狀態碼</a>。</p>
+<details><summary>自我測驗：res.json(users) 是把 JSON 變成物件嗎？</summary><p>不是。它把 users 物件變成 JSON 文字，再送給前端。前端的 response.json() 才是把文字變回物件。</p></details>
+<p>npm 只會安裝指定的套件，以及那個套件需要的其他套件。要用 zod 或 Prisma，就要再執行一次 <code>npm install</code>。</p>
+<h3>package.json 怎麼看</h3>
+<p>剛產生的 <code>package.json</code> 沒有啟動後端的指令。加上 <code>dev</code> 與 <code>start</code> 兩行，把 <code>type</code> 改成 <code>module</code>，並裝好 Express 後，會變成這樣。</p>
+<pre><code class="language-json">{
+  "name": "my-backend",
+  "version": "1.0.0",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}</code></pre><table><thead><tr><th>欄位</th><th>意思</th><th>要看它的時候</th></tr></thead><tbody><tr><th scope="row"><code>scripts</code></th><td>指令的簡稱。左邊是名稱，右邊是真正執行的指令</td><td>想知道專案怎麼啟動</td></tr><tr><th scope="row"><code>dependencies</code></th><td>執行時需要的套件</td><td>想知道專案用了什麼</td></tr><tr><th scope="row"><code>devDependencies</code></th><td>只有開發時需要的套件，例如測試工具</td><td>安裝時加 <code>-D</code> 會寫在這裡</td></tr><tr><th scope="row"><code>type</code></th><td><code>commonjs</code> 用 <code>require</code>，<code>module</code> 用 <code>import</code></td><td>出現 import 或 require 的錯誤</td></tr><tr><th scope="row"><code>main</code></th><td>別人載入這個套件時的入口檔。它不決定 <code>npm run dev</code> 執行什麼</td><td>自己的後端專案很少用到</td></tr><tr><th scope="row"><code>name</code>、<code>version</code></th><td>專案名稱與版本</td><td>要發布成套件時</td></tr></tbody></table><p>JSON 不能寫註解，最後一項後面也不能有逗號。</p>
+<h3>npm run dev 會執行哪一行</h3>
+<p><strong>npm run 後面的字，就是 scripts 左邊的名稱。</strong>npm 找到那一行，再執行右邊的指令（<a href="https://docs.npmjs.com/cli/v11/commands/npm-run" target="_blank" rel="noopener">npm run</a>）。</p>
+<pre><code class="language-text">npm run dev
+   ↓  找 scripts 裡的 "dev"
+"dev": "node --watch server.js"
+   ↓  執行右邊的指令
+node --watch server.js</code></pre><table><thead><tr><th>專案</th><th>dev（開發）</th><th>start（正式）</th></tr></thead><tbody><tr><th scope="row">Next.js</th><td><code>next dev</code></td><td><code>next start</code>，要先執行 <code>next build</code></td></tr><tr><th scope="row">Express 後端</th><td><code>node --watch server.js</code></td><td><code>node server.js</code></td></tr></tbody></table><p>next-one 的 dev 是 <code>rimraf .next && next dev --turbopack -p 3001</code>。它先刪掉舊的 <code>.next</code>，再啟動 Next.js，並使用 port 3001（<a href="https://nextjs.org/docs/app/api-reference/cli/next" target="_blank" rel="noopener">Next.js CLI</a>）。Next.js 的前端與 <code>route.js</code> 後端由同一個指令啟動，所以不用另外寫後端的 script。</p>
+<p><code>--watch</code> 會在檔案存檔後自動重新啟動後端（<a href="https://nodejs.org/docs/latest-v24.x/api/cli.html#--watch" target="_blank" rel="noopener">Node.js</a>）。執行 <code>npm run dev</code> 會看到：</p>
+<pre><code class="language-text">PS C:\coding\my-backend&gt; npm run dev
+
+&gt; my-backend@1.0.0 dev
+&gt; node --watch server.js
+
+後端在 port 3000
+Restarting 'server.js'
+後端在 port 3000</code></pre><table><thead><tr><th>規則</th><th>說明</th></tr></thead><tbody><tr><th scope="row">名稱可以自己取</th><td>寫 <code>"dev"</code> 是習慣。取成 <code>"go"</code> 就要打 <code>npm run go</code></td></tr><tr><th scope="row"><code>start</code> 可以省略 run</th><td><code>npm start</code> 和 <code>npm run start</code> 相同（<a href="https://docs.npmjs.com/cli/v11/commands/npm-start" target="_blank" rel="noopener">npm start</a>）</td></tr><tr><th scope="row">名稱打錯</th><td>出現 <code>Missing script</code>。打 <code>npm run</code> 會列出全部的名稱</td></tr></tbody></table>
+<h3>nodemon server.js 還是 nodemon index.js</h3>
+<p>教學有的寫 <code>nodemon server.js</code>，有的寫 <code>nodemon index.js</code>。<strong>兩個都對，後面填的是「自己建立的入口檔」叫什麼名字。</strong>檔案叫 <code>server.js</code> 就寫 <code>server.js</code>。</p>
+<table><thead><tr><th>檔名</th><th>這個名字從哪來</th><th>npm 的預設行為</th></tr></thead><tbody><tr><th scope="row"><code style="white-space:nowrap">index.js</code></th><td><code>npm init -y</code> 產生的 <code>main</code> 就是它</td><td>沒寫 <code>main</code> 時，預設是 <code>index.js</code>（<a href="https://docs.npmjs.com/cli/v11/configuring-npm/package-json" target="_blank" rel="noopener">package.json</a>）</td></tr><tr><th scope="row"><code style="white-space:nowrap">server.js</code></th><td>自己取的，一看就知道是啟動伺服器的檔案</td><td>沒寫 <code>start</code> 時，<code>npm start</code> 會執行 <code>node server.js</code>（<a href="https://docs.npmjs.com/cli/v11/commands/npm-start" target="_blank" rel="noopener">npm start</a>）</td></tr></tbody></table>
+<p>後端專案選 <code>server.js</code>，再把 <code>main</code> 也改成 <code>server.js</code>。只打 <code>nodemon</code> 不寫檔名時，它會讀 <code>main</code>，兩邊不一致就會執行到別的檔案（<a href="https://github.com/remy/nodemon#readme" target="_blank" rel="noopener">nodemon</a>）。</p>
+<p>實測 nodemon 3.1.6：<code>main</code> 是 <code>index.js</code>，指令是 <code>nodemon server.js</code>，但 <code>server.js</code> 還沒建立時，錯誤訊息會說找不到 <code>index.js</code>。真正缺的是 <code>server.js</code>。</p>
+<p>兩個工具都會在存檔後重新啟動後端。差別在「監看哪些檔案」：</p>
+<table><thead><tr><th>比較</th><th><code>node --watch</code></th><th><code>nodemon</code></th></tr></thead><tbody>
+<tr><th scope="row">要安裝嗎</th><td>不用，Node.js 內建</td><td>要，<code>npm install -D nodemon</code></td></tr>
+<tr><th scope="row">監看範圍</th><td>入口檔，加上它 require 或 import 的檔案（<a href="https://nodejs.org/docs/latest-v24.x/api/cli.html#--watch" target="_blank" rel="noopener">Node.js</a>）</td><td>整個資料夾，包含子資料夾（<a href="https://github.com/remy/nodemon#readme" target="_blank" rel="noopener">nodemon</a>）</td></tr>
+<tr><th scope="row">改沒被 require 的 .js</th><td>不重啟</td><td>重啟</td></tr>
+<tr><th scope="row">改用 <code>fs</code> 讀的 data.json</th><td>不重啟</td><td>重啟</td></tr>
+<tr><th scope="row">改 <code>.env</code></th><td>不重啟</td><td>不重啟</td></tr>
+<tr><th scope="row">程式出錯後修好再存檔</th><td>會重啟</td><td>會重啟</td></tr>
+<tr><th scope="row">手動重啟</th><td>按 Ctrl + C，再執行一次</td><td>輸入 <code>rs</code> 再按 Enter</td></tr>
+</tbody></table>
+<p>重啟與否是用 Node.js 24.14.0 和 nodemon 3.1.6 的預設設定實測。兩個工具改了 <code>.env</code> 都要手動重啟。</p>
+<p><strong>小型 Express 專案用 <code>node --watch</code> 就夠了，不用多裝套件。</strong>需要監看其他檔案，或要設定忽略與延遲時，再用 nodemon。</p>
+<h3>nodemon 裝進專案，生產環境會怎樣</h3>
+<p><code>-D</code> 會把 nodemon 寫進 <code>devDependencies</code>，代表只有開發時需要。真正要注意的是生產環境用哪個指令安裝和啟動：</p>
+<table><thead><tr><th>生產環境的做法</th><th>結果</th></tr></thead><tbody>
+<tr><th scope="row"><code>npm ci --omit=dev</code></th><td>不會安裝 nodemon（<a href="https://docs.npmjs.com/cli/v11/commands/npm-ci#omit" target="_blank" rel="noopener">npm</a>）</td></tr>
+<tr><th scope="row"><code>NODE_ENV=production</code> 時執行 <code>npm ci</code></th><td>也不會安裝，npm 會自動略過 devDependencies</td></tr>
+<tr><th scope="row">只執行 <code>npm ci</code></th><td>會安裝。沒有執行它就不影響程式，只是多佔空間，實測連同相依套件共 29 個、約 1.5 MB</td></tr>
+<tr><th scope="row">用 <code>npm run dev</code> 啟動</th><td>錯誤做法。沒裝 nodemon 時會找不到指令，有裝時會一直監看檔案</td></tr>
+<tr><th scope="row">用 <code>npm start</code> 啟動</th><td>正確做法。<code>start</code> 寫 <code>node server.js</code>，不會用到 nodemon</td></tr>
+</tbody></table>
+<pre><code>"scripts": {
+  "dev": "node --watch server.js",
+  "start": "node server.js"
+}</code></pre>
+<p>上面的 <code>dev</code> 給開發用，存檔會自動重啟。<code>start</code> 給生產環境用，只負責執行。</p>
+<p>nodemon 在程式出錯後會停下來等檔案變更，不會自己把後端重新開起來。所以它不能當生產環境的自動重啟工具。</p>
+<p>nodemon 要裝在專案裡。只裝在自己電腦的全域時，別人下載專案後執行 <code>npm run dev</code>，會找不到 nodemon。</p>
+<h2>部署到雲端後怎麼執行</h2>
+<p class="bridge">在本機是自己打 node server.js。放到雲端後，改由雲端的電腦執行，它也需要 Node.js、套件和程式碼這三樣東西。</p>
+<table><thead><tr><th>方式</th><th>Node.js 從哪來</th><th>誰安裝套件</th><th>例子</th></tr></thead><tbody><tr><th scope="row">平台自動判斷</th><td>平台準備好</td><td>平台照 lock 檔安裝</td><td>Vercel 偵測到 Next.js</td></tr><tr><th scope="row">Docker</th><td>寫在 Dockerfile 的 <code>FROM node:…</code></td><td>build image 時執行 <code>npm ci</code></td><td>用 Dockerfile 部署的平台</td></tr><tr><th scope="row">自己租主機</th><td>自己安裝</td><td>自己執行 <code>npm ci</code></td><td>虛擬主機</td></tr></tbody></table>
+<p>Docker 的 image 是一包檔案，裡面有 Node.js、套件和程式碼。用 image 啟動的程序叫 container，在哪台電腦啟動，內容都一樣（<a href="https://docs.docker.com/get-started/docker-overview/" target="_blank" rel="noopener">Docker</a>）。</p>
+<table><thead><tr><th>Dockerfile 的一行</th><th>意思</th><th>本機對應的動作</th></tr></thead><tbody><tr><th scope="row"><code>FROM node:24-alpine</code></th><td>從已經裝好 Node.js 的 image 開始</td><td>安裝 Node.js</td></tr><tr><th scope="row"><code>WORKDIR /app</code></th><td>切換到 /app 資料夾</td><td><code>cd</code></td></tr><tr><th scope="row"><code>COPY package*.json ./</code></th><td>放入清單與 lock 檔</td><td>無</td></tr><tr><th scope="row"><code>RUN npm ci</code></th><td>照 lock 檔安裝套件</td><td><code>npm install</code></td></tr><tr><th scope="row"><code>COPY . .</code></th><td>放入自己寫的程式</td><td>無</td></tr><tr><th scope="row"><code>CMD ["node", "server.js"]</code></th><td>container 啟動時執行</td><td><code>node server.js</code></td></tr></tbody></table>
+<p>next-one 部署在 Vercel，資料夾裡雖然有 <code>Dockerfile</code>，但不會用到。Vercel 偵測到 Next.js 時，會優先用 Next.js 的方式建置。要改用 Docker，得把檔名改成 <code>Dockerfile.vercel</code>，或在設定指定 container（<a href="https://vercel.com/kb/guide/does-vercel-support-docker-deployments" target="_blank" rel="noopener">Vercel，2026-07-01</a>）。</p>
+<h2>(a) <code>global</code>物件底下的屬性，共15個</h2>
 <p><code>global</code>是Node.js提供的全域物件，角色類似瀏覽器裡的<code>window</code>，但內容完全不同——這裡列的每一個，都是Node.js（Host環境）自己加上去的，不是V8語言本身的東西：</p>
 <ol>
 <li><code>global</code>——指向自己的循環參照（Circular Reference），<code>Object [global] { global: [Circular *1], ... }</code>這種寫法就是Node.js的<code>console.log</code>在印一個「物件裡面有一個屬性指回自己」的結構時，用<code>[Circular *1]</code>表示，避免無限印下去</li>
@@ -70,7 +407,7 @@ mark.hidden *{color:transparent!important;}
 <li><code>crypto</code>——加密相關的API，可以產生亂數、做雜湊運算等</li>
 <li><code>navigator</code>——Node.js也加了一個簡化版的<code>navigator</code>物件（主要給跨環境套件判斷用），跟瀏覽器的<code>navigator</code>不是同一個東西，功能少很多</li>
 </ol>
-<p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">這14個全部是Node.js（Host環境）自己加的，V8本身不認得任何一個，這也是為什麼(c-7)講「純V8（<code>d8</code>）連<code>process</code>都不存在」——因為<code>global</code>底下這些東西也是Node.js加的，純V8同樣不會有。</mark></p>
+<p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">這15個全部是Node.js（Host環境）自己加的，V8本身不認得任何一個，這也是為什麼(c-7)講「純V8（<code>d8</code>）連<code>process</code>都不存在」——因為<code>global</code>底下這些東西也是Node.js加的，純V8同樣不會有。</mark></p>
 <h2>(b) <code>process</code>物件的頂層屬性，共70個</h2>
 <p><code>process</code>是Node.js另一個核心的Host物件，代表「目前這個Node.js執行程序（process）本身」，用來跟作業系統層級互動。裡面的屬性很多，我照你貼的輸出順序，依功能分組解釋：</p>
 <h3>b-1. 版本與平台資訊（5個）</h3>
@@ -329,6 +666,21 @@ mark.hidden *{color:transparent!important;}
 </ol>
 <p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">104項全部列完。整體來看，這包東西可以歸納成幾大類：a版本與工具鏈資訊（1到4、27到28）；b編譯選項與最佳化開關（8、21到26、36到38、65到79、85到87）；c要不要用系統既有函式庫還是Node自己捆綁的版本（43到61的<code>node_shared_*</code>系列）；d V8特定功能開關（62到83的<code>v8_*</code>系列，<code>node_enable_d8</code>就在這裡）；e國際化ICU設定（95到101）；f加密與網路協定（88到94）。</mark></p>
 <h2>(e) <code>process.env</code>：目前程序拿到的環境變數，只解釋變數名稱概念，不列出你的實際數值</h2>
+<p class="bridge">process.env 的值從哪裡來？寫在 .env 檔裡的變數，Node.js 不會自己讀，要在啟動時加 <code>--env-file=.env</code>。</p>
+<p>在 backend 資料夾放一個 .env（內容是 <code>CORS_ORIGIN=http://localhost:3003</code>），再用一行 <code>console.log</code> 測試。同一個檔案執行兩次，差別只在有沒有加參數：</p>
+<figure><img src="../../../obsidian-attachment/Node-env-file%E8%AE%80%E5%8F%96env-%E6%9C%89%E7%84%A1%E5%8F%83%E6%95%B8%E5%B0%8D%E7%85%A7-2026-12-24.png" alt="PowerShell 執行 node test-env.js 印出 undefined，加上 --env-file=.env 後印出 http://localhost:3003" style="max-width:100%;height:auto"><figcaption>圖上的輸出：<code>node test-env.js</code> 印出 <code>CORS_ORIGIN undefined</code>；<code>node --env-file=.env test-env.js</code> 印出 <code>CORS_ORIGIN http://localhost:3003</code>。<span class="fine">（使用者提供的截圖；repo golang-and-TS-others-md-files，commit <a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/commit/4704929b226428dacbb9e69a8e632c593257bfc1">4704929</a>，<a href="https://github.com/Abbychickenfillet-github/golang-and-TS-others-md-files/blob/4704929b226428dacbb9e69a8e632c593257bfc1/obsidian-attachment/Node-env-file%E8%AE%80%E5%8F%96env-%E6%9C%89%E7%84%A1%E5%8F%83%E6%95%B8%E5%B0%8D%E7%85%A7-2026-12-24.png">圖片永久連結</a>）</span></figcaption></figure>
+<p>執行 <code>node --env-file=.env test-env.js</code> 時，順序是：</p>
+<ol>
+<li>node 啟動，產生一個程序（process）。</li>
+<li><code>--env-file=.env</code> 讀 .env，把 <code>CORS_ORIGIN</code> 放進這個程序的 <code>process.env</code> 物件。</li>
+<li>node 執行 test-env.js，程式裡的 <code>process.env.CORS_ORIGIN</code> 讀到剛放進去的值。</li>
+</ol>
+<p><strong>值是放進執行中的 process.env 物件，不是寫進 test-env.js。</strong>檔案內容從頭到尾沒有變，程式結束後這個值也跟著消失。程式本身不會去讀 .env，讀 .env 的是 Node.js。</p>
+<table><thead><tr><th>做法</th><th>寫法</th><th>說明</th></tr></thead><tbody>
+<tr><th scope="row">Node.js 內建</th><td><code>node --env-file=.env server.js</code></td><td>參數要寫在檔名前面。Node.js 20.6 以上才有，不用裝套件</td></tr>
+<tr><th scope="row">dotenv 套件</th><td><code>npm install dotenv</code>，程式第一行 <code>import "dotenv/config"</code></td><td>Node.js 還沒內建時的做法，舊教學和舊專案常見</td></tr>
+</tbody></table>
+<p>要讓 <code>npm run dev</code> 自動讀 .env，就把 package.json 的 dev 寫成 <code>node --watch --env-file=.env server.js</code>。<span class="fine">（<a href="https://nodejs.org/docs/latest-v24.x/api/cli.html#--env-filefile">Node.js CLI：--env-file</a>）</span></p>
 <p><mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">這一段你貼的原始輸出裡包含你的Windows使用者名稱、電腦名稱、大量本機資料夾路徑，還有前面警告區塊提到的那組API金鑰。這些都是只跟你這台電腦有關的個人資訊，不適合原封不動記進筆記或分享出去，下面只解釋「這個變數名稱通常代表什麼」，不重複你貼的實際內容。</mark></p>
 <p>a. <code>USERNAME</code>、<code>USERPROFILE</code>、<code>HOMEDRIVE</code>、<code>HOMEPATH</code>——目前登入的Windows使用者帳號名稱，以及這個使用者的家目錄路徑
 b. <code>COMPUTERNAME</code>、<code>USERDOMAIN</code>、<code>LOGONSERVER</code>——這台電腦在區域網路裡的名稱與登入驗證資訊
@@ -456,6 +808,78 @@ o. 其餘像<code>ALLUSERSPROFILE</code>、<code>ProgramFiles</code>、<code>Com
 </tr>
 </thead>
 <tbody>
+<tr><td>Express 5 的 app.listen 錯誤與 req.body 預設值</td><td><a href="https://expressjs.com/en/guide/migrating-5.html#applisten">Express 5 遷移指南</a></td><td>頁面沒有標示更新日期，2026-12-21 查證；Express 5.3.0 2026-12-21 查證；Express 5.3.0 實測</td></tr>
+<tr><td>app.use、express.json 的參數</td><td><a href="https://expressjs.com/en/5x/api/application/">Express 5 application</a>、<a href="https://expressjs.com/en/5x/api/express/">express</a>、<a href="https://expressjs.com/en/guide/using-middleware.html">Using middleware</a></td><td>2026-12-21 查證；Express 5.3.0 實測</td></tr>
+<tr><td>res.json 用 JSON.stringify</td><td><a href="https://expressjs.com/en/5x/api/response/">Express 5 response</a></td><td>頁面沒有標示更新日期，2026-12-21 查證；Express 5.3.0 實測</td></tr>
+<tr><td>fetch 的 response.json</td><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Response/json">MDN</a></td><td>更新 2025-08-19，2026-12-21 查證</td></tr>
+<tr><td>物件與字串放在 heap</td><td><a href="https://v8.dev/blog/pointer-compression">V8：Pointer Compression</a></td><td>2020-03-30 發布，2026-12-21 查證</td></tr>
+<tr><td>REST 的 resource</td><td><a href="https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm">Fielding 論文第 5 章</a></td><td>讀 §5.1、§5.2.1.1，2026-12-21 查證</td></tr>
+<tr><td>400 與 422</td><td><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a></td><td>2022-06，讀 §15.5.1、§15.5.21，2026-12-21 查證</td></tr>
+<tr><td>message framing</td><td><a href="https://www.rfc-editor.org/rfc/rfc9112">RFC 9112</a></td><td>2022-06，讀 §6.3，2026-12-21 查證；Node.js 24.14.0 實測</td></tr>
+<tr><td>import() 拿到 Promise、res.app、res 的繼承關係、字串佔用 heap</td><td>Node.js 24.14.0 與 Express 5.3.0 實際執行結果</td><td>2026-12-21 實測</td></tr>
+<tr><td>設定放環境變數</td><td><a href="https://12factor.net/config">The Twelve-Factor App</a></td><td>頁面標示 2017 更新，2026-12-21 查證</td></tr>
+<tr><td>Next.js 的 route.js 與 proxy.js</td><td><a href="https://nextjs.org/docs/app/api-reference/file-conventions/route">route.js</a>、<a href="https://nextjs.org/docs/app/api-reference/file-conventions/proxy">proxy.js</a></td><td>更新 2026-12-15、2026-12-01，2026-12-21 查證</td></tr>
+<tr><td>CommonJS 提示、name 沒標錯、--env-file</td><td>TypeScript 5.9.3 與 Node.js 24.14.0 實際執行結果</td><td>2026-12-21 實測</td></tr>
+<tr>
+<td>Node.js 的定義</td>
+<td><a href="https://nodejs.org/en/learn/getting-started/introduction-to-nodejs" target="_blank" rel="noopener">Introduction to Node.js</a></td>
+<td>2026-12-21</td>
+</tr>
+<tr>
+<td>process 常用屬性</td>
+<td><a href="https://nodejs.org/docs/latest-v24.x/api/process.html" target="_blank" rel="noopener">Node.js process</a></td>
+<td>v24 文件，2026-12-21</td>
+</tr>
+<tr>
+<td>npm init 的 -y</td>
+<td><a href="https://docs.npmjs.com/cli/v11/commands/npm-init" target="_blank" rel="noopener">npm init</a></td>
+<td>npm 11，2026-12-21</td>
+</tr>
+<tr>
+<td>package.json 欄位</td>
+<td><a href="https://docs.npmjs.com/cli/v11/configuring-npm/package-json" target="_blank" rel="noopener">package.json</a></td>
+<td>npm 11，2026-12-21</td>
+</tr>
+<tr>
+<td>scripts 與 npm run</td>
+<td><a href="https://docs.npmjs.com/cli/v11/commands/npm-run" target="_blank" rel="noopener">npm run</a>、<a href="https://docs.npmjs.com/cli/v11/commands/npm-start" target="_blank" rel="noopener">npm start</a></td>
+<td>npm 11，2026-12-21</td>
+</tr>
+<tr>
+<td>nodemon 與入口檔</td>
+<td><a href="https://github.com/remy/nodemon#readme" target="_blank" rel="noopener">nodemon README</a></td>
+<td>2026-12-21；另用 3.1.6 實測</td>
+</tr>
+<tr>
+<td>生產環境略過 devDependencies</td>
+<td><a href="https://docs.npmjs.com/cli/v11/commands/npm-ci#omit" target="_blank" rel="noopener">npm ci：omit</a></td>
+<td>npm CLI 11，查證 2026-12-21</td>
+</tr>
+<tr>
+<td>node --watch</td>
+<td><a href="https://nodejs.org/docs/latest-v24.x/api/cli.html#--watch" target="_blank" rel="noopener">Node.js CLI</a></td>
+<td>v24 文件，2026-12-21</td>
+</tr>
+<tr>
+<td>next dev、next start</td>
+<td><a href="https://nextjs.org/docs/app/api-reference/cli/next" target="_blank" rel="noopener">Next.js CLI</a></td>
+<td>2026-12-21</td>
+</tr>
+<tr>
+<td>安裝 Express</td>
+<td><a href="https://expressjs.com/en/starter/installing.html" target="_blank" rel="noopener">Express Installing</a></td>
+<td>2026-12-21；另在空資料夾實測</td>
+</tr>
+<tr>
+<td>image 與 container</td>
+<td><a href="https://docs.docker.com/get-started/docker-overview/" target="_blank" rel="noopener">Docker overview</a></td>
+<td>2026-12-21</td>
+</tr>
+<tr>
+<td>Vercel 何時使用 Dockerfile</td>
+<td><a href="https://vercel.com/kb/guide/does-vercel-support-docker-deployments" target="_blank" rel="noopener">Running Docker on Vercel</a></td>
+<td>2026-07-01 發布</td>
+</tr>
 <tr>
 <td>本機 Node.js REPL 實測輸出</td>
 <td>使用者電腦，Node.js v24.14.0，Windows x64</td>
@@ -481,6 +905,13 @@ o. 其餘像<code>ALLUSERSPROFILE</code>、<code>ProgramFiles</code>、<code>Com
 <td>https://www.iana.org/time-zones</td>
 <td>查證日 2026-08-06</td>
 </tr>
+<tr><td>Express Routing（Route methods、express.Router）</td><td>https://expressjs.com/en/guide/routing.html</td><td>Express 5.x 文件，2026-12-22 查證</td></tr>
+<tr><td>expressjs/cors README（安裝、app.use(cors())、origin 設定）</td><td>https://github.com/expressjs/cors</td><td>master 分支 README，頁面沒有標版本，2026-12-22 查證</td></tr>
+<tr><td>MDN CORS（以 HTTP 標頭運作）</td><td>https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS</td><td>2026-12-23 查證</td></tr>
+<tr><td>Next.js route.js 的 CORS 段落</td><td>https://nextjs.org/docs/app/api-reference/file-conventions/route#cors</td><td>頁面 lastUpdated 2026-12-15，2026-12-23 查證</td></tr>
+<tr><td>FastAPI CORS（CORSMiddleware 內建）</td><td>https://fastapi.tiangolo.com/tutorial/cors/</td><td>頁面沒有標版本，2026-12-23 查證</td></tr>
+<tr><td>django-cors-headers README</td><td>https://github.com/adamchainz/django-cors-headers</td><td>支援 Django 5.2 到 6.1，2026-12-23 查證</td></tr>
+<tr><td>body-parser json()（只看 Content-Type 符合 type 的請求、v2 起未解析時 req.body 是 undefined）</td><td>https://github.com/expressjs/body-parser#bodyparserjsonoptions</td><td>body-parser 2.4.0（本機 node_modules README），2026-12-23 查證</td></tr>
 </tbody>
 </table>
 <footer>由 Gemini 對話自動整理 · 更新於 2026-08-06</footer>

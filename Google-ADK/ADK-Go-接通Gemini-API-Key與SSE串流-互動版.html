@@ -12,14 +12,19 @@
   h1 { font-size: 1.8em; margin: 0 0 12px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; }
   .flow { width: 100%; height: auto; margin: 8px 0 4px; }
-  .flow .box rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; transition: stroke .25s, stroke-width .25s; }
-  .flow .box text { fill: var(--ink); font-size: 13px; }
-  .flow .box.on rect { stroke: var(--juice-coral); stroke-width: 3.5; }
-  .flow .arrow { stroke: var(--sub); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
-  .flow .dash { stroke: var(--juice-berry); stroke-dasharray: 5 4; stroke-width: 1.4; fill: none; }
-  .flow .cap { fill: var(--sub); font-size: 11px; }
+  /* var() 的第二個值是備用色：共用 CSS 沒載入時，SVG 才不會用預設的黑色填滿 */
+  .flow .box rect { fill: var(--card, oklch(0.98 0.01 240)); stroke: var(--line, oklch(0.70 0.03 240)); stroke-width: 1.5; transition: stroke .25s, stroke-width .25s; }
+  .flow .box text { fill: var(--ink, oklch(0.28 0.03 250)); font-size: 14px; }
+  .flow .box .role { fill: var(--sub, oklch(0.45 0.03 250)); font-size: 12px; }
+  .flow .box.adk rect { stroke: var(--juice-berry, oklch(0.750 0.149 14)); stroke-dasharray: 6 3; }
+  .flow .box.on rect { stroke: var(--juice-coral, oklch(0.688 0.197 30)); stroke-width: 3.5; stroke-dasharray: none; }
+  .flow .arrow { stroke: var(--sub, oklch(0.45 0.03 250)); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+  .flow .both { marker-start: url(#ah); }
+  .flow .dash { stroke: var(--juice-berry, oklch(0.750 0.149 14)); stroke-dasharray: 5 4; stroke-width: 1.4; fill: none; }
+  .flow .cap { fill: var(--sub, oklch(0.45 0.03 250)); font-size: 12px; }
+  .flow .lane { fill: var(--ink, oklch(0.28 0.03 250)); font-size: 15px; font-weight: 700; }
   .step-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
-  .step-bar button { border: 1.5px solid var(--juice-coral); background: var(--card); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .step-bar button { border: 1.5px solid var(--juice-coral, oklch(0.688 0.197 30)); background: var(--card, oklch(0.98 0.01 240)); color: var(--ink, oklch(0.28 0.03 250)); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
   .quiz details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--card); }
   .quiz summary { cursor: pointer; font-weight: 600; }
   pre { background: oklch(0.25 0.02 250); color: oklch(0.95 0.01 250); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
@@ -29,9 +34,10 @@
 <div class="container">
 
 <h1>ADK Go 接通 Gemini：API Key 與 SSE 串流</h1>
-<p class="fine">DevFest Taipei 2026 Workshop，Lab 1（branch <code>Lab-1</code>）｜本篇重點 a–f，共 6 個｜更新 2026-12-13</p>
+<p class="fine">DevFest Taipei 2026 Workshop，Lab 1（branch <code>Lab-1</code>）｜本篇重點 a–f，共 6 個｜更新 2026-12-21</p>
 
 <div class="pills">
+  <span class="pill term" tabindex="0" data-def="Google 開源的 agent 程式框架，有 Python、TypeScript、Go、Java、Kotlin 版本。它負責執行迴圈、對話紀錄、工具與多 agent 分工，底下再去呼叫模型的 API。它不是命令列工具。" data-link="https://adk.dev/get-started/about/" data-link-text="ADK Technical Overview">ADK, Agent Development Kit（agent 開發框架）</span>
   <span class="pill term" tabindex="0" data-def="ADK 把每一段模型輸出包成 session.Event。開啟 StreamingModeSSE 後，模型的回覆會拆成多個 Partial 事件陸續送出，最後再送一筆完整事件收尾。">SSE streaming（SSE 串流）</span>
   <span class="pill term" tabindex="0" data-def="session.Event 上的布林欄位。true 表示這筆 Text 是片段，要接在前一段後面；false 表示這是完整回覆，用來覆寫並收尾。">ev.Partial（片段旗標）</span>
   <span class="pill term" tabindex="0" data-def="genai.ClientConfig 的 Backend 欄位。BackendGeminiAPI 走 Gemini Developer API 並用 APIKey；BackendVertexAI 走 Vertex AI 並用 ADC。">Backend（連線後端）</span>
@@ -41,23 +47,85 @@
   <span class="pill">GOOGLE_CLOUD_PROJECT 有值就走 ADC</span>
 </div>
 
-<p><b>遇到的問題</b>：Workshop 講者偏好用 ADC（Vertex AI），但這次大家要一起換 API，所以 Lab 1 改用 API Key 連 Gemini，並用串流的方式把回覆一段一段印出來。這篇要回答三件事：程式怎麼決定走 API Key、串流事件從哪裡來、要改哪些設定。</p>
+<p><b>先用一句話分清楚</b>：Gemini App 是做好的產品，打開就能用。Google ADK 是開源的開發框架，工程師用它寫程式，做出自己的 agent。</p>
+<table>
+<thead><tr><th>比較</th><th>Gemini App</th><th>Google ADK</th></tr></thead>
+<tbody>
+<tr><td>它是什麼</td><td>給一般使用者的現成產品</td><td>給工程師的開發框架，有 Python、TypeScript、Go、Java、Kotlin 版本</td></tr>
+<tr><td>怎麼用</td><td>打開網頁或 App 直接對話</td><td>寫程式組出 agent，例如 goost</td></tr>
+<tr><td>工具與規則誰決定</td><td>Google 決定，例如 Deep Research</td><td>寫程式的人決定</td></tr>
+</tbody>
+</table>
+<p>沒有查到官方資料說 ADK 是把 Gemini App 的設計開源出來。Google 說的是：ADK 和 Agentspace、Google Customer Engagement Suite 裡的 agent 用同一套框架，那篇公告沒有提到 Gemini App。<span class="fine">（<a href="https://developers.googleblog.com/en/agent-development-kit-easy-to-build-multi-agent-applications/" target="_blank" rel="noopener">Google Developers Blog，2025-04-09</a>）</span></p>
 
-<h2>a. 主軸圖：一則訊息從輸入到逐字印出</h2>
+<p><b>遇到的問題</b>：教材建議優先用 ADC 連 Vertex AI，沒有設定時才改用 API Key。API Key 不需要 GCP 專案，教材把它列為 Workshop 快速上手的方式，所以這次 Lab 1 用 API Key 連 Gemini，並用串流的方式把回覆一段一段印出來。這篇要回答三件事：程式怎麼決定走 API Key、串流事件從哪裡來、要改哪些設定。</p>
+
+<h2>a. 主軸圖：先組好零件，再處理每一則訊息</h2>
 <p class="bridge">先看整條路徑，後面每一節都會指回這張圖的某一格。按「下一步」會依序框出每一格。</p>
-<div class="step-bar"><button id="prev">上一步</button><button id="next">下一步</button><span id="stepText" class="juice-red"></span></div>
-<svg class="flow" viewBox="0 0 1000 300" role="img" aria-label="ADK Go 串流流程圖">
-  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
-  <g class="box" data-step="0"><rect x="10" y="40" width="150" height="56" rx="8"/><text x="85" y="64" text-anchor="middle">.env</text><text x="85" y="84" text-anchor="middle">GEMINI_API_KEY</text></g>
-  <g class="box" data-step="1"><rect x="200" y="40" width="170" height="56" rx="8"/><text x="285" y="64" text-anchor="middle">gemini.go</text><text x="285" y="84" text-anchor="middle">resolveGeminiConfig</text></g>
-  <g class="box" data-step="2"><rect x="410" y="40" width="170" height="56" rx="8"/><text x="495" y="64" text-anchor="middle">agent.go</text><text x="495" y="84" text-anchor="middle">llmagent + runner</text></g>
-  <g class="box" data-step="3"><rect x="620" y="40" width="170" height="56" rx="8"/><text x="705" y="64" text-anchor="middle">Send()</text><text x="705" y="84" text-anchor="middle">StreamingModeSSE</text></g>
-  <g class="box" data-step="4"><rect x="830" y="40" width="160" height="56" rx="8"/><text x="910" y="64" text-anchor="middle">transcript</text><text x="910" y="84" text-anchor="middle">Partial 接上、完整覆寫</text></g>
-  <path class="arrow" d="M160,68 L198,68"/><path class="arrow" d="M370,68 L408,68"/><path class="arrow" d="M580,68 L618,68"/><path class="arrow" d="M790,68 L828,68"/>
-  <path class="dash" d="M285,96 C285,170 285,170 285,200"/><text class="cap" x="285" y="220" text-anchor="middle">Project 空 → BackendGeminiAPI</text>
-  <path class="dash" d="M705,96 C705,170 705,170 705,200"/><text class="cap" x="705" y="220" text-anchor="middle">for ev := range r.Run(...)</text>
-  <path class="dash" d="M910,96 C910,170 910,170 910,200"/><text class="cap" x="910" y="220" text-anchor="middle">ev.Partial 決定接或蓋</text>
+<div class="step-bar"><button id="prev">上一步</button><button id="next">下一步</button><span id="stepText" class="juice-red">第 1 格：.env 提供金鑰</span></div>
+<svg class="flow" viewBox="0 0 1000 440" role="img" aria-label="上排是準備階段，下排是每則訊息的執行迴圈">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <text class="lane" x="10" y="22">準備階段：把零件組好，之後重複使用</text>
+  <g class="box on" data-step="0"><rect x="10" y="40" width="160" height="60" rx="8"/><text x="90" y="66" text-anchor="middle">1　.env</text><text class="role" x="90" y="86" text-anchor="middle">GEMINI_API_KEY</text></g>
+  <g class="box" data-step="1"><rect x="250" y="40" width="190" height="60" rx="8"/><text x="345" y="66" text-anchor="middle">2　gemini.go</text><text class="role" x="345" y="86" text-anchor="middle">Project 空 → 走 API Key</text></g>
+  <g class="box" data-step="2"><rect x="560" y="40" width="200" height="60" rx="8"/><text x="660" y="66" text-anchor="middle">3　agent.go</text><text class="role" x="660" y="86" text-anchor="middle">建立 agent、session、runner</text></g>
+  <path class="arrow" d="M170,70 L248,70"/><path class="arrow" d="M440,70 L558,70"/><text class="cap" x="499" y="60" text-anchor="middle">交出模型 llm</text>
+  <path class="dash" d="M600,100 L480,198"/><path class="dash" d="M670,100 L670,198"/><text class="cap" x="682" y="138">虛線：第 3 格建立出下排的 ADK 零件</text>
+  <text class="lane" x="10" y="180">執行階段：每送一則訊息走一次</text>
+  <g class="box" data-step="3"><rect x="10" y="200" width="130" height="60" rx="8"/><text x="75" y="226" text-anchor="middle">使用者訊息</text><text class="role" x="75" y="246" text-anchor="middle">prompt</text></g>
+  <g class="box" data-step="4"><rect x="190" y="200" width="160" height="60" rx="8"/><text x="270" y="226" text-anchor="middle">4　Send()</text><text class="role" x="270" y="246" text-anchor="middle">StreamingModeSSE</text></g>
+  <g class="box adk" data-step="5"><rect x="400" y="200" width="140" height="60" rx="8"/><text x="470" y="226" text-anchor="middle">Runner</text><text class="role" x="470" y="246" text-anchor="middle">驅動迴圈</text></g>
+  <g class="box adk" data-step="7"><rect x="590" y="200" width="170" height="60" rx="8"/><text x="675" y="226" text-anchor="middle">LlmAgent</text><text class="role" x="675" y="246" text-anchor="middle">模型＋指令＋工具</text></g>
+  <g class="box" data-step="8"><rect x="820" y="200" width="170" height="60" rx="8"/><text x="905" y="226" text-anchor="middle">Gemini Model</text><text class="role" x="905" y="246" text-anchor="middle">遠端 API</text></g>
+  <g class="box" data-step="10"><rect x="10" y="340" width="130" height="60" rx="8"/><text x="75" y="366" text-anchor="middle">5　transcript</text><text class="role" x="75" y="386" text-anchor="middle">接上或覆寫</text></g>
+  <g class="box adk" data-step="9"><rect x="190" y="340" width="160" height="60" rx="8"/><text x="270" y="366" text-anchor="middle">Event 串流</text><text class="role" x="270" y="386" text-anchor="middle">ev.Partial</text></g>
+  <g class="box adk" data-step="6"><rect x="400" y="340" width="140" height="60" rx="8"/><text x="470" y="366" text-anchor="middle">Session</text><text class="role" x="470" y="386" text-anchor="middle">保存對話紀錄</text></g>
+  <path class="arrow" d="M140,230 L188,230"/><path class="arrow" d="M350,230 L398,230"/>
+  <path class="arrow both" d="M542,230 L588,230"/><path class="arrow both" d="M762,230 L818,230"/>
+  <path class="arrow both" d="M490,262 L490,338"/>
+  <path class="arrow" d="M430,260 L430,300 L270,300 L270,338"/><path class="arrow" d="M190,370 L142,370"/>
+  <text class="cap" x="590" y="362">數字格：goost 的程式碼</text><text class="cap" x="590" y="384">虛線框：ADK 提供的零件</text>
 </svg>
+
+<h3 id="two-diagrams">這張圖和教材的圖差在哪裡</h3>
+<p><b>遇到的問題</b>：教材「ADK Go 的最小執行迴圈」只有 Runner、Session、LlmAgent、Gemini Model、Event 這幾格，看起來和 <code>.env</code>、<code>gemini.go</code> 這些檔案是兩回事。其實它們描述同一個程式，只是角度不同，所以上圖把兩者畫在一起。</p>
+<table>
+<thead><tr><th>比較</th><th>編號 1–5 的格子</th><th>教材的格子（虛線框與 Gemini Model）</th></tr></thead>
+<tbody>
+<tr><td>畫的是什麼</td><td>goost 的程式碼放在哪個檔案、哪個函式</td><td>程式執行時，哪些零件在互相傳資料</td></tr>
+<tr><td>回答的問題</td><td>要改功能時，該打開哪個檔案</td><td>送出一則訊息後，誰把資料交給誰</td></tr>
+<tr><td>換一個專案還成立嗎</td><td>不成立，檔名是 goost 自己取的</td><td>成立，這些是 ADK 共通的零件</td></tr>
+<tr><td>兩者怎麼接上</td><td>第 3 格 agent.go 建立零件，第 4 格 Send() 啟動零件</td><td>Runner 收到訊息後開始跑迴圈，把 Event 交回第 4 格</td></tr>
+</tbody>
+</table>
+<p><b>編號順序是程式碼走向嗎</b>：大致是，但要分成兩段看。1 到 3 是準備階段，程式把零件組好一次。4 到 5 是執行階段，每送一則訊息就走一次。TUI 在送出第一則訊息時才做準備階段，做完就存起來重複使用。<span class="fine">（<code>internal/presentation/tui/model.go</code> 的 <code>ensure()</code>）</span></p>
+<p>記憶提示：1 到 3 是組裝咖啡機，4 到 5 是每次按下按鈕煮一杯。Runner、Session、LlmAgent 是咖啡機裡面的零件。</p>
+
+<h3 id="adk-vs-api">ADK 和直接串 Gemini API 差在哪裡</h3>
+<p><b>遇到的問題</b>：goost 在終端機裡執行，所以很容易以為「ADK 就是把模型包進命令列工具」。這一段要分清楚：圖中哪幾格是 Gemini API，哪幾格是 ADK，哪一格才是命令列工具。</p>
+<table>
+<thead><tr><th>層次</th><th>它是什麼</th><th>在 goost 的哪裡</th></tr></thead>
+<tbody>
+<tr><td>命令列工具（圖中第 5 格）</td><td>使用者看到的介面。負責讀取輸入、印出回覆。</td><td>internal/presentation/cli、internal/presentation/tui（用 bubbletea 畫畫面，沒有 import ADK）</td></tr>
+<tr><td>ADK（圖中虛線框，由第 3、4 格使用）</td><td>寫 agent 用的程式框架。負責執行迴圈、對話紀錄、工具、子代理。</td><td>internal/infrastructure/adk</td></tr>
+<tr><td>Gemini API（圖中 Gemini Model 那一格）</td><td>模型的遠端服務。收到內容，回傳文字或「我想呼叫某個函式」。</td><td>internal/infrastructure/gemini（genai SDK 的連線設定）</td></tr>
+</tbody>
+</table>
+<p>證據在 <code>main.go</code>：同一個 ADK agent 可以接三種介面，分別是 TUI、<code>-p</code> 單次指令、<code>--web</code> 網頁。命令列只是其中一種外殼，換掉它，ADK 的部分不用改。</p>
+<table>
+<thead><tr><th>要做的事</th><th>直接串 Gemini API</th><th>用 ADK（goost 的寫法）</th></tr></thead>
+<tbody>
+<tr><td>執行工具</td><td>模型只提出要呼叫哪個函式。自己的程式要執行函式，再把結果送回模型。</td><td>把工具放進 llmagent.Config 的 Tools，runner.Run 負責跑「模型 → 工具 → 模型」的迴圈</td></tr>
+<tr><td>對話紀錄</td><td>自己每次重送歷史，或用 Interactions API 的 previous_interaction_id 讓伺服器接續</td><td>session.InMemoryService() 建立 session，Runner 把每則訊息與事件存進去</td></tr>
+<tr><td>多個 agent 分工</td><td>自己寫程式決定誰先做、結果傳給誰</td><td>SubAgents，以及 loopagent、parallelagent、sequentialagent</td></tr>
+<tr><td>接 MCP</td><td>這次沒有查 Gemini API 的作法</td><td>mcptoolset 套件</td></tr>
+<tr><td>換模型</td><td>程式綁定 Gemini 的請求格式</td><td>agent 只認 model.LLM 介面；官方說 ADK 不綁定模型，但優先針對 Gemini 調校</td></tr>
+</tbody>
+</table>
+<p>ADK 沒有取代 Gemini API。<code>gemini.go</code> 用 <code>adkgemini.NewModel</code> 建立模型，ADK 底下還是透過 genai SDK 呼叫 Gemini API。</p>
+<p>記憶提示：Gemini API 是引擎，ADK 是底盤與傳動系統，goost 的命令列介面是駕駛座。</p>
+<p>容易混淆的一點：ADK 自己也附命令列工具，例如 <code>adk run</code> 和 <code>adk web</code>。它們用來執行與除錯 agent，是附屬工具，不是 ADK 的本體。</p>
+<p class="fine">（出處：<a href="https://adk.dev/get-started/about/" target="_blank" rel="noopener">ADK Technical Overview</a>、<a href="https://adk.dev/runtime/event-loop/" target="_blank" rel="noopener">Runtime Event Loop</a>、<a href="https://ai.google.dev/gemini-api/docs/function-calling" target="_blank" rel="noopener">Gemini function calling</a>；goost main branch，commit 96f6438）</p>
 
 <h2>b. 怎麼決定走 API Key（圖中第 2 格）</h2>
 <p class="bridge">圖中第 1 格的 <code>.env</code> 只放了金鑰。第 2 格的 <code>resolveGeminiConfig</code> 依下面的順序決定 Backend。</p>
@@ -72,7 +140,20 @@
 <p>所以要走 API Key，<code>GOOGLE_CLOUD_PROJECT</code> 一定要是空的。專案的 dotenv 只在系統環境變數「不存在」時才套用 <code>.env</code> 的值，所以系統層級若設了 <code>GOOGLE_CLOUD_PROJECT</code>，就算 <code>.env</code> 留空，程式還是會走 ADC。<span class="fine">（<code>internal/infrastructure/dotenv/dotenv.go</code> 第 62 行的 <code>os.LookupEnv</code> 判斷）</span></p>
 
 <h2>c. ADC 與 API Key 怎麼選</h2>
-<p class="bridge">上一節說程式預設先選 ADC。講者偏好 ADC 的原因，在教材的比較表裡。</p>
+<p class="bridge">上一節說程式預設先選 ADC。這一節先認清 ADC 要連去哪裡，再看兩種憑證怎麼選。</p>
+<p id="vertex-ai"><b>Vertex AI 是什麼</b>：Vertex AI 是 Google Cloud 上給企業用的 AI 平台。同一個 Gemini 模型有兩個入口：一個是 Gemini Developer API，另一個是 Vertex AI。Google 建議多數開發者用 Gemini Developer API，需要企業級控管時才用雲端平台那一個。</p>
+<p>Google 的文件現在把這個平台寫成 Gemini platform 或 Agent Platform。這次查的頁面沒有明確寫「Vertex AI 已改名」，但舊的 Vertex AI 網址打開後就是 Gemini platform 的內容。教材與 genai SDK 的 <code>BackendVertexAI</code> 仍用舊名。</p>
+<p><b>三個名詞不在同一層</b>，不能互相比好壞：</p>
+<table>
+<thead><tr><th>名詞</th><th>它回答的問題</th><th>同一層的另一個選項</th></tr></thead>
+<tbody>
+<tr><td>ADK</td><td>agent 的程式怎麼寫</td><td>不用框架，自己寫程式呼叫 API</td></tr>
+<tr><td>Vertex AI</td><td>連到 Gemini 的哪一個入口</td><td>Gemini Developer API</td></tr>
+<tr><td>API Key</td><td>怎麼證明有權限呼叫</td><td>ADC</td></tr>
+</tbody>
+</table>
+<p>所以 ADK 和 API Key 可以同時用，goost 的 Lab 1 就是「ADK ＋ Gemini Developer API ＋ API Key」。記憶提示：ADK 的 K 是 Kit（工具組），ADC 的 C 是 Credentials（憑證）。</p>
+<p>雲端平台其實也收 API Key，Google 建議測試用 API Key、正式環境用 ADC。goost 的程式只替 Vertex AI 寫了 ADC 這條路。</p>
 <table>
 <thead><tr><th>比較面向</th><th>API Key</th><th>ADC（Vertex AI）</th></tr></thead>
 <tbody>
@@ -128,7 +209,8 @@ for ev, err := range a.runner.Run(ctx, a.userID, a.sessionID, msg, runCfg) {
 <div class="quiz">
 <details><summary>Q1. .env 裡同時填了 GOOGLE_CLOUD_PROJECT 和 GEMINI_API_KEY，程式走哪一條？</summary><p>走 ADC（Vertex AI）。resolveGeminiConfig 先檢查 Project，有值就直接回傳 BackendVertexAI，不會看 APIKey。</p></details>
 <details><summary>Q2. 是非題：ev.Partial 為 false 的事件，Text 一定是空字串。</summary><p>錯。false 表示這是完整回覆，Text 是整段文字；transcript 用它覆寫先前接起來的片段。</p></details>
-<details><summary>Q3. 為什麼使用者看不到模型的思考內容？</summary><p>toEvent 走訪 Content.Parts 時，遇到 part.Thought 為 true 就 continue 跳過。</p></details>
+<details><summary>Q3. 是非題：goost 改成網頁介面後，就不能再用 ADK。</summary><p>錯。goost 的 --web 就是網頁介面，用的是同一個 ADK agent。命令列只是外殼。</p></details>
+<details><summary>Q4. 為什麼使用者看不到模型的思考內容？</summary><p>toEvent 走訪 Content.Parts 時，遇到 part.Thought 為 true 就 continue 跳過。</p></details>
 </div>
 
 <h2>資料來源（含查證時間）</h2>
@@ -138,7 +220,13 @@ for ev, err := range a.runner.Run(ctx, a.userID, a.sessionID, msg, runCfg) {
 <tr><td>Lab 1 教材</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/docs/01-gemini-adk.md" target="_blank" rel="noopener">docs/01-gemini-adk.md</a></td><td class="fine">branch Lab-1，commit e390cb9；讀取 2026-12-13</td></tr>
 <tr><td>串流程式</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/internal/infrastructure/adk/agent.go" target="_blank" rel="noopener">internal/infrastructure/adk/agent.go</a></td><td class="fine">commit e390cb9；讀取 2026-12-13</td></tr>
 <tr><td>Backend 選擇</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/e390cb93d1bcc1142acb74c7dbb1b7443005adaf/internal/infrastructure/gemini/gemini.go" target="_blank" rel="noopener">internal/infrastructure/gemini/gemini.go</a></td><td class="fine">commit e390cb9；讀取 2026-12-13</td></tr>
-<tr><td>ADC 說明</td><td><a href="https://cloud.google.com/docs/authentication/application-default-credentials" target="_blank" rel="noopener">Google Cloud ADC</a></td><td class="fine">教材引用的官方連結；本篇未另外逐字查證</td></tr>
+<tr><td>ADK 的定義、CLI 與 Dev UI</td><td><a href="https://adk.dev/get-started/about/" target="_blank" rel="noopener">adk.dev Technical Overview</a>、<a href="https://adk.dev/runtime/" target="_blank" rel="noopener">Agent Runtime</a></td><td class="fine">頁面未標更新日期；查證 2026-12-21</td></tr>
+<tr><td>ADK 與哪些 Google 產品用同一套框架</td><td><a href="https://developers.googleblog.com/en/agent-development-kit-easy-to-build-multi-agent-applications/" target="_blank" rel="noopener">Google Developers Blog：Agent Development Kit</a></td><td class="fine">2025-04-09；查證 2026-12-21</td></tr>
+<tr><td>Gemini App 的 Deep Research</td><td><a href="https://support.google.com/gemini/answer/15719111?hl=en" target="_blank" rel="noopener">Gemini Apps 說明</a></td><td class="fine">頁面未標更新日期；查證 2026-12-21</td></tr>
+<tr><td>Runner 與 Session</td><td><a href="https://adk.dev/runtime/event-loop/" target="_blank" rel="noopener">Runtime Event Loop</a></td><td class="fine">頁面未標更新日期；查證 2026-12-21</td></tr>
+<tr><td>直接串 API 時由誰執行函式</td><td><a href="https://ai.google.dev/gemini-api/docs/function-calling" target="_blank" rel="noopener">Gemini function calling</a></td><td class="fine">頁面未標更新日期；查證 2026-12-21，對話紀錄的部分只讀到摘要，未逐字核對</td></tr>
+<tr><td>goost 的分層與介面</td><td><a href="https://github.com/neokn/google-devfest-taipei-2026/blob/96f6438adf9dd92c86372b7e2d489941fac53eab/cmd/goost/main.go" target="_blank" rel="noopener">cmd/goost/main.go</a></td><td class="fine">branch main，commit 96f6438；讀取 2026-12-21</td></tr>
+<tr><td>兩個 Gemini 入口怎麼選</td><td><a href="https://ai.google.dev/gemini-api/docs/migrate-to-cloud" target="_blank" rel="noopener">Gemini Developer API 與雲端平台比較</a></td><td class="fine">頁面未標更新日期；查證 2026-12-21</td></tr><tr><td>雲端平台的定義與名稱</td><td><a href="https://docs.cloud.google.com/gemini-enterprise-agent-platform" target="_blank" rel="noopener">Gemini platform 文件首頁</a></td><td class="fine">頁面未標更新日期，也沒有寫明改名；查證 2026-12-21</td></tr><tr><td>雲端平台收 API Key 與 ADC</td><td><a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys" target="_blank" rel="noopener">API keys 說明</a></td><td class="fine">查證 2026-12-21</td></tr><tr><td>ADC 說明</td><td><a href="https://cloud.google.com/docs/authentication/application-default-credentials" target="_blank" rel="noopener">Google Cloud ADC</a></td><td class="fine">教材引用的官方連結；本篇未另外逐字查證</td></tr>
 <tr><td>Go toolchain 自動切換</td><td><a href="https://go.dev/doc/toolchain" target="_blank" rel="noopener">go.dev/doc/toolchain</a></td><td class="fine">頁面未標更新日期；查證 2026-12-13</td></tr>
 </tbody>
 </table>
@@ -146,18 +234,30 @@ for ev, err := range a.runner.Run(ctx, a.userID, a.sessionID, msg, runCfg) {
 </div>
 <script>
 /**
- * 主軸圖的逐步框選：依序把流程圖的第 0～4 格加上 .on 外框。
+ * 主軸圖的逐步框選：依照 data-step 的順序，把流程圖的每一格加上 .on 外框。
  * @returns {void} 無回傳值，直接改 DOM
  */
 (function () {
-  const boxes = Array.from(document.querySelectorAll('.flow .box')); // 取出流程圖的 5 個方框
-  const labels = ['第 1 格：.env 提供金鑰', '第 2 格：決定 Backend', '第 3 格：組 agent 與 runner', '第 4 格：SSE 串流產生事件', '第 5 格：片段接上、完整覆寫']; // 每一步的說明文字
+  const boxes = Array.from(document.querySelectorAll('.flow .box')); // 取出流程圖的所有方框
+  const labels = [
+    '第 1 格：.env 提供金鑰',                         // data-step 0
+    '第 2 格：gemini.go 決定走 API Key，建立模型',      // data-step 1
+    '第 3 格：agent.go 建立 agent、session、runner',   // data-step 2
+    '使用者送出一則訊息',                              // data-step 3
+    '第 4 格：Send() 用串流模式呼叫 Runner',           // data-step 4
+    'Runner 開始驅動迴圈',                            // data-step 5
+    'Runner 把訊息存進 Session',                      // data-step 6
+    'Runner 把工作交給 LlmAgent',                     // data-step 7
+    'LlmAgent 呼叫 Gemini，模型一段一段回傳',          // data-step 8
+    'Runner 把回傳內容包成 Event 交回 Send()',         // data-step 9
+    '第 5 格：transcript 接上片段，最後用完整回覆覆寫'    // data-step 10
+  ]; // 每一步的說明文字，順序要和 data-step 一致
   const text = document.getElementById('stepText'); // 顯示目前步驟說明的 span
   let i = 0; // 目前框選的是第幾格（從 0 開始）
 
   /**
    * 把第 n 格標成 .on，其他格移除 .on，並更新說明文字。
-   * @param {number} n 要框選的方框索引（0～4）
+   * @param {number} n 要框選的 data-step 編號（0～10）
    * @returns {void}
    */
   function show(n) {

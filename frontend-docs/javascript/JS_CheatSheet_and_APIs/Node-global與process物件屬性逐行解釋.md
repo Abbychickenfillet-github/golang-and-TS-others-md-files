@@ -15,6 +15,16 @@ updated: 2026-08-06
 
 # Node.js global與process物件屬性逐行解釋
 
+> [!important] 怎麼建立 Node.js 後端
+> **`npm init -y` 只會產生 `package.json`**，它不會安裝 Node.js，也不會安裝 Express。
+> 1. 電腦先裝好 Node.js，`npm` 會一起裝好。
+> 2. `npm init -y`：產生 `package.json`。
+> 3. `npm install express`：安裝 Express。
+> 4. 自己寫 `server.js`。
+> 5. `node server.js`：啟動後端。
+>
+> 完整說明見 [[Node-global與process物件屬性逐行解釋-互動版]]。
+
 > [!info]- 📍 這篇是什麼
 > 這是你在PowerShell打`node`進REPL、依序打`window`、`document`、`global`、`process`之後，針對輸出結果逐行做的解釋筆記，直接驗證[[01-引擎-Engine-到底是什麼]]裡(c-7)(c-8)講的內容：`window`、`document`丟`ReferenceError`，證明V8本身不知道瀏覽器的東西；`global`跟`process`能正常列出一大包內容，證明這些是Node.js這個Host環境自己加上去的API。
 >
@@ -478,7 +488,7 @@ updated: 2026-08-06
 >   Symbol(kCapture): false
 > }
 
-## (a) `global`物件底下的屬性，共14個
+## (a) `global`物件底下的屬性，共15個
 
 `global`是Node.js提供的全域物件，角色類似瀏覽器裡的`window`，但內容完全不同——這裡列的每一個，都是Node.js（Host環境）自己加上去的，不是V8語言本身的東西：
 
@@ -500,7 +510,7 @@ updated: 2026-08-06
 14. `crypto`——加密相關的API，可以產生亂數、做雜湊運算等
 15. `navigator`——Node.js也加了一個簡化版的`navigator`物件（主要給跨環境套件判斷用），跟瀏覽器的`navigator`不是同一個東西，功能少很多
 
-<mark style="background: #ADCCFFA6;">這14個全部是Node.js（Host環境）自己加的，V8本身不認得任何一個，這也是為什麼(c-7)講「純V8（`d8`）連`process`都不存在」——因為`global`底下這些東西也是Node.js加的，純V8同樣不會有。</mark>
+<mark style="background: #ADCCFFA6;">這15個全部是Node.js（Host環境）自己加的，V8本身不認得任何一個，這也是為什麼(c-7)講「純V8（`d8`）連`process`都不存在」——因為`global`底下這些東西也是Node.js加的，純V8同樣不會有。</mark>
 
 ## (b) `process`物件的頂層屬性，共70個
 

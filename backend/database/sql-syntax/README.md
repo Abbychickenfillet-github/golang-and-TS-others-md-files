@@ -21,6 +21,8 @@ tags: [SQL, 語法, 入口]
 - `[[sql-syntax-tree]]` — SQL 語法樹／結構
 - `[[sql-if-else-explanation]]` — IF / CASE 條件式
 - `[[HeidiSQL-匯出與ALTER-TABLE語法]]`（.html + .md）— 匯出與 ALTER TABLE
+- [SQL 怎麼切單字：token 與空白](SQL怎麼切單字-token與空白-PRIMARY-KEY與AUTO_INCREMENT-互動版.html) — PRIMARY KEY 與 AUTO_INCREMENT 之間為什麼一個空格就夠
+- [資料庫建立面試回答](資料庫建立-面試回答-欄位型別與為何用SQL和ORM-互動版.html) — 每個欄位為何選這個型別、為何用 SQL、為何用 ORM、VARCHAR 長度怎麼訂
 - `錯誤訂正/` — 寫錯紀錄（如「還是寫錯 JOIN 語法」）
 
 > 來源：原 `Abby-notes/SQL/` 整個資料夾 + `backend/sql-if-else-explanation.md`，已整併到這。

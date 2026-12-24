@@ -59,7 +59,7 @@ pre{overflow:auto}
 <div class="content">
 <header class="hero">
 <h1>DNS 查詢、TCP 與 TLS 握手 RTT、邊緣節點與網頁效能</h1>
-<div class="pills"><span class="pill term" tabindex="0" data-def="整個分送網路：很多地點的伺服器合作，把內容更有效地送給使用者。" data-link="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" data-link-text="RFC 6707 §1.1（Informational，2012-09）">CDN（內容傳遞網路）</span><span class="pill gl-term" data-gl="edge location">edge location（邊緣節點）</span><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span></div>
+<div class="pills"><span class="pill term" tabindex="0" data-def="整個分送網路：很多地點的伺服器合作，把內容更有效地送給使用者。" data-link="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" data-link-text="RFC 6707 §1.1（Informational，2012-09）">CDN（內容傳遞網路）</span><span class="pill gl-term" data-gl="edge location">edge location（邊緣節點）</span><span class="pill">#gemini</span><span class="pill">#backend</span><span class="pill">#network</span><span class="pill">#dns</span><span class="pill">#tcp</span><span class="pill">#tls</span><span class="pill">#https</span><span class="pill">#rtt</span><span class="pill">#socket</span><span class="pill">#performance</span><span class="pill">#websocket</span><span class="pill">#Uint8Array</span><span class="pill term" tabindex="0" data-def="HTTP 的語意：請求與回應各有哪些部分，https 網址要用 TLS" data-link="https://www.rfc-editor.org/rfc/rfc9110" data-link-text="RFC 9110（HTTP Semantics）">RFC 9110（HTTP 語意）</span><span class="pill term" tabindex="0" data-def="HTTP 快取：快取可以存哪些回應，以及控制快取的標頭" data-link="https://www.rfc-editor.org/rfc/rfc9111" data-link-text="RFC 9111（HTTP Caching）">RFC 9111（HTTP 快取）</span><span class="pill term" tabindex="0" data-def="HTTP/1.1 的訊息格式與連線管理；§9.4 說明用戶端同時開的連線數" data-link="https://www.rfc-editor.org/rfc/rfc9112" data-link-text="RFC 9112（HTTP/1.1）">RFC 9112（HTTP/1.1）</span><span class="pill term" tabindex="0" data-def="HTTP/2：一條連線上用多個 stream 同時傳多組請求與回應" data-link="https://www.rfc-editor.org/rfc/rfc9113" data-link-text="RFC 9113（HTTP/2）">RFC 9113（HTTP/2）</span> <span class="pill term" tabindex="0" data-def="TLS 1.3 的規格：握手第一步是客戶端送出 ClientHello，伺服器用 ServerHello 回覆，兩者合起來決定共用金鑰" data-link="https://www.rfc-editor.org/rfc/rfc9846" data-link-text="RFC 9846（TLS 1.3，Proposed Standard，2026-07，取代 RFC 8446）">RFC 9846（TLS 1.3）</span><span class="pill term" tabindex="0" data-def="DNS 的實作與規格；TTL 決定資源紀錄可以快取多久" data-link="https://www.rfc-editor.org/rfc/rfc1035" data-link-text="RFC 1035（Internet Standard，STD 13）">RFC 1035（DNS 實作與規格）</span></div>
 <div class="pills osi-layers"><span class="pill gl-term" tabindex="0" data-gl="OSI L7">L7 Application（應用層）：DNS、HTTP</span><span class="pill gl-term" tabindex="0" data-gl="TLS">TLS：在 L4 之上、HTTP 之下</span><span class="pill gl-term" tabindex="0" data-gl="OSI L4">L4 Transport（傳輸層）：TCP</span><span class="pill gl-term" tabindex="0" data-gl="OSI L3">L3 Network（網路層）：IP 位址</span></div>
 <div class="meta"><a href="../index.html">← 筆記首頁</a> · 互動版 · 更新於 2026-12-20（TLS 1.2 與 1.3 握手流程 2026-12-20 查證；CDN 段落 2026-12-18 查證；RTT 是時間不是次數 2026-12-19 查證）· 相關 <span class="wikilink">[[CloudFront-CDN概念與快取失效Invalidation]]</span>　<span class="wikilink">[[1-Cookie-與-Session]]</span>　<span class="wikilink">[[script載入方式+前因後果]]</span>　<span class="wikilink">[[延遲Latency-DNS遞迴查詢-TCP握手-行動網路-OSI七層串聯]]</span></div>
 </header>
@@ -118,6 +118,13 @@ pre{overflow:auto}
 <pre><code>&lt;!-- 提前幫瀏覽器把跨域圖床的 DNS 與 TLS 連線做完 --&gt;
 &lt;link rel="dns-prefetch" href="https://other-image-cdn.com" /&gt;
 &lt;link rel="preconnect" href="https://other-image-cdn.com" crossorigin /&gt;</code></pre>
+<p class="qa-q">為什麼很少看到 <code>&lt;link rel="dns-prefetch"&gt;</code> 這種寫法？</p>
+<p><strong>它只對「別的網域」的資源有用，所以只用自己網站資源的頁面不需要它。</strong>
+MDN 的範例是預先解析 <code>https://fonts.googleapis.com/</code>，建議放在 <code>&lt;head&gt;</code> 裡，並說不要用它指向自己的網站。
+dns-prefetch 只做 DNS 查詢；preconnect 還會建立連線，包含 TCP 連線與 TLS 握手。
+頁面要連很多第三方網域時，全部 preconnect 反而不好。
+只輸入 <code>https://fonts.googleapis.com/</code> 打開會是 404，因為 dns-prefetch 要的是這個網域（主機名稱），不是一個有內容的頁面。
+Google Fonts 官方的樣式表連結是 <code>https://fonts.googleapis.com/css?family=Tangerine</code>，網域相同，路徑是 <code>/css</code><span class="fine">（<a href="https://developers.google.com/fonts/docs/getting_started" target="_blank" rel="noopener">Google Fonts 入門文件</a>）</span>。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/dns-prefetch" target="_blank" rel="noopener">MDN「Using dns-prefetch」</a>，頁面 2026-09-04 最後修改；<a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preconnect" target="_blank" rel="noopener">MDN preconnect</a>）</span></p>
 </article>
 
 <article class="card">
@@ -178,6 +185,33 @@ pre{overflow:auto}
 <tr><th scope="row">origin server（源站）</th><td><b>內容原本的地方</b></td><td>總倉庫</td><td class="fine"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html" target="_blank" rel="noopener">AWS</a></td></tr>
 </tbody>
 </table>
+<table class="qa-table">
+<thead><tr><th>比較項目</th><th>一般網路：路由器轉送封包</th><th>CDN：分送內容的網路</th></tr></thead>
+<tbody>
+<tr><th scope="row">看什麼來決定</th><td>封包的目的 IP 位址<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc1812#section-5.2.1.1" target="_blank" rel="noopener">RFC 1812 §5.2.1.1</a>）</span></td><td>使用者送來的請求。以 HTTP 來說，請求由方法（method）與請求目標（request target）組成，可能還有標頭與內容<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.4" target="_blank" rel="noopener">RFC 9110 §3.4</a>）</span>。RFC 6707 沒有定義「Content Request」這個詞；它寫 Request Routing 系統負責接收使用者端軟體（User Agent）送來的請求<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a>）</span></td></tr>
+<tr><th scope="row">合作的層次</th><td>依路由表把封包轉給下一跳</td><td>網路元件在傳輸層（第 4 層）到應用層（第 7 層）合作，更有效地把內容送給使用者<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a>）</span></td></tr>
+<tr><th scope="row">哪個裝置存內容</th><td>路由器的工作是轉送封包</td><td>Surrogate（常被稱為快取）是做快取、直接服務使用者的裝置或功能<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6707#section-1.1" target="_blank" rel="noopener">RFC 6707 §1.1</a>）</span></td></tr>
+</tbody>
+</table>
+<p class="fine">RFC 6707 §1.1 沒有寫「CDN 疊在一般網路上面」，所以這裡只對照兩者各自管什麼，不寫包含關係。</p>
+<p class="qa-q">圖中「有快取嗎？」的快取，是指整份 HTML、資料，還是 hostname？</p>
+<p><strong>是邊緣節點有沒有存著「這個請求對應的回應（response）」。</strong>
+HTTP 快取存的是回應，並用網址區分是哪一個請求的回應。
+回應內容是 HTML 還是資料，取決於這個回應能不能被快取；CDN 預設存哪些內容，這次沒有查到有出處的資料，所以不寫。
+hostname 對應 IP 的快取是 DNS 快取，是第一節 (c) 的另一件事，發生在更早的建立連線之前。</p>
+<table class="qa-table">
+<thead><tr><th>比較項目</th><th>DNS 快取</th><th>HTTP 快取（CDN 邊緣節點也是）</th></tr></thead>
+<tbody>
+<tr><th scope="row">存什麼</th><td>本機解析器取得的資料；資源紀錄的 TTL 是「可以快取多久，之後要再向來源查詢」<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc1035#section-3.2.1" target="_blank" rel="noopener">RFC 1035 §3.2.1</a>、<a href="https://www.rfc-editor.org/rfc/rfc1035#section-2.1" target="_blank" rel="noopener">§2.1</a>）</span></td><td>可快取的回應；快取把回應存起來，之後相同的請求就能重用<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9111" target="_blank" rel="noopener">RFC 9111</a>；<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching" target="_blank" rel="noopener">MDN HTTP caching</a>）</span></td></tr>
+<tr><th scope="row">用什麼區分</th><td>網域名稱</td><td>快取用「快取鍵（cache key）」挑出要回的回應<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9111#section-2" target="_blank" rel="noopener">RFC 9111 §2</a>）</span>。MDN 說主要依網址區分；有 <code>Vary</code> 標頭時，還會加上指定的請求標頭，例如 <code>Accept-Language</code><span class="fine">（MDN HTTP caching）</span></td></tr>
+<tr><th scope="row">在流程的哪一步</th><td>連線之前：把網域翻成 IP</td><td>連線之後：請求送到節點時，查節點手上有沒有這個回應</td></tr>
+</tbody>
+</table>
+<p class="qa-q">快取存的是 response header 嗎？</p>
+<p><strong>存的是整個回應（response），不只標頭。</strong>
+回應包含狀態碼，可能還有標頭與內容<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.4" target="_blank" rel="noopener">RFC 9110 §3.4</a>）</span>。
+標頭裡的 <code>Cache-Control</code> 是用來決定能不能存的指令：它列出給沿路快取看的指令<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9111#section-5.2" target="_blank" rel="noopener">RFC 9111 §5.2</a>）</span>；回應裡有 <code>no-store</code> 指令，快取就不能存這個回應<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9111#section-3" target="_blank" rel="noopener">§3</a>）</span>。
+<code>Cache-Control</code> 在請求與回應都有，兩邊各有不同的指令<span class="fine">（RFC 9111 §5.2.1、§5.2.2 的小節標題）</span>。</p>
 <p>口頭版：<b>CDN 是分布在很多地點的一群伺服器。使用者的請求會被導到延遲最低的邊緣節點：節點有快取就直接回，沒有就回源站拿。</b></p>
 <p>(l) 邊緣節點確實是<mark class="hl hl-core" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">分布在世界各地城市的實體機房</mark>，術語叫 <mark class="hl hl-term" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">PoP（Point of Presence）</mark>，一個 PoP 可能有幾台到幾百台機架式伺服器，比起佔地數十萬平方公尺的 Hyper-scale Data Center 精簡許多。<span class="fine">（⚠️ 存疑：台數與面積的比較沒有查到出處）</span></p>
 <p>(m) 光在光纖玻璃介質中的速度約 <mark class="hl hl-data" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">2×10⁸ m/s</mark>（真空中約 3×10⁸ m/s）。台灣到美西來回約 20,000 公里，光單純在光纖裡來回一趟的<mark class="hl hl-warn" tabindex="0" role="button" aria-label="點擊可遮蔽或顯示重點">硬性物理極限</mark>就要約 100 毫秒，加上沿路數十個路由器轉接，實際 RTT 常達 150～200 毫秒。走邊緣節點則傳輸距離從 10,000 公里降到 10 公里，光纖傳輸本身（來回）從約 100 ms 降到約 0.1 ms（20 公里 ÷ 每秒 20 萬公里）；實際 RTT 量級見下方的架構比較表。</p>
@@ -217,6 +251,19 @@ HTTP/2 多路複用＝<mark class="hl hl-ok" tabindex="0" role="button" aria-lab
 <pre><code>你的電腦 (瀏覽器)
 ├──【公路 A (HTTP/2 通道)】────&gt; mywebsite.com   (CSS, JS, HTML 共享同一條管道)
 └──【公路 B (全新獨立通道)】───&gt; other.com       (圖片 a.jpg，需重做 DNS + TCP + TLS)</code></pre>
+<p class="qa-q">「單一網域最多 6 條連線」是什麼意思？</p>
+<p><strong>瀏覽器對同一個網站（origin）最多同時開約 6 條 TCP 連線，同時進行的下載最多約 6 個，其餘的資源排隊等。</strong>
+MDN 說預設曾是 2 到 3 條，現在較常見的是 6 條平行連線。
+HTTP/1.x 的用戶端是靠開多條連線來同時送出多個請求<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9113#section-1" target="_blank" rel="noopener">RFC 9113 §1</a>）</span>。</p>
+<table class="qa-table">
+<thead><tr><th>比較項目</th><th>HTTP/1.1</th><th>HTTP/2</th></tr></thead>
+<tbody>
+<tr><th scope="row">同時送多個請求靠什麼</th><td>多條連線；瀏覽器對每個網站開 6 條<span class="fine">（MDN「Connection management in HTTP/1.x」，頁面 2026-09-11 最後修改）</span></td><td>一條連線上的多個 stream<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9113#section-5" target="_blank" rel="noopener">RFC 9113 §5</a>）</span></td></tr>
+<tr><th scope="row">連線數有沒有規定</th><td>6 不是規範的數字。<a href="https://www.rfc-editor.org/rfc/rfc9112#section-9.4" target="_blank" rel="noopener">RFC 9112 §9.4</a>說用戶端應該限制對同一台伺服器的連線數，並說不規定特定上限</td><td>對同一個主機與連接埠，用戶端不應該開超過一條 HTTP/2 連線<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9113#section-9.1" target="_blank" rel="noopener">RFC 9113 §9.1</a>）</span></td></tr>
+<tr><th scope="row">Domain Sharding 的做法</th><td>把資源分到 www1、www2、www3 這類網域，這些網域指向同一台伺服器，連線數變成 6 × 3<span class="fine">（MDN）</span></td><td>MDN 稱它是已棄用的技術，建議改用 HTTP/2；每多一個網域就多一次 DNS 查詢，見本節 (o)</td></tr>
+</tbody>
+</table>
+<p class="fine">MDN 用 www1、www2、www3 當範例網域，分片的做法是多個網域指向同一台伺服器。這和網址開頭要不要寫 www 之間有沒有關係，沒有查到有出處的資料，所以不寫。</p>
 </article>
 
 <article class="card">
@@ -290,7 +337,7 @@ RTT 的起點不一定是前端：誰先送出封包，誰就是起點，對方�
 <line x1="272" y1="458" x2="506" y2="510" style="stroke:oklch(0.62 0.13 150);stroke-width:2.5" marker-end="url(#sq1-data)"/><rect x="6" y="438" width="250" height="46" rx="8" style="fill:var(--card);stroke:oklch(0.62 0.13 150);stroke-width:1.6"/><text x="131" y="457" text-anchor="middle" style="fill:var(--ink);font-size:14px;font-weight:700">168 ms　HTTP 請求</text><text x="131" y="475" text-anchor="middle" style="fill:var(--sub);font-size:12.5px">第一份加密的資料</text>
 <path d="M784,44 h8 V170 h-8" style="fill:none;stroke:oklch(0.62 0.14 245);stroke-width:2.5"/><text x="800" y="102.5" style="fill:var(--ink);font-size:14px;font-weight:700">TCP 1 RTT</text><text x="800" y="121.5" style="fill:var(--ink);font-size:12.5px;font-weight:400">56 ms</text><path d="M784,176 h8 V302 h-8" style="fill:none;stroke:oklch(0.66 0.17 40);stroke-width:2.5"/><text x="800" y="234.5" style="fill:var(--ink);font-size:14px;font-weight:700">TLS 第 1 趟</text><text x="800" y="253.5" style="fill:var(--ink);font-size:12.5px;font-weight:400">談好加密方式</text><path d="M784,308 h8 V434 h-8" style="fill:none;stroke:oklch(0.66 0.17 40);stroke-width:2.5"/><text x="800" y="366.5" style="fill:var(--ink);font-size:14px;font-weight:700">TLS 第 2 趟</text><text x="800" y="385.5" style="fill:var(--ink);font-size:12.5px;font-weight:400">交換金鑰</text>
 </svg>
-<figcaption>TLS 1.2：第 168 ms 才送出 HTTP 請求。假設單程 28 ms（紐約到倫敦的光纖），1 個 RTT 是 56 ms，並且不計伺服器處理時間。<span class="fine">（時間軸的概念來自 <a href="https://hpbn.co/transport-layer-security-tls/" target="_blank" rel="noopener">High Performance Browser Networking 第 4 章</a> 圖 4-2；本圖自行重畫）</span></figcaption>
+<figcaption>TLS 1.2：第 168 ms 才送出 HTTP 請求（56 ms 那格的 ClientHello 在說什麼，見<a href="#client-hello">下方小節</a>）。假設單程 28 ms（紐約到倫敦的光纖），1 個 RTT 是 56 ms，並且不計伺服器處理時間。<span class="fine">（時間軸的概念來自 <a href="https://hpbn.co/transport-layer-security-tls/" target="_blank" rel="noopener">High Performance Browser Networking 第 4 章</a> 圖 4-2；本圖自行重畫）</span></figcaption>
 </figure>
 <figure id="tl-tls13">
 <svg viewBox="0 0 900 406" role="img" aria-label="TLS 1.3 建立 HTTPS 連線的時間軸：TCP 1 個 RTT，TLS 1 個 RTT，第 112 毫秒就送出 HTTP 請求" style="width:100%;height:auto;display:block;max-width:100%;letter-spacing:0">
@@ -304,13 +351,34 @@ RTT 的起點不一定是前端：誰先送出封包，誰就是起點，對方�
 <line x1="272" y1="326" x2="506" y2="378" style="stroke:oklch(0.62 0.13 150);stroke-width:2.5" marker-end="url(#sq2-data)"/><rect x="6" y="306" width="250" height="46" rx="8" style="fill:var(--card);stroke:oklch(0.62 0.13 150);stroke-width:1.6"/><text x="131" y="325" text-anchor="middle" style="fill:var(--ink);font-size:14px;font-weight:700">112 ms　Finished ＋ HTTP 請求</text><text x="131" y="343" text-anchor="middle" style="fill:var(--sub);font-size:12.5px">第一份加密的資料</text>
 <path d="M784,44 h8 V170 h-8" style="fill:none;stroke:oklch(0.62 0.14 245);stroke-width:2.5"/><text x="800" y="102.5" style="fill:var(--ink);font-size:14px;font-weight:700">TCP 1 RTT</text><text x="800" y="121.5" style="fill:var(--ink);font-size:12.5px;font-weight:400">56 ms</text><path d="M784,176 h8 V302 h-8" style="fill:none;stroke:oklch(0.66 0.17 40);stroke-width:2.5"/><text x="800" y="234.5" style="fill:var(--ink);font-size:14px;font-weight:700">TLS 1 RTT</text><text x="800" y="253.5" style="fill:var(--ink);font-size:12.5px;font-weight:400">兩件事併一趟</text>
 </svg>
-<figcaption>TLS 1.3：第 112 ms 就送出 HTTP 請求，比 TLS 1.2 少 1 個 RTT（56 ms）。</figcaption>
+<figcaption>TLS 1.3：第 112 ms 就送出 HTTP 請求，比 TLS 1.2 少 1 個 RTT（56 ms）。差別就在 56 ms 那格：TLS 1.3 的 ClientHello 已經附上金鑰材料（見<a href="#client-hello">下方小節</a>）。</figcaption>
 </figure>
 <p>遇到的問題：TCP 握手、選 TLS 版本、加密，這幾件事的先後容易混在一起。
 <b>順序是：TCP 握手（1 個 RTT）→ TLS 握手（1 或 2 個 RTT）→ 傳送加密的資料。</b>
 選 TLS 版本是 TLS 握手的第一件事，不是 TLS 開始之前的事。
 握手是「每條連線」做一次，不是「每個封包」做一次。
 連線建好之後，後面的封包都沿用談好的金鑰，不用再握手。</p>
+<h5 id="client-hello">ClientHello 是要表達什麼</h5>
+<p>遇到的問題：上面兩張圖在 56 ms 那一格都寫著 ClientHello，但沒說它裡面裝了什麼，也沒說為什麼瀏覽器要先送它。
+<b>ClientHello 是瀏覽器送出的第一個 TLS 訊息，意思是「我要用 TLS 跟你連線，這是我支援的條件，請你依這些決定參數」。</b>
+瀏覽器第一次連到伺服器時，必須把 ClientHello 當成第一個 TLS 訊息送出。
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9846#section-4.2.2" target="_blank" rel="noopener">RFC 9846 §4.2.2</a>）</span>
+伺服器收到後決定這條連線的參數，再用 ServerHello 回覆，也就是圖上 84 ms 那一格。
+ClientHello 與 ServerHello 合起來，決定雙方的共用金鑰。
+<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">RFC 9846 §2</a>）</span></p>
+<table>
+<thead><tr><th>欄位</th><th>瀏覽器在說什麼</th><th>RFC 9846 章節</th></tr></thead>
+<tbody>
+<tr><th scope="row">協定版本</th><td>提供的協定版本：我能講哪幾個版本的 TLS。版本偏好實際寫在 supported_versions 這個擴充（extension）裡。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">§2</a>、<a href="https://www.rfc-editor.org/rfc/rfc9846#section-4.2.2" target="_blank" rel="noopener">§4.2.2</a></td></tr>
+<tr><th scope="row">cipher_suites</th><td>對稱加密與雜湊的組合清單：我支援這幾種加密組合，伺服器從中決定這條連線用哪一種。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">§2</a></td></tr>
+<tr><th scope="row">key_share</th><td>金鑰交換份額：我先附上金鑰材料，只附我支援的其中幾組也可以。伺服器回的份額，必須和我附的其中一組屬於同一個 group。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">§2</a>、<a href="https://www.rfc-editor.org/rfc/rfc9846#section-4.2.1" target="_blank" rel="noopener">§4.2.1</a></td></tr>
+<tr><th scope="row">pre_shared_key</th><td>預先共享金鑰的標籤：我手上有之前留下的金鑰，標籤是這些。伺服器在 ServerHello 裡回報它選了哪一個。可以和 key_share 同時附上。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">§2</a></td></tr>
+<tr><th scope="row">random</th><td>隨機數：這次連線我這邊產生的一個隨機數（nonce）。這個欄位的用途，這次沒有查到有出處的說明，所以不寫。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">§2</a></td></tr>
+<tr><th scope="row">extensions</th><td>其他擴充：額外的資訊。例如 supported_groups 寫我支援哪些金鑰交換 group，signature_algorithms 寫我接受哪些簽章演算法。</td><td class="fine"><a href="https://www.rfc-editor.org/rfc/rfc9846#section-4.2.1" target="_blank" rel="noopener">§4.2.1</a></td></tr>
+</tbody>
+</table>
+<p>所以 ClientHello 不是「打招呼」而已，它是一份條件清單：版本、加密組合、金鑰材料，都在第一個訊息裡交給伺服器。
+下一段說明，TLS 1.3 為什麼能把金鑰材料放進這第一個訊息，TLS 1.2 為什麼不行。</p>
 <p>TLS 1.2 的瀏覽器要先等伺服器選好加密方式，才能送出自己的金鑰材料，所以多一趟。
 TLS 1.3 的瀏覽器先猜伺服器會選哪一種，直接把金鑰材料附上。
 <span class="fine">（流程依 <a href="https://www.rfc-editor.org/rfc/rfc5246#section-7.3" target="_blank" rel="noopener">RFC 5246 §7.3</a> 圖 1 與 <a href="https://www.rfc-editor.org/rfc/rfc9846#section-2" target="_blank" rel="noopener">RFC 9846 §2</a> 圖 1）</span></p>
@@ -498,6 +566,12 @@ Client 接著送出的第一份資料，seq 仍然是 x+1。
 +------------------------------------+
 | IP 網路層                           |  &lt;-- 封包路由與定位
 +------------------------------------+</code></pre>
+<p class="qa-q">HTTP 用戶端為什麼又說是 TLS 用戶端？TLS 為什麼要握手？</p>
+<p><strong>網址是 https 時，同一個用戶端程式要同時扮演兩個角色，這和有沒有 secure 的旗標無關。</strong>
+HTTP 用戶端角色負責送 HTTP 請求；TLS 用戶端角色負責先送 ClientHello，開始 TLS 握手。
+握手結束後，用戶端才能送第一個 HTTP 請求，所有 HTTP 資料都用 TLS 的 application data 傳送<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9112#section-9.7" target="_blank" rel="noopener">RFC 9112 §9.7</a>）</span>。
+https 網址要求用 TLS 建立連線來保護 HTTP 通訊，預設連接埠是 443<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-4.2.2" target="_blank" rel="noopener">RFC 9110 §4.2.2</a>）</span>。
+握手各要幾個 RTT 見第五節。</p>
 <p><b>TLS 加密的單位叫記錄（record），一塊最多 16 KB。</b>
 接收端要收齊一整塊記錄，才能解密並檢查有沒有被改過。</p>
 <figure id="tls-record">
@@ -690,6 +764,7 @@ Client 接著送出的第一份資料，seq 仍然是 x+1。
 <tbody>
 <tr><th scope="row">Gemini 對話原文</th><td><a href="https://gemini.google.com/app/1f474e0298a19e6b" target="_blank" rel="noopener">https://gemini.google.com/app/1f474e0298a19e6b</a></td><td>對話日期 2026-08、整理日 2026-08-14</td></tr>
 <tr><th scope="row">TLS 1.3 規範（RFC 8446，含 1-RTT 握手與 0-RTT Early Data）</th><td><a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc8446</a></td><td>RFC 發布 2018-08；已被 <a href="https://www.rfc-editor.org/rfc/rfc9846" target="_blank" rel="noopener">RFC 9846</a>（2026-07，Proposed Standard）取代，TLS 1.3 現行規格請看 RFC 9846</td></tr>
+<tr><th scope="row">RFC 9846：TLS 1.3（ClientHello 的內容與用途：§2 Protocol Overview、§4.2.1 Cryptographic Negotiation、§4.2.2 Client Hello）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9846" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9846</a></td><td>Proposed Standard，2026-07，取代 RFC 5077、5246、6961、7627、8422、8446，更新 RFC 5705、6066；資訊頁顯示 Errata exist；這次只讀了 §2 的握手概述那一段，以及 §4.2.1、§4.2.2 被引用的句子，沒有讀完全文</td></tr>
 <tr><th scope="row">RFC 2681：A Round-trip Delay Metric for IPPM（RTT 是秒數、從送出第一個位元（bit）量到收到回應最後一個位元，§2.3、§2.4）</th><td><a href="https://www.rfc-editor.org/rfc/rfc2681" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc2681</a></td><td>Proposed Standard，1999-09，資訊頁沒有標示被取代或更新</td></tr>
 <tr><th scope="row">RFC 6298：Computing TCP's Retransmission Timer（至少每個 RTT 量一次、重送的封包不拿來量，§3）</th><td><a href="https://www.rfc-editor.org/rfc/rfc6298" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc6298</a></td><td>Proposed Standard，2011-06，取代 RFC 2988</td></tr>
 <tr><th scope="row">RFC 9293：TCP（三向握手 §3.4.1、§3.5 Figure 6）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9293" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9293</a></td><td>Internet Standard（STD 7），2022-08，取代 RFC 793</td></tr>
@@ -704,6 +779,16 @@ Client 接著送出的第一份資料，seq 仍然是 x+1。
 <tr><th scope="row">RFC 9002：QUIC Loss Detection and Congestion Control（QUIC 同樣有 Slow Start）</th><td><a href="https://www.rfc-editor.org/rfc/rfc9002" target="_blank" rel="noopener">https://www.rfc-editor.org/rfc/rfc9002</a></td><td>RFC 發布 2021-05、查證日 2026-09-21</td></tr>
 <tr><th scope="row">MDN：TCP slow start 與 TTFB／效能的關係</th><td><a href="https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Glossary/TCP_slow_start</a></td><td>查證日 2026-09-21</td></tr>
 <tr><th scope="row">MDN：Populating the page（第九節原文導讀與截圖；Navigation 一節逐段核對）</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work" target="_blank" rel="noopener">https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/How_browsers_work</a></td><td>頁面最後修改 2025-12-18、查證日 2026-10-03；截圖紅框為 2026-10-03 後製</td></tr>
+<tr><th scope="row">Domain Sharding、6 條連線</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x" target="_blank" rel="noopener">MDN：Connection management in HTTP/1.x</a></td><td>頁面 2026-09-11 最後修改</td></tr>
+<tr><th scope="row">dns-prefetch 與 preconnect 的用法</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/dns-prefetch" target="_blank" rel="noopener">MDN：Using dns-prefetch</a></td><td>頁面 2026-09-04 最後修改</td></tr>
+<tr><th scope="row">用戶端的連線數、HTTP/2 一條連線</th><td><a href="https://www.rfc-editor.org/rfc/rfc9112" target="_blank" rel="noopener">RFC 9112</a> §9.4、<a href="https://www.rfc-editor.org/rfc/rfc9113" target="_blank" rel="noopener">RFC 9113</a> §1、§5、§9.1</td><td>只讀了上列章節；兩份 RFC 的狀態這次沒有核對</td></tr>
+<tr><th scope="row">CDN、Surrogate、Request Routing 的定義</th><td><a href="https://www.rfc-editor.org/rfc/rfc6707" target="_blank" rel="noopener">RFC 6707</a> §1.1</td><td>Informational，2012-09</td></tr>
+<tr><th scope="row">HTTP 快取存回應</th><td><a href="https://www.rfc-editor.org/rfc/rfc9111" target="_blank" rel="noopener">RFC 9111</a>、<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching" target="_blank" rel="noopener">MDN：HTTP caching</a></td><td>讀了 RFC 9111 摘要與 §1；MDN 只讀前半部</td></tr>
+<tr><th scope="row">DNS 快取與 TTL</th><td><a href="https://www.rfc-editor.org/rfc/rfc1035" target="_blank" rel="noopener">RFC 1035</a> §2.1、§3.2.1</td><td>Internet Standard（STD 13），被 RFC 1101、2181、2308 等多份 RFC 更新；§7 解析器的細節沒有讀</td></tr>
+<tr><th scope="row">HTTP 請求與回應的組成、https 與 TLS</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110" target="_blank" rel="noopener">RFC 9110</a> §3.4、§4.2.2</td><td>只讀了上列章節；狀態這次沒有核對</td></tr>
+<tr><th scope="row">HTTP 走 TLS 的順序</th><td><a href="https://www.rfc-editor.org/rfc/rfc9112#section-9.7" target="_blank" rel="noopener">RFC 9112</a> §9.7</td><td>只讀了 §9.7、§9.8</td></tr>
+<tr><th scope="row">Cache-Control、快取鍵、可存的條件</th><td><a href="https://www.rfc-editor.org/rfc/rfc9111" target="_blank" rel="noopener">RFC 9111</a> §2、§3、§5.2</td><td>只讀了上列章節</td></tr>
+<tr><th scope="row">Google Fonts 樣式表連結</th><td><a href="https://developers.google.com/fonts/docs/getting_started" target="_blank" rel="noopener">Google Fonts 入門文件</a></td><td>版本日期頁面沒有標示</td></tr>
 </tbody>
 </table>
 <div class="callout"><b>⚠️ 存疑／提醒</b>

@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>.next/types 型別檔：誰產生的，四個檔案做什麼</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../assets/note-theme.css">
+<link rel="stylesheet" href="../../assets/notes.css">
+<style>
+  body { padding: 40px 16px 80px; }
+  .flow text { font-size: 15px; fill: var(--ink); text-anchor: middle; }
+  .flow .s { font-size: 12px; fill: var(--sub); }
+  .flow .b { fill: var(--card); stroke: var(--juice-coral); stroke-width: 2; }
+  .flow .a { stroke: var(--sub); stroke-width: 2; marker-end: url(#ah); }
+  .files { display: grid; gap: 8px; margin: 12px 0; }
+  .files label { cursor: pointer; }
+  td code, th code { white-space: nowrap; }
+  details { margin: 10px 0; } summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="container">
+<h1>.next/types 型別檔：誰產生的，四個檔案做什麼</h1>
+<div class="pills">
+  <span class="pill gl-term" tabindex="0" data-gl="typegen">next typegen（產生型別）</span>
+  <span class="pill">建立專案時就會產生</span>
+  <span class="pill">路由變成 TypeScript 型別</span>
+  <span class="pill">不手動改、不 commit</span>
+</div>
+
+<section class="card">
+<h2>遇到的問題</h2>
+<p>剛用 create-next-app 建好前端，還沒執行 <code>npm run dev</code>，<code>.next/types</code> 裡就有 4 個檔案。這代表 Next.js 做了什麼？</p>
+<p><b>Next.js 掃描了 app 資料夾，把「有哪些頁面、網址參數叫什麼」寫成 TypeScript 型別。</b>編輯器靠它自動提示和抓錯。這不代表網站已經打包或啟動。</p>
+</section>
+
+<section class="card">
+<h2>主軸圖：型別檔怎麼來的</h2>
+<svg class="flow" viewBox="0 0 900 170" role="img" aria-label="create-next-app 執行 next typegen，掃描 app 資料夾，寫出 .next/types，再給編輯器與 tsc 使用" style="width:100%;height:auto;display:block;max-width:100%">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  <rect class="b" x="4" y="45" width="170" height="70"/><text x="89" y="76">create-next-app</text><text class="s" x="89" y="98">裝好套件後自動執行</text>
+  <line class="a" x1="176" y1="80" x2="214" y2="80"/>
+  <rect class="b" x="218" y="45" width="170" height="70"/><text x="303" y="76" data-gl="typegen">next typegen</text><text class="s" x="303" y="98">掃描 app 資料夾</text>
+  <line class="a" x1="390" y1="80" x2="430" y2="80"/>
+  <path class="b" d="M452 45H630L612 115H434z"/><text x="532" y="76">.next/types</text><text class="s" x="532" y="98">4 個型別檔</text>
+  <line class="a" x1="624" y1="80" x2="664" y2="80"/>
+  <rect class="b" x="668" y="45" width="226" height="70"/><text x="781" y="76">VS Code、tsc、next build</text><text class="s" x="781" y="98">自動提示、檢查錯誤</text>
+</svg>
+<p>證據有兩個。<code>create-next-app</code> 16.5.3 的程式裡，安裝套件後會執行 <code>next typegen</code>。而且 <code>.next</code> 裡只有 <code>types</code>，沒有 <code>next dev</code> 會寫入的 <code>.next/dev/types</code>。<span class="fine">（<a href="https://nextjs.org/docs/app/api-reference/cli/next">Next.js CLI</a>）</span></p>
+</section>
+
+<section class="card">
+<h2>四個檔案各做什麼</h2>
+<p class="bridge">知道是誰產生的之後，再看圖裡那 4 個檔案的分工。</p>
+<table>
+<thead><tr><th>檔案</th><th>記錄什麼</th><th>幫你做什麼</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>routes.d.ts</code></th><td>所有路由，以及每條路由的參數</td><td>寫 <code>PageProps&lt;'/notes/[id]'&gt;</code> 時，知道 params 裡有 id</td></tr>
+<tr><th scope="row"><code>validator.ts</code></th><td>每個 page、layout 應該匯出什麼</td><td>page 忘了 <code>export default</code>，型別檢查就會報錯</td></tr>
+<tr><th scope="row"><code>root-params.d.ts</code></th><td>根 layout 前面的動態資料夾，例如 <code>app/[locale]</code></td><td>讓 <code>next/root-params</code> 有型別。沒有這種資料夾時，內容是空的</td></tr>
+<tr><th scope="row"><code>cache-life.d.ts</code></th><td>快取時間的名稱：seconds、minutes、hours、days…</td><td>寫 <code>cacheLife('hours')</code> 時，提示名稱和實際秒數</td></tr>
+</tbody>
+</table>
+<p>檔名的 <code>.d.ts</code> 表示檔案裡只有型別，不會變成網頁執行的程式。</p>
+</section>
+
+<section class="card juice-card">
+<h2>動手試：多一個檔案，型別怎麼變</h2>
+<p class="bridge">勾選檔案，看 <code>routes.d.ts</code> 會多出什麼。</p>
+<div class="files" id="files">
+  <label><input type="checkbox" checked disabled> app/page.tsx</label>
+  <label><input type="checkbox" data-page="/notes"> app/notes/page.tsx</label>
+  <label><input type="checkbox" data-page="/notes/[id]" data-param="id"> app/notes/[id]/page.tsx</label>
+  <label><input type="checkbox" data-api="/api/health"> app/api/health/route.ts</label>
+</div>
+<pre data-no-sentence-break><code id="out"></code></pre>
+<p><strong>路由增加時，只有兩個檔案會變，而且要有指令在執行才會更新。</strong>在 Next.js 16.5.3 新增 <code>app/cart/page.tsx</code> 的結果是：</p>
+<div class="juice-out" data-no-sentence-break>
+<p><strong>Next.js前端建構工具：</strong><br>
+在新增前端頁面檔案的時候，會在.next路徑下<br>
+<code>.next/types/routes.d.ts</code> 新增一個路由 多了”/cart”<br>
+<code>.next/types/validator.ts</code>  多了一段檢查邏輯</p>
+<p>路由的定義是把路徑對應到處理邏輯</p>
+</div>
+<p>另外兩個檔案不變：<code>root-params.d.ts</code> 不變，因為根 layout 前面沒有新增動態資料夾。<code>cache-life.d.ts</code> 不變，因為它記錄快取時間，和路由無關。</p>
+<p>用 <code>npm run dev</code> 時，自動更新的是 <code>.next/dev/types</code> 裡的同名檔案，見下表。</p>
+<table>
+<thead><tr><th>正在執行的指令</th><th>更新哪個資料夾</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>npm run dev</code></th><td>新增檔案後自動更新 <code>.next/dev/types</code>。<code>.next/types</code> 維持舊內容</td></tr>
+<tr><th scope="row"><code>npx next typegen</code></th><td>執行一次，更新一次 <code>.next/types</code></td></tr>
+<tr><th scope="row">都沒執行</th><td>不會更新</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="card">
+<h2>實際抓到的錯誤</h2>
+<p class="bridge">型別變了之後，<code>validator.ts</code> 就能檢查寫錯的頁面。</p>
+<p>把 <code>app/notes/[id]/page.tsx</code> 的 <code>export default</code> 拿掉，再執行 <code>npx tsc --noEmit</code>（只檢查型別，不輸出檔案），結果是：</p>
+<pre><code>.next/types/validator.ts(59,31): error TS2344:
+Type 'typeof import(".../app/notes/[id]/page")' does not satisfy
+the constraint 'AppPageConfig&lt;"/notes/[id]"&gt;'.</code></pre>
+<p>錯誤顯示在 validator.ts，但要修的是訊息裡提到的 <code>page.tsx</code>。</p>
+</section>
+
+<section class="card">
+<h2>要不要動這些檔案</h2>
+<p class="bridge">最後是日常會遇到的三個問題。</p>
+<table>
+<thead><tr><th>問題</th><th>答案</th></tr></thead>
+<tbody>
+<tr><th scope="row">可以手動改嗎</th><td>不要。檔案開頭寫著 Do not edit this file manually，下次產生會被蓋掉</td></tr>
+<tr><th scope="row">要 commit 嗎</th><td>不要。create-next-app 產生的 <code>.gitignore</code> 已經排除 <code>/.next/</code> 和 <code>next-env.d.ts</code></td></tr>
+<tr><th scope="row">刪掉會怎樣</th><td>執行 <code>npm run dev</code>、<code>npm run build</code> 或 <code>npx next typegen</code> 就會重新產生 <span class="fine">（<a href="https://nextjs.org/docs/app/api-reference/config/typescript">TypeScript 設定</a>）</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="card">
+<h2>自我測驗</h2>
+<details><summary>1. 看到 .next/types，代表網站打包過了嗎？</summary><p>不代表。next typegen 只產生型別，不會打包。</p></details>
+<details><summary>2. 新增頁面後，npm run dev 正在執行，哪個資料夾會更新？</summary><p>.next/dev/types。.next/types 要執行 next typegen 才會更新。</p></details>
+<details><summary>3. validator.ts 報錯，要改哪個檔案？</summary><p>改錯誤訊息裡提到的 page 或 layout，不改 validator.ts。</p></details>
+</section>
+
+<section class="card">
+<h2>資料來源（含查證時間）</h2>
+<table data-no-compare>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>next typegen、輸出位置</td><td class="fine"><a href="https://nextjs.org/docs/app/api-reference/cli/next">Next.js CLI</a></td><td class="fine">v15.5.0 加入，文件更新 2026-12-04，2026-12-21 查證</td></tr>
+<tr><td>PageProps、next-env.d.ts</td><td class="fine"><a href="https://nextjs.org/docs/app/api-reference/config/typescript">TypeScript 設定</a></td><td class="fine">文件更新 2026-12-01，2026-12-21 查證</td></tr>
+<tr><td>cacheLife 型別</td><td class="fine"><a href="https://nextjs.org/docs/app/api-reference/functions/cacheLife">cacheLife</a></td><td class="fine">文件更新 2026-12-01，2026-12-21 查證</td></tr>
+<tr><td>root params</td><td class="fine"><a href="https://nextjs.org/docs/app/api-reference/functions/next-root-params">next/root-params</a></td><td class="fine">v16.3.0 加入，文件更新 2026-06-24，2026-12-21 查證</td></tr>
+<tr><td>建立專案時自動產生、錯誤訊息、新增路由後的變化</td><td class="fine">create-next-app 與 next 16.5.3 的程式碼與實際執行結果</td><td class="fine">2026-12-21 實測</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+<script>
+// 放勾選框的區塊
+const files = document.getElementById('files');
+// 顯示 routes.d.ts 內容的區塊
+const out = document.getElementById('out');
+
+/** 依勾選的檔案，組出 routes.d.ts 的重點內容並顯示 @returns {void} */
+function render() {
+  // 取出所有勾選的框；box 是單一勾選框
+  const on = [...files.querySelectorAll('input:checked')];
+  // 有 data-page 的是頁面路由；首頁固定存在
+  const pages = ['/', ...on.filter((box) => box.dataset.page).map((box) => box.dataset.page)];
+  // 有 data-api 的是 API 路由
+  const apis = on.filter((box) => box.dataset.api).map((box) => box.dataset.api);
+  // 有 data-param 的路由，記下它的參數名稱
+  const params = Object.fromEntries(on.filter((box) => box.dataset.param).map((box) => [box.dataset.page, box.dataset.param]));
+  // 第一行：頁面路由，用 | 連起來代表「其中一個」
+  const lines = ['type AppRoutes = ' + pages.map((p) => `"${p}"`).join(' | ')];
+  // 有 API 才會出現這一行
+  if (apis.length) lines.push('type AppRouteHandlerRoutes = ' + apis.map((p) => `"${p}"`).join(' | '));
+  // 空一行，開始寫每條路由的參數
+  lines.push('', 'interface ParamMap {');
+  // 每條路由一行；有參數就寫出名稱與型別，沒有就是空物件
+  [...apis, ...pages].sort().forEach((p) => lines.push(`  "${p}": ` + (params[p] ? `{ "${params[p]}": string; }` : '{}')));
+  // 結束 interface
+  lines.push('}');
+  // 用換行接起來顯示
+  out.textContent = lines.join('\n');
+}
+// 勾選改變時重新產生
+files.addEventListener('change', render);
+// 頁面載入後先產生一次
+render();
+</script>
+<script src="../../assets/wikilink.js" data-root="../../"></script>
+<script src="../../assets/notes.js" defer></script>
+<script src="../../assets/note-mask.js"></script>
+</body>
+</html>

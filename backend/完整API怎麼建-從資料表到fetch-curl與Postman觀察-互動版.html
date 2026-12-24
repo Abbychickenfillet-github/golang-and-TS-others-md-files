@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>完整 API 怎麼建：從資料表到 fetch，再用 curl 與 Postman 觀察</title>
+<link rel="stylesheet" href="../assets/note-theme.css">
+<style>
+#flow text{fill:var(--ink)} #flow .s{fill:var(--sub)}
+#flow .zone{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+#flow .node rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+#flow .node.on rect{stroke:var(--juice-coral);stroke-width:4}
+#flow .opt rect{stroke-dasharray:6 4}
+#flow .ln path,#flow .dash{fill:none;stroke:var(--accent);stroke-width:2} #flow .dash{stroke-dasharray:5 4} #flow .ah{fill:var(--accent)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.ctl button,.ctl select,.btns button,input.blank,textarea.essay{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 14px}
+.ctl button,.btns button{cursor:pointer} .ctl button:disabled{opacity:.45;cursor:default}
+textarea.essay{width:100%;box-sizing:border-box} input.blank.good{border-color:var(--ok)} input.blank.bad{border-color:var(--warn)}
+pre{overflow-x:auto}
+#tn text{fill:var(--ink)} #tn .s{fill:var(--sub)}
+#tn .zone{fill:var(--soft);stroke:var(--line);stroke-width:1.5}
+#tn .node rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5}
+#tn .node.on rect{stroke:var(--juice-coral);stroke-width:4}
+#tn .ln{fill:none;stroke:var(--line);stroke-width:2} #tn .ln.on{stroke:var(--juice-coral);stroke-width:3.5}
+.ctl button.on{border-color:var(--juice-coral);border-width:2px}
+</style>
+<link rel="stylesheet" href="../assets/notes.css">
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+<h1>完整 API 怎麼建：從資料表到 fetch，再用 curl 與 Postman 觀察</h1>
+<div class="pills">
+<span class="pill term" tabindex="0" data-def="Next.js App Router 裡名為 route.js 的檔案。它匯出 GET、POST 這類函式，收到請求時執行。" data-link="https://nextjs.org/docs/app/api-reference/file-conventions/route" data-link-text="Next.js route.js">Route Handler（路由處理函式）</span>
+<span class="pill">response.ok 要自己檢查</span><span class="pill term" tabindex="0" data-def="伺服器回應裡的三位數字，說明請求的結果。2xx 成功，4xx 請求有問題，5xx 伺服器出錯。" data-link="https://www.rfc-editor.org/rfc/rfc9110#section-15" data-link-text="RFC 9110 §15">HTTP status code（狀態碼）</span>
+<span class="pill">route 只管 HTTP</span><span class="pill">service 只管資料</span><span class="pill">curl.exe 不是 curl</span><span class="pill">先測後端再寫前端</span>
+</div>
+<div class="pills osi-layers"><span class="pill gl-term" tabindex="0" data-gl="OSI L7">L7 Application（應用層）：HTTP</span></div>
+<div class="meta"><span>查證日期 2026-12-21</span></div>
+</header>
+<main>
+<section class="card">
+<h2>一個請求走過哪些檔案</h2>
+<p>要做一個新功能，常卡在不知道先開哪個檔案。這一篇用「筆記 notes」當例子，回答檔案放哪裡、裡面寫什麼、怎麼確認它會動。</p>
+<svg id="flow" viewBox="0 0 960 420" role="img" aria-label="請求從頁面走到後端，後端二選一用 Prisma 或 SQL driver 讀寫資料庫，再原路回來" style="width:100%;height:auto;display:block;max-width:100%">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" class="ah" fill="#5b7bb5"/></marker></defs>
+<rect class="zone" x="10" y="10" width="240" height="400" rx="12" fill="#f3f5fa" stroke="#c9d1e0" stroke-width="1.5"/><text x="28" y="38" font-size="14" font-weight="600" fill="#1f2937">瀏覽器</text>
+<rect class="zone" x="285" y="10" width="665" height="400" rx="12" fill="#f3f5fa" stroke="#c9d1e0" stroke-width="1.5"/><text x="303" y="38" font-size="14" font-weight="600" fill="#1f2937">後端：Next.js 的 route.js，或前後端分離的 Express</text>
+<g id="n-page" class="node"><rect x="30" y="70" width="200" height="66" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="130" y="98" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">page.js</text><text x="130" y="120" text-anchor="middle" font-size="12" class="s" fill="#64748b">表單與畫面</text></g><g id="n-api" class="node"><rect x="30" y="290" width="200" height="66" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="130" y="318" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">note-api.js</text><text x="130" y="340" text-anchor="middle" font-size="12" class="s" fill="#64748b">fetch 寫在這裡</text></g>
+<g id="n-route" class="node"><rect x="305" y="290" width="230" height="66" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="420" y="318" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">route.js 或 routes/notes.js</text><text x="420" y="340" text-anchor="middle" font-size="12" class="s" fill="#64748b">收請求、回狀態碼</text></g><g id="n-service" class="node"><rect x="305" y="70" width="230" height="66" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="420" y="98" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">note.service.js</text><text x="420" y="120" text-anchor="middle" font-size="12" class="s" fill="#64748b">驗證與讀寫資料</text></g>
+<g id="n-prisma" class="node opt"><rect x="590" y="50" width="170" height="62" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="675" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">Prisma（ORM）</text><text x="675" y="100" text-anchor="middle" font-size="12" class="s" fill="#64748b">OPTION A：schema.prisma</text></g><g id="n-sql" class="node opt"><rect x="590" y="150" width="170" height="62" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="675" y="178" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">SQL driver</text><text x="675" y="200" text-anchor="middle" font-size="12" class="s" fill="#64748b">OPTION B：pg、mysql2</text></g>
+<g id="n-db" class="node"><rect x="800" y="90" width="135" height="66" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="867.5" y="118" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">資料庫</text><text x="867.5" y="140" text-anchor="middle" font-size="12" class="s" fill="#64748b">PostgreSQL 或 MySQL</text></g>
+<g class="ln" fill="none" stroke="#5b7bb5" stroke-width="2"><path d="M130 138V286" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M234 310H301" marker-end="url(#ar)"/><path d="M301 340H234" marker-end="url(#ar)"/><path d="M420 286V140" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M539 103H560V81H586" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M560 103V181H586" marker-end="url(#ar)"/><path d="M764 81H780V113H796" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M764 181H780V133H796" marker-start="url(#ar)" marker-end="url(#ar)"/></g>
+<text x="566" y="140" font-size="12" font-weight="600" fill="#1f2937">二選一</text>
+<text x="267" y="302" text-anchor="middle" font-size="11" fill="#1f2937">HTTP 請求</text><text x="267" y="360" text-anchor="middle" font-size="11" fill="#1f2937">HTTP 回應</text>
+<text x="305" y="384" font-size="12" class="s" fill="#64748b">Express 在另一個 port（例如 4000），所以要加 CORS</text>
+<text x="590" y="300" font-size="12" class="s" fill="#64748b">curl、Postman、Invoke-RestMethod</text><text x="590" y="319" font-size="12" class="s" fill="#64748b">從這裡直接進來，不經過瀏覽器</text><path class="dash" d="M586 309H539" marker-end="url(#ar)" fill="none" stroke="#5b7bb5" stroke-width="2" stroke-dasharray="5 4"/></svg>
+<div class="ctl"><label>情境 <select id="sc"><option value="ok">新增成功</option><option value="bad">標題空白</option><option value="down">伺服器沒開</option></select></label><button id="prev">上一步</button><button id="next">下一步</button><span id="cnt"></span></div>
+<div class="juice-out" id="say" aria-live="polite"></div>
+</section>
+<section class="card">
+<h2>要建哪些檔案</h2>
+<p class="bridge">圖上每個方框是一個檔案。照 1 到 7 的順序建，後面的檔案才有東西可以呼叫。</p>
+<table><thead><tr><th>順序</th><th>角色</th><th>路徑與檔名</th><th>寫什麼</th><th>在哪裡執行</th><th>next-one 現有的對照</th></tr></thead><tbody><tr><th scope="row">1</th><td>資料表</td><td>OPTION A：<code>prisma/schema.prisma</code><br>OPTION B：<code>tables/note.sql</code></td><td>A 加一個 model，再執行 migration<br>B 寫 CREATE TABLE，在資料庫執行</td><td>伺服器</td><td><code>model User</code></td></tr><tr><th scope="row">2</th><td>驗證規則</td><td><code>services/definitions/note.js</code></td><td>zod schema：每個欄位的型別與長度</td><td>伺服器</td><td><code>definitions/user.js</code></td></tr><tr><th scope="row">3</th><td>商業邏輯</td><td><code>services/note.service.js</code></td><td>驗證資料、用 Prisma 或 SQL driver 讀寫資料庫</td><td>伺服器</td><td><code>user.service.js</code></td></tr><tr><th scope="row">4</th><td>API 入口（列表、新增）</td><td><code>app/(api)/api/notes/route.js</code></td><td>匯出 GET、POST；讀 body、決定狀態碼</td><td>伺服器</td><td><code>api/users/route.js</code></td></tr><tr><th scope="row">5</th><td>API 入口（單筆）</td><td><code>app/(api)/api/notes/[id]/route.js</code></td><td>匯出 DELETE；從網址取 id</td><td>伺服器</td><td><code>api/timelog/[id]/route.js</code></td></tr><tr><th scope="row">6</th><td>前端請求函式</td><td><code>services/rest-client/note-api.js</code></td><td>fetch：送請求、檢查狀態碼、取 JSON</td><td>瀏覽器</td><td><code>rest-client/use-user.js</code></td></tr><tr><th scope="row">7</th><td>頁面</td><td><code>app/notes/page.js</code></td><td>表單、列表、錯誤訊息</td><td>瀏覽器</td><td><code>app/user/register/page.js</code></td></tr></tbody></table>
+<h3>前後端分離時（Express）換成哪些檔案</h3>
+<p class="bridge">上表是 Next.js 前後端寫在同一個專案的做法。前端用 Next.js、後端另外用 Express 時，瀏覽器那一半不變，後端那一半換成下表。</p>
+<table><thead><tr><th>角色</th><th>Next.js 同一個專案</th><th>前後端分離（Express）</th></tr></thead><tbody>
+<tr><th scope="row">API 入口</th><td><code>app/(api)/api/notes/route.js</code>，匯出 GET、POST</td><td><code>routes/notes.js</code> 用 <code>express.Router()</code> 寫 <code>router.get</code>、<code>router.post</code>，再在 <code>server.js</code> 寫 <code>app.use("/api/notes", router)</code></td></tr>
+<tr><th scope="row">讀 JSON body</th><td>每個函式裡 <code>await request.json()</code></td><td><code>server.js</code> 寫一次 <code>app.use(express.json())</code>，之後讀 <code>req.body</code></td></tr>
+<tr><th scope="row">fetch 的網址</th><td><code>/api/notes</code>（同一個來源）</td><td><code>http://localhost:4000/api/notes</code>（另一個 port），後端要加 CORS</td></tr>
+<tr><th scope="row">資料庫連線設定</th><td>Prisma 讀 <code>.env</code> 的 <code>DATABASE_URL</code></td><td>自己寫一個設定檔，例如 <code>configs/db.js</code>，從 <code>process.env.DATABASE_URL</code> 讀連線字串</td></tr>
+</tbody></table>
+<p><strong>資料庫那一步是二選一，不一定要用 Prisma。</strong>gurulaptop-ecommerce 的 Express 後端就兩種都有：<code>backend/configs/db.js</code> 用 Sequelize（另一套 ORM），<code>backend/configs/pgClient.js</code> 用 pg 套件的 <code>Pool</code> 直接寫 SQL。兩個檔案都從環境變數 <code>DATABASE_URL</code> 讀連線字串，並設定 <code>max: 3</code> 限制連線數。routes 資料夾裡有 30 個檔案載入 pgClient.js，4 個載入 db.js。package.json 雖然列了 prisma，但程式裡沒有用到 PrismaClient。<span class="fine">（2026-12-24 讀本機 repo 統計）</span></p>
+<table><thead><tr><th>選項</th><th>資料表寫在哪</th><th>查詢怎麼寫</th></tr></thead><tbody>
+<tr><th scope="row">OPTION A：Prisma（ORM）</th><td><code>prisma/schema.prisma</code> 的 model，migration 幫你產生 SQL</td><td><code>prisma.note.create({ data })</code></td></tr>
+<tr><th scope="row">OPTION B：SQL driver（pg、mysql2）</th><td>自己寫 <code>CREATE TABLE</code>，例如 <code>backend/tables/user.sql</code></td><td><code>pool.query("INSERT INTO notes (title) VALUES ($1)", [title])</code></td></tr>
+</tbody></table>
+<p>連線字串裡有資料庫的帳號密碼，要放在 <code>.env</code>，不要寫死在程式碼裡，也不要 commit。</p>
+<h3>檔名規則</h3>
+<table><thead><tr><th>部分</th><th>規則</th><th>例子</th></tr></thead><tbody><tr><th scope="row">檔名</th><td>一定叫 <code>route.js</code>，不能自己取名（<a href="https://nextjs.org/docs/app/api-reference/file-conventions/route" target="_blank" rel="noopener">Next.js</a>）</td><td><code>notes/route.js</code></td></tr><tr><th scope="row">資料夾名稱</th><td>決定網址</td><td><code>app/(api)/api/notes</code> 對應 <code>/api/notes</code></td></tr><tr><th scope="row">小括號資料夾</th><td>只用來分組，不會出現在網址（<a href="https://nextjs.org/docs/app/api-reference/file-conventions/route-groups" target="_blank" rel="noopener">route group</a>）</td><td><code>(api)</code></td></tr><tr><th scope="row">中括號資料夾</th><td>網址上會變動的部分，從 <code>params</code> 取得</td><td><code>[id]</code> 對應 <code>/api/notes/123</code></td></tr><tr><th scope="row">函式名稱</th><td>大寫的 HTTP 方法，前面加 <code>export async function</code></td><td><code>GET</code>、<code>POST</code>、<code>PUT</code>、<code>PATCH</code>、<code>DELETE</code></td></tr><tr><th scope="row">service 與 rest-client 檔名</th><td>專案自己的習慣，框架不規定</td><td><code>note.service.js</code>、<code>note-api.js</code></td></tr></tbody></table>
+</section>
+<section class="card">
+<h2>每個檔案寫什麼</h2>
+<p class="bridge">檔案位置決定好了，接下來由後往前寫：先有資料表，最後才有畫面。</p>
+<h3>檔案 1：資料表</h3>
+<p><code>prisma/schema.prisma</code></p>
+<p>在檔案最後加上這個 model。</p>
+<pre><code>model Note {
+  id        String   @id @default(uuid()) @db.Uuid // 主鍵：沒傳就自動產生 UUID
+  title     String // 標題，必填
+  content   String? // 內容；? 代表可以是 null
+  createdAt DateTime @default(now()) @map("created_at") // 程式裡叫 createdAt，資料庫欄位叫 created_at
+}</code></pre>
+<p>存檔後執行 migration，Prisma 才會真的建立資料表。</p>
+<pre><code>npx prisma migrate dev --name add_note</code></pre>
+<p>這個指令會改到 <code>SUPABASE_DATABASE_URL</code> 指向的資料庫。執行前先確認它不是正式站的資料庫。</p>
+<h3>檔案 2：驗證規則</h3>
+<p><code>services/definitions/note.js</code></p>
+<pre><code>import { z } from 'zod' // z：zod 套件的入口，用來描述「資料應該長怎樣」
+
+// 新增筆記時，前端送來的 body 必須符合的規則
+export const newNoteSchema = z.object({
+  title: z.string().min(1).max(50), // 字串，1 到 50 個字，必填
+  content: z.string().max(500).optional(), // 字串，最多 500 個字，可以不傳
+})
+
+// 網址上的 id 必須是 UUID 格式
+export const noteIdSchema = z.string().uuid()</code></pre>
+<h3>檔案 3：商業邏輯</h3>
+<p><code>services/note.service.js</code></p>
+<p>service 不碰 HTTP，只回傳普通物件。這樣測試時不用假造請求。</p>
+<p>驗證只做一次。definitions/note.js 只寫規則，不會自己執行。note.service.js 用 <code>safeParse(data)</code> 拿規則來檢查，通過了才寫入資料庫。</p>
+<pre><code>import prisma from '@/lib/prisma.js' // 共用的 Prisma 連線
+import { newNoteSchema, noteIdSchema } from './definitions/note.js' // 驗證規則
+
+/**
+ * 取得全部筆記
+ * @returns {Promise&lt;object[]&gt;} 筆記陣列，新的排前面
+ */
+export const getNotes = () =&gt;
+  prisma.note.findMany({ orderBy: { createdAt: 'desc' } }) // desc：由新到舊
+
+/**
+ * 新增一筆筆記
+ * @param {object} data 前端送來的 body，例如 { title: '買牛奶' }
+ * @returns {Promise&lt;object&gt;} { ok: true, note } 或 { ok: false, code, message }
+ */
+export const createNote = async (data) =&gt; {
+  const parsed = newNoteSchema.safeParse(data) // safeParse：驗證失敗不丟錯，改回傳 success: false
+  if (!parsed.success) {
+    return { ok: false, code: 'INVALID', message: '標題必填，最多 50 個字' }
+  }
+  const note = await prisma.note.create({ data: parsed.data }) // parsed.data：只留下規則裡有寫的欄位
+  return { ok: true, note }
+}
+
+/**
+ * 刪除一筆筆記
+ * @param {string} id 筆記的 UUID
+ * @returns {Promise&lt;object&gt;} { ok: true } 或 { ok: false, code, message }
+ */
+export const deleteNote = async (id) =&gt; {
+  if (!noteIdSchema.safeParse(id).success) {
+    return { ok: false, code: 'INVALID', message: 'id 格式不正確' }
+  }
+  const { count } = await prisma.note.deleteMany({ where: { id } }) // count：實際刪掉幾筆；找不到就是 0，不會丟錯
+  if (count === 0) {
+    return { ok: false, code: 'NOT_FOUND', message: '找不到這筆筆記' }
+  }
+  return { ok: true }
+}</code></pre>
+<h3>檔案 4：API 入口</h3>
+<p><code>app/(api)/api/notes/route.js</code></p>
+<p>route 只做三件事：讀請求、呼叫 service、決定狀態碼。</p>
+<pre><code>import { NextResponse as res } from 'next/server' // 用來做出 HTTP 回應
+import { getNotes, createNote } from '@/services/note.service.js' // 真正做事的函式
+import { successResponse, errorResponse } from '@/lib/utils.js' // 專案共用的回應格式
+
+// 每次請求都重新執行，不要在 build 時先產生固定結果
+export const dynamic = 'force-dynamic'
+
+/**
+ * GET /api/notes：取得全部筆記
+ * @returns {Promise&lt;Response&gt;} 200 或 500
+ */
+export async function GET() {
+  try {
+    const notes = await getNotes() // 交給 service 查資料庫
+    return successResponse(res, { notes }) // 沒寫狀態碼就是 200
+  } catch (error) {
+    console.error('[GET /api/notes]', error) // 詳細原因只印在伺服器終端機
+    return errorResponse(res, { message: '讀取失敗，請稍後再試' }, 500)
+  }
+}
+
+/**
+ * POST /api/notes：新增一筆筆記
+ * @param {Request} request 瀏覽器、curl 或 Postman 送來的請求
+ * @returns {Promise&lt;Response&gt;} 201、400 或 500
+ */
+export async function POST(request) {
+  let body // 放解析後的 JSON；寫在 try 外面，下面才用得到
+  try {
+    body = await request.json() // 把 body 的 JSON 文字解析成物件
+  } catch {
+    return errorResponse(res, { message: 'body 不是正確的 JSON' }, 400) // 呼叫的人寫錯，回 400
+  }
+
+  try {
+    const result = await createNote(body) // 交給 service 驗證並寫入
+    if (!result.ok) return errorResponse(res, result, 400) // 沒通過 zod 驗證
+    return successResponse(res, { note: result.note }, 201) // 201 Created：新增成功
+  } catch (error) {
+    console.error('[POST /api/notes]', error)
+    return errorResponse(res, { message: '新增失敗，請稍後再試' }, 500)
+  }
+}</code></pre>
+<h3>檔案 5：單筆 API</h3>
+<p><code>app/(api)/api/notes/[id]/route.js</code></p>
+<p>用動態路由的原因是「要指定哪一筆」，和 DELETE 這個方法無關。讀取單筆的 GET、修改單筆的 PUT 也寫在這個檔案。列表的 GET 與新增的 POST 不需要 id，所以寫在上一層的 route.js。</p>
+<pre><code>import { NextResponse as res } from 'next/server'
+import { deleteNote } from '@/services/note.service.js'
+import { successResponse, errorResponse } from '@/lib/utils.js'
+
+/**
+ * DELETE /api/notes/:id：刪除一筆筆記
+ * @param {Request} request 請求物件；這裡用不到，但 params 在第二個參數，所以要留著
+ * @param {{ params: Promise&lt;{ id: string }&gt; }} context params 的 id 來自資料夾名稱 [id]
+ * @returns {Promise&lt;Response&gt;} 200、400、404 或 500
+ */
+export async function DELETE(request, { params }) {
+  try {
+    const { id } = await params // Next.js 15 的 params 是 Promise，要 await
+    const result = await deleteNote(id)
+    if (!result.ok) {
+      const status = result.code === 'NOT_FOUND' ? 404 : 400 // 找不到回 404，格式錯回 400
+      return errorResponse(res, result, status)
+    }
+    return successResponse(res, { id })
+  } catch (error) {
+    console.error('[DELETE /api/notes/:id]', error)
+    return errorResponse(res, { message: '刪除失敗，請稍後再試' }, 500)
+  }
+}</code></pre>
+<h3>狀態碼怎麼選</h3>
+<table><thead><tr><th>狀態碼</th><th>什麼時候回</th></tr></thead><tbody><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.1" target="_blank" rel="noopener">200</a></th><td>讀取、修改、刪除成功</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.2" target="_blank" rel="noopener">201</a></th><td>新增成功</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.1" target="_blank" rel="noopener">400</a></th><td>body 不是 JSON，或欄位沒通過驗證</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2" target="_blank" rel="noopener">401</a></th><td>沒登入，或 token 過期</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5" target="_blank" rel="noopener">404</a></th><td>找不到這筆資料</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.5.6" target="_blank" rel="noopener">405</a></th><td>route.js 沒有匯出這個方法，由 Next.js 自動回</td></tr><tr><th scope="row"><a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1" target="_blank" rel="noopener">500</a></th><td>伺服器或資料庫出錯</td></tr></tbody></table>
+<p>專案的 <code>errorResponse(res, error)</code> 沒寫第三個參數時，狀態碼是 200。失敗時一定要把狀態碼寫上去。</p>
+<h3>需要登入的 API</h3>
+<p>在 route 的 try 裡先檢查 cookie，沒通過就回 401。</p>
+<pre><code>import { cookies } from 'next/headers' // 讀取請求帶來的 cookie
+import { verifyToken } from '@/lib/jwt-session' // 專案的 token 驗證函式
+
+const token = (await cookies()).get('ACCESS_TOKEN')?.value // 取出登入時發的 token
+const session = await verifyToken(token) // 驗證 token
+const userId = session?.payload?.userId // 目前登入的是誰
+if (!userId) return errorResponse(res, { message: '請先登入' }, 401) // 沒登入就停在這裡</code></pre>
+</section>
+<section class="card">
+<h2>前端的 fetch 怎麼寫</h2>
+<p class="bridge">後端已經會回狀態碼與 JSON。前端要做的是送出請求，並且看懂這兩樣東西。</p>
+<h3>fetch 的四個步驟</h3>
+<table><thead><tr><th>步驟</th><th>程式</th><th>沒寫會怎樣</th></tr></thead><tbody><tr><th scope="row">1. 送出</th><td><code>const response = await fetch(url, options)</code></td><td>沒寫 await，拿到的是 Promise</td></tr><tr><th scope="row">2. 取出 body</th><td><code>const result = await response.json()</code></td><td>只有 Response 物件，看不到資料</td></tr><tr><th scope="row">3. 檢查狀態碼</th><td><code>if (!response.ok) throw new Error(result.message)</code></td><td>400、500 會被當成成功</td></tr><tr><th scope="row">4. 接住錯誤</th><td><code>try { … } catch (error) { … }</code></td><td>畫面沒有錯誤訊息</td></tr></tbody></table>
+<div class="juice-card"><h4>最容易錯的一點</h4><p><strong>fetch 收到 400 或 500 時不會丟錯。</strong>只有網路斷線這類「沒收到回應」的情況才會（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch" target="_blank" rel="noopener">MDN</a>）。所以一定要自己檢查 <code>response.ok</code>，它在狀態碼 200 到 299 時是 true。</p></div>
+<h3>檔案 6：請求函式</h3>
+<p><code>services/rest-client/note-api.js</code></p>
+<pre><code>/**
+ * 共用的請求函式：送出請求、檢查狀態碼、取出 JSON
+ * @param {string} url API 路徑，例如 '/api/notes'
+ * @param {RequestInit} [options] fetch 的設定：method、headers、body
+ * @returns {Promise&lt;object&gt;} 後端回應裡的 data
+ */
+const request = async (url, options) =&gt; {
+  const response = await fetch(url, options) // 第 1 個 await：等狀態碼與 headers 到
+  const result = await response.json().catch(() =&gt; null) // 第 2 個 await：等 body 讀完並解析；不是 JSON 就當作 null
+  if (!response.ok) {
+    // ok 是 false 代表狀態碼不在 200 到 299；fetch 遇到 400、500 不會自己丟錯，要自己丟
+    throw new Error(result?.message || `請求失敗（${response.status}）`)
+  }
+  return result.data
+}
+
+/** 取得全部筆記 @returns {Promise&lt;{ notes: object[] }&gt;} 筆記列表 */
+export const fetchNotes = () =&gt; request('/api/notes') // 沒寫 method 就是 GET
+
+/**
+ * 新增筆記
+ * @param {{ title: string, content?: string }} data 表單的值
+ * @returns {Promise&lt;{ note: object }&gt;} 新增好的那一筆
+ */
+export const addNote = (data) =&gt;
+  request('/api/notes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, // 告訴後端：body 是 JSON
+    body: JSON.stringify(data), // 物件要先轉成 JSON 文字才能送
+  })
+
+/**
+ * 刪除筆記
+ * @param {string} id 筆記的 UUID
+ * @returns {Promise&lt;{ id: string }&gt;} 被刪掉的 id
+ */
+export const removeNote = (id) =&gt;
+  request(`/api/notes/${id}`, { method: 'DELETE' })</code></pre>
+<table><thead><tr><th>方法</th><th>options 要寫什麼</th><th>資料放哪裡</th></tr></thead><tbody><tr><th scope="row">GET</th><td>不用寫</td><td>網址，例如 <code>/api/notes?page=2</code></td></tr><tr><th scope="row">POST</th><td><code>method</code>、<code>headers</code>、<code>body</code></td><td>body</td></tr><tr><th scope="row">PUT、PATCH</th><td><code>method</code>、<code>headers</code>、<code>body</code></td><td>id 在網址，新資料在 body</td></tr><tr><th scope="row">DELETE</th><td><code>method</code></td><td>id 在網址</td></tr></tbody></table>
+<p>同一個網站的請求，fetch 預設就會帶 cookie。前後端在不同網域時，才要加 <code>credentials: 'include'</code>，後端也要允許（<a href="https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch" target="_blank" rel="noopener">MDN</a>）。</p>
+<h3>檔案 7：頁面</h3>
+<p><code>app/notes/page.js</code></p>
+<pre><code>'use client' // 有 useState、onSubmit，所以要在瀏覽器執行
+
+import { useState } from 'react'
+import useSWR from 'swr'
+import {
+  fetchNotes,
+  addNote,
+  removeNote,
+} from '@/services/rest-client/note-api'
+
+export default function NotesPage() {
+  // data：後端給的資料；error：request 丟出的錯誤；mutate：叫 SWR 重新抓一次列表
+  const { data, error, isLoading, mutate } = useSWR('/api/notes', fetchNotes)
+  const [title, setTitle] = useState('') // 輸入框的文字
+  const [message, setMessage] = useState('') // 要顯示的錯誤訊息
+
+  /**
+   * 執行一個會改資料的動作，成功後重抓列表，失敗就顯示訊息
+   * @param {() =&gt; Promise&lt;object&gt;} action 例如 () =&gt; addNote({ title })
+   * @returns {Promise&lt;void&gt;}
+   */
+  const run = async (action) =&gt; {
+    setMessage('') // 先清掉上一次的錯誤
+    try {
+      await action()
+      await mutate() // 資料庫變了，畫面也要更新
+    } catch (err) {
+      setMessage(err.message) // 後端的 message 或網路錯誤
+    }
+  }
+
+  /** 送出表單 @param {React.FormEvent} event 表單事件 @returns {Promise&lt;void&gt;} */
+  const handleSubmit = async (event) =&gt; {
+    event.preventDefault() // 不要讓瀏覽器重新整理頁面
+    await run(() =&gt; addNote({ title }))
+  }
+
+  if (isLoading) return &lt;p&gt;載入中&lt;/p&gt;
+  if (error) return &lt;p role="alert"&gt;{error.message}&lt;/p&gt;
+
+  return (
+    &lt;main&gt;
+      &lt;form onSubmit={handleSubmit}&gt;
+        &lt;label&gt;
+          標題
+          &lt;input value={title} onChange={(e) =&gt; setTitle(e.target.value)} /&gt;
+        &lt;/label&gt;
+        &lt;button type="submit"&gt;新增&lt;/button&gt;
+      &lt;/form&gt;
+      {message &amp;&amp; &lt;p role="alert"&gt;{message}&lt;/p&gt;}
+      &lt;ul&gt;
+        {data.notes.map((note) =&gt; (
+          &lt;li key={note.id}&gt;
+            {note.title}
+            &lt;button onClick={() =&gt; run(() =&gt; removeNote(note.id))}&gt;刪除&lt;/button&gt;
+          &lt;/li&gt;
+        ))}
+      &lt;/ul&gt;
+    &lt;/main&gt;
+  )
+}</code></pre>
+<h3>和專案現有的 use-fetcher.js 差在哪</h3>
+<table><thead><tr><th>比較</th><th>note-api.js（本篇）</th><th>useMutation（use-fetcher.js）</th></tr></thead><tbody><tr><th scope="row">誰送出請求</th><td>直接呼叫 <code>addNote(data)</code></td><td>呼叫 <code>trigger({ data })</code>，SWR 再呼叫 fetch（<a href="https://swr.vercel.app/docs/mutation" target="_blank" rel="noopener">SWR</a>）</td></tr><tr><th scope="row">拿到什麼</th><td>後端的 data</td><td>Response，頁面還要自己 <code>await response.json()</code></td></tr><tr><th scope="row">遇到 400、500</th><td>丟出錯誤</td><td>不丟錯，頁面要自己檢查</td></tr><tr><th scope="row">token 過期</th><td>不處理</td><td>收到 401 會先換發 token，再送一次</td></tr></tbody></table>
+<p>要登入的 API 用專案的 <code>useMutation</code>，才有自動換發 token。練習 fetch 時用本篇的寫法，每一步都看得到。</p>
+</section>
+<section class="card">
+<h2>同一個請求的五種看法</h2>
+<p class="bridge">程式寫完，要確認它真的會動。fetch、curl、Postman、PowerShell 的 Invoke-RestMethod 送的是同一種 HTTP 請求，只是填寫的位置不同。</p>
+<table><thead><tr><th>請求的部分</th><th>fetch</th><th>curl</th><th>Postman</th><th>Invoke-RestMethod</th><th>DevTools 哪裡看</th></tr></thead><tbody><tr><th scope="row">方法</th><td><code>method: 'POST'</code></td><td><code>-X POST</code>；有 <code>-d</code> 時自動用 POST</td><td>網址左邊的下拉選單</td><td><code>-Method Post</code></td><td>Headers 分頁的 General</td></tr><tr><th scope="row">網址</th><td>第一個參數</td><td>直接寫</td><td>網址列</td><td><code>-Uri</code></td><td>Headers 分頁的 General</td></tr><tr><th scope="row">標頭</th><td><code>headers</code></td><td><code>-H "名稱: 值"</code></td><td>Headers 分頁</td><td><code>-Headers @{ 名稱 = "值" }</code>；Content-Type 用 <code>-ContentType</code></td><td>Headers 分頁的 Request Headers</td></tr><tr><th scope="row">內容</th><td><code>body: JSON.stringify(data)</code></td><td><code>-d '…'</code> 或 <code>--json</code></td><td>Body，選 raw 再選 JSON</td><td><code>-Body '…'</code></td><td>Payload 分頁</td></tr><tr><th scope="row">cookie</th><td>同網站自動帶</td><td><code>-c</code> 存、<code>-b</code> 帶</td><td>自動保存</td><td><code>-SessionVariable</code> 存、<code>-WebSession</code> 帶</td><td>Headers 分頁的 Request Headers</td></tr><tr><th scope="row">狀態碼</th><td><code>response.status</code></td><td><code>-i</code> 或 <code>-w</code></td><td>回應區</td><td>看不到成功的狀態碼；4xx、5xx 會變成錯誤，在 <code>catch</code> 讀</td><td>Headers 分頁的 General</td></tr><tr><th scope="row">回應內容</th><td><code>await response.json()</code></td><td>直接印出來</td><td>回應區的 Body</td><td>JSON 自動轉成 PowerShell 物件</td><td>Response 分頁</td></tr></tbody></table>
+<p><code>Invoke-RestMethod</code> 是 PowerShell 內建的指令，官方說明是對 RESTful web service 送出 HTTP 或 HTTPS 請求，回應是 JSON 時會轉成 <code>[pscustomobject]</code> 物件（<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/invoke-restmethod?view=powershell-5.1" target="_blank" rel="noopener">Microsoft</a>，PowerShell 5.1 版文件，2026-06-16 更新）。<code>Invoke-WebRequest</code> 則回傳整個回應，看得到 <code>StatusCode</code>，內容是原始文字。</p>
+<table><thead><tr><th>名詞</th><th>意思</th><th>和這行指令的關係</th></tr></thead><tbody>
+<tr><th scope="row">URI（Uniform Resource Identifier）</th><td>識別資源的字串。RFC 3986 說 URI 可以是 locator（位置）、name（名稱），或兩者都是</td><td>參數叫 <code>-Uri</code>，型別是 Uri</td></tr>
+<tr><th scope="row">URL（Uniform Resource Locator）</th><td>URI 的子集，除了識別資源，還能告訴你怎麼找到它，例如 http://localhost:4000/api/users</td><td>實際填的值是 URL</td></tr>
+<tr><th scope="row">REST（Representational State Transfer）</th><td>Fielding 2000 年論文第 5 章的架構風格。representation（表示）是其中一個詞，指回應裡的那份資料加上描述它的標頭</td><td>指令名稱的 Rest 指的就是它</td></tr>
+</tbody></table>
+<p class="fine">（URI 與 URL：<a href="https://www.rfc-editor.org/rfc/rfc3986#section-1.1.3" target="_blank" rel="noopener">RFC 3986 §1.1.3</a>，Internet Standard STD 66，2005-01，Updated by RFC 7320、RFC 8820；REST：<a href="https://roy.gbiv.com/pubs/dissertation/rest_arch_style.htm" target="_blank" rel="noopener">Fielding 論文第 5 章</a>。REST 與 representation 的完整對照在 <a href="Session-Token-Cookie-認證系列/1-Cookie-與-Session-互動版.html#s1">Cookie 與 Session 筆記</a>。）</p>
+<p><strong>在哪個資料夾執行都可以。</strong>這行指令是透過網路連到 localhost:4000，不讀目前資料夾的檔案。後端是另一個程式，佔著 4000 port 等請求，電腦上任何程式都能連過去。目前資料夾只影響相對路徑，例如 <code>node server.js</code> 或 curl 的 <code>@body.json</code>。</p>
+<p id="cwd-vs-port"><strong>一個指令會用到兩種「位置」：讀檔案看目前資料夾，連網路看 host 和 port。</strong>點下面的按鈕切換兩條路線。</p>
+<svg id="tn" viewBox="0 0 960 360" role="img" aria-label="終端機的指令分兩條路：讀檔案走目前資料夾，連網路走 localhost 與 port，連到另一個程式" style="width:100%;height:auto;display:block;max-width:100%">
+<rect class="zone" x="10" y="10" width="940" height="340" rx="12" fill="#f3f5fa" stroke="#c9d1e0" stroke-width="1.5"/>
+<text x="28" y="38" font-size="14" font-weight="600" fill="#1f2937">同一台電腦</text>
+<g id="t-term" class="node"><rect x="30" y="140" width="190" height="70" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="125" y="168" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">終端機（PowerShell）</text><text x="125" y="190" text-anchor="middle" font-size="12" class="s" fill="#64748b">目前資料夾 C:\</text></g>
+<g id="t-file" class="node"><rect x="300" y="50" width="220" height="70" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="410" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">讀檔案</text><text x="410" y="100" text-anchor="middle" font-size="12" class="s" fill="#64748b">相對路徑從 C:\ 開始找</text></g>
+<g id="t-miss" class="node"><rect x="600" y="50" width="320" height="70" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="760" y="78" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">node mini.mjs</text><text x="760" y="100" text-anchor="middle" font-size="12" class="s" fill="#64748b">Cannot find module 'C:\mini.mjs'</text></g>
+<g id="t-lo" class="node"><rect x="300" y="230" width="220" height="70" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="410" y="258" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">連網路：localhost:4000</text><text x="410" y="280" text-anchor="middle" font-size="12" class="s" fill="#64748b">解析成 ::1 或 127.0.0.1</text></g>
+<g id="t-srv" class="node"><rect x="600" y="230" width="320" height="70" rx="8" fill="#fbfcfe" stroke="#5b7bb5" stroke-width="1.5"/><text x="760" y="258" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2937">另一個程式：node server.js</text><text x="760" y="280" text-anchor="middle" font-size="12" class="s" fill="#64748b">佔著 4000 port，它的資料夾是 backend</text></g>
+<path id="l-file" class="ln" d="M220 160H260V85H296" fill="none" stroke="#c9d1e0" stroke-width="2"/>
+<path id="l-miss" class="ln" d="M520 85H596" fill="none" stroke="#c9d1e0" stroke-width="2"/>
+<path id="l-lo" class="ln" d="M220 190H260V265H296" fill="none" stroke="#c9d1e0" stroke-width="2"/>
+<path id="l-srv" class="ln" d="M520 265H596" fill="none" stroke="#c9d1e0" stroke-width="2"/>
+<text x="268" y="150" font-size="12" class="s" fill="#64748b">路線 A</text><text x="268" y="215" font-size="12" class="s" fill="#64748b">路線 B</text>
+<text x="300" y="330" font-size="12" class="s" fill="#64748b">封包不會離開這台電腦（RFC 6761 §6.3）</text>
+</svg>
+<div class="ctl"><button id="bA">路線 A：讀檔案</button><button id="bB" class="on">路線 B：連網路</button></div>
+<div class="juice-out" id="tsay" aria-live="polite"></div>
+<p>實驗：在別的資料夾啟動一支最小的 Node 伺服器（佔 4916 port，回應自己的 <code>process.cwd()</code>），再把終端機切到 <code>C:\</code> 連過去。</p>
+<pre><code class="language-js">// mini.mjs：最小的伺服器，佔用 4916 port
+import http from "node:http"; // 載入 Node 內建的 http 模組
+http.createServer((req, res) =>             // 每來一個請求就執行這個函式
+  res.end(JSON.stringify({                  // 回傳一段 JSON 文字
+    cwd: process.cwd(),                     // 伺服器「自己」的目前資料夾
+    pid: process.pid,                       // 伺服器的 process id
+  }))
+).listen(4916);                             // 佔住 4916 port 等連線</code></pre>
+<table><thead><tr><th>步驟</th><th>指令</th><th>結果</th><th>代表什麼</th></tr></thead><tbody>
+<tr><th scope="row">1</th><td><code>Get-Location</code></td><td><code>C:\</code></td><td>終端機的目前資料夾是 C:\</td></tr>
+<tr><th scope="row">2</th><td><code>Invoke-RestMethod http://localhost:4916/</code></td><td><code>cwd</code> 是 scratchpad 裡的 esm 資料夾，<code>pid</code> 是 29000</td><td>伺服器的資料夾不是 C:\；連得到是因為 port，不是因為資料夾</td></tr>
+<tr><th scope="row">3</th><td><code>Get-NetTCPConnection -LocalPort 4916 -State Listen</code></td><td><code>:::4916</code>，OwningProcess 是 29000</td><td>佔著 4916 port 的就是那個 node 程式</td></tr>
+<tr><th scope="row">4</th><td>在 C:\ 執行 <code>node mini.mjs</code></td><td><code>Error: Cannot find module 'C:\mini.mjs'</code></td><td>相對路徑從目前資料夾開始找，C:\ 底下沒有這個檔案</td></tr>
+<tr><th scope="row">5</th><td><code>Resolve-DnsName localhost</code></td><td><code>::1</code>、<code>127.0.0.1</code></td><td>localhost 指向自己這台電腦</td></tr>
+</tbody></table>
+<p><code>:::4916</code> 是 IPv6 的寫法：<code>::</code> 代表所有位址，最後一個 <code>:</code> 之後是 port。localhost 一律解析成回送位址，封包不會離開這台電腦。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc6761#section-6.3" target="_blank" rel="noopener">RFC 6761 §6.3</a>，Proposed Standard，2013-02；實測 Windows PowerShell 5.1、Node 24.14.0，2026-12-24）</span></p>
+<details><summary>終端機在 C:\，執行 <code>curl.exe -d @body.json http://localhost:4000/api/users</code>，body.json 在 backend 資料夾。會成功嗎？</summary><p><strong>會失敗，因為讀不到 body.json。</strong><code>@body.json</code> 是相對路徑，從 C:\ 開始找。連到 localhost:4000 沒有問題，問題出在讀檔案那一步。</p></details>
+<details><summary>是非：後端沒有啟動時，在 backend 資料夾執行 Invoke-RestMethod 就能拿到資料。</summary><p><strong>錯。</strong>沒有程式佔著 4000 port，連線會被拒絕。在哪個資料夾執行都一樣。</p></details>
+<details><summary>為什麼 <code>node server.js</code> 一定要在 backend 資料夾執行？</summary><p><code>server.js</code> 是相對路徑，Node 從目前資料夾找這個檔案。也可以在別的資料夾寫完整路徑：<code>node C:\coding\pracice-api\backend\server.js</code>。</p></details>
+<p><strong>執行這行指令時，PowerShell 就是 user agent。</strong>RFC 9110 §3.5 說 user agent 指任何發出請求的用戶端程式，瀏覽器只是其中一種，命令列工具也算。在 C:\ 執行時，後端收到的 User-Agent 標頭是 <code>Mozilla/5.0 (Windows NT; Windows NT 10.0; zh-TW) WindowsPowerShell/5.1.26100.7462</code>（2026-12-24 實測）。<span class="fine">（<a href="https://www.rfc-editor.org/rfc/rfc9110#section-3.5" target="_blank" rel="noopener">RFC 9110 §3.5 User Agents</a>）</span></p>
+<p>Invoke-RestMethod 和 Postman、curl 一樣不是瀏覽器，所以沒有 CORS 和預檢。用 <code>-Method Post</code> 卻沒寫 <code>-ContentType</code> 時，Content-Type 預設是 application/x-www-form-urlencoded，Express 的 <code>express.json()</code> 不會解析，<code>req.body</code> 是 undefined，結果回 400（Node.js 24.14.0、Express 5.3.0，2026-12-23 實測）。</p>
+<h3>壞掉時照這個順序查</h3>
+<table><thead><tr><th>順序</th><th>看哪裡</th><th>看到什麼</th><th>代表</th></tr></thead><tbody><tr><th scope="row">1</th><td>DevTools 的 Network，篩選 Fetch/XHR</td><td>沒有出現請求</td><td>前端沒有執行到 fetch</td></tr><tr><th scope="row">2</th><td>同一列的狀態碼</td><td>400</td><td>看 Payload，送出的欄位不對</td></tr><tr><th scope="row">3</th><td>同一列的狀態碼</td><td>404、405</td><td>網址、資料夾名稱或方法不對</td></tr><tr><th scope="row">4</th><td>執行 <code>npm run dev</code> 的終端機</td><td>500 的錯誤內容</td><td>後端程式或資料庫出錯</td></tr><tr><th scope="row">5</th><td>用 curl 送同一個請求</td><td>curl 成功、瀏覽器失敗</td><td>問題在前端、cookie 或 CORS</td></tr></tbody></table>
+<p>在 Network 的請求上按右鍵，選 Copy，再選 Copy as cURL，就能把瀏覽器的請求變成 curl 指令（<a href="https://developer.chrome.com/docs/devtools/network/reference" target="_blank" rel="noopener">Chrome DevTools</a>）。複製的內容可能含有登入 cookie，不要貼給別人。</p>
+</section>
+<section class="card">
+<h2>curl 怎麼用</h2>
+<p class="bridge">寫完 route.js 就先用 curl 測。這時候還沒有前端，出錯一定在後端。</p>
+<h3>在 Windows PowerShell 5.1 執行</h3>
+<p>先把 body 存成檔案，再送出去，就不用處理引號。</p>
+<pre><code>'{"title":"buy milk"}' | Out-File -Encoding ascii body.json
+curl.exe -i http://localhost:3001/api/notes
+curl.exe -i http://localhost:3001/api/notes -H "Content-Type: application/json" --data-binary "@body.json"
+curl.exe -i -X DELETE http://localhost:3001/api/notes/換成真的id</code></pre>
+<table><thead><tr><th>指令片段</th><th>意思</th></tr></thead><tbody><tr><th scope="row"><code>Out-File -Encoding ascii body.json</code></th><td>把前面的文字寫進 body.json。內容有中文時，ascii 會存不了，要在編輯器存成 UTF-8</td></tr><tr><th scope="row"><code>curl.exe</code></th><td>Windows 內建的 curl 程式。只打 <code>curl</code> 會變成 <code>Invoke-WebRequest</code>（<a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-5.1" target="_blank" rel="noopener">Microsoft</a>）</td></tr><tr><th scope="row"><code>-i</code></th><td>連回應的狀態碼與標頭一起印出來</td></tr><tr><th scope="row"><code>-H</code></th><td>加一個請求標頭</td></tr><tr><th scope="row"><code>--data-binary "@body.json"</code></th><td>把檔案內容原樣當作 body 送出，方法自動變成 POST</td></tr><tr><th scope="row"><code>-X DELETE</code></th><td>指定 HTTP 方法</td></tr><tr><th scope="row"><code>-v</code></th><td>印出完整過程；<code>&gt;</code> 是送出的標頭，<code>&lt;</code> 是收到的標頭</td></tr><tr><th scope="row"><code>-c cookies.txt</code></th><td>把收到的 cookie 存進檔案</td></tr><tr><th scope="row"><code>-b cookies.txt</code></th><td>把檔案裡的 cookie 帶進請求</td></tr></tbody></table>
+<p class="fine">（參數說明：<a href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener">curl manpage</a>）</p>
+<h3>PowerShell 5.1 的引號陷阱</h3>
+<p>同一個 body 直接寫在指令裡，PowerShell 5.1 會把雙引號吃掉，後端收到的就不是 JSON。</p>
+<table><thead><tr><th>寫法</th><th>本機實測結果</th></tr></thead><tbody><tr><th scope="row"><code>-d '{"email":"…"}'</code></th><td>500，JSON 解析失敗</td></tr><tr><th scope="row"><code>-d '{\"email\":\"…\"}'</code></th><td>正常送達</td></tr><tr><th scope="row"><code>--data-binary "@body.json"</code></th><td>正常送達</td></tr></tbody></table>
+<h3>對 next-one 現有 API 的實測</h3>
+<p>這些請求不會寫入資料，可以直接拿來練習。網址前面都是 <code>http://localhost:3001/api</code>。</p>
+<table><thead><tr><th>請求</th><th>狀態碼</th><th>回應內容</th></tr></thead><tbody><tr><th scope="row"><code>GET /health</code></th><td>200</td><td><code>{"status":"success"}</code></td></tr><tr><th scope="row"><code>GET /timelogs</code>，沒登入</th><td>401</td><td>授權失敗，沒有存取令牌</td></tr><tr><th scope="row"><code>GET /users</code></th><td>405</td><td>空的；users/route.js 只有匯出 POST</td></tr><tr><th scope="row"><code>GET /nope</code></th><td>404</td><td>HTML 頁面，不是 JSON</td></tr><tr><th scope="row"><code>POST /auth/local/login</code>，email 格式錯</th><td>400</td><td>參數資料類型不正確</td></tr><tr><th scope="row"><code>POST /users</code>，email 格式錯</th><td>200</td><td>status 是 error。errorResponse 沒寫狀態碼，所以回 200</td></tr><tr><th scope="row"><code>POST /users</code>，body 不是 JSON</th><td>500</td><td>空的；request.json() 丟錯，沒有 try 接住</td></tr></tbody></table>
+</section>
+<section class="card">
+<h2>Postman 怎麼用</h2>
+<p class="bridge">curl 適合快速測一次。同一組請求要反覆測、要存起來時，用 Postman。</p>
+<ol>
+<li>左上選 <code>POST</code>，網址填 <code>http://localhost:3001/api/notes</code>。</li>
+<li>打開 Body，選 raw，格式選 JSON。Postman 會自動加上對應的 Content-Type（<a href="https://learning.postman.com/docs/sending-requests/create-requests/parameters/" target="_blank" rel="noopener">Postman</a>）。</li>
+<li>填入 <code>{"title":"買牛奶"}</code>，按 Send。</li>
+<li>先看狀態碼是不是 201，再看 Body 裡的 <code>data.note.id</code>。</li>
+<li>把 title 改成空字串再送一次，應該是 400。</li>
+<li>方法改成 <code>DELETE</code>，網址後面加上剛才的 id。第一次是 200，再送一次是 404。</li>
+</ol>
+<p>已經有 curl 指令時，在 Postman 按 Import 貼上，就會變成一個請求（<a href="https://learning.postman.com/docs/getting-started/importing-and-exporting/importing-curl-commands/" target="_blank" rel="noopener">Postman</a>）。</p>
+<p>環境變數、Collection 與 Tests 的用法在 <a href="postman-入門-用next-one的api練習.md">Postman 入門：用 next-one 的 API 練習</a>。標頭的方向在 <a href="HTTP-Headers-Request與Response-誰送給誰-互動版.html">HTTP Headers：Request 與 Response</a>。</p>
+</section>
+<section class="card quiz"><h2>自我測驗</h2><h3>是非題</h3><ol class="qlist"><li><p class="qq">後端回 400 時，fetch 的 Promise 會 reject，直接進 catch。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">對</button><button class="tf" data-ok="false" data-v="false">錯</button></div><div class="fb"><b>錯</b>：fetch 照樣 fulfilled。要自己檢查 response.ok，再 throw。</div></li><li><p class="qq">檔名寫成 app/(api)/api/notes/index.js 也能當 API。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">對</button><button class="tf" data-ok="false" data-v="false">錯</button></div><div class="fb"><b>錯</b>：檔名一定要是 route.js，函式名稱要是大寫的 HTTP 方法。</div></li><li><p class="qq">資料夾 (api) 的括號不會出現在網址裡。</p><div class="btns"><button class="tf" data-ok="true" data-v="true">對</button><button class="tf" data-ok="true" data-v="false">錯</button></div><div class="fb"><b>對</b>：小括號是 route group，只用來整理檔案，網址是 /api/notes。</div></li><li><p class="qq">curl 成功、瀏覽器失敗，問題一定在後端。</p><div class="btns"><button class="tf" data-ok="false" data-v="true">對</button><button class="tf" data-ok="false" data-v="false">錯</button></div><div class="fb"><b>錯</b>：curl 能成功，代表後端收得到也回得了。先查前端程式、cookie 與 CORS。</div></li></ol><h3>填空題</h3><ol class="qlist"><li><p class="qq">後端用 await request.____() 把 body 的 JSON 文字解析成物件。</p><div class="btns"><input class="blank" aria-label="填空" data-a="json"><button class="chk">檢查</button><button class="rev">看答案</button></div></li><li><p class="qq">前端送 JSON 時，body 要寫 JSON.____(data)。</p><div class="btns"><input class="blank" aria-label="填空" data-a="stringify"><button class="chk">檢查</button><button class="rev">看答案</button></div></li><li><p class="qq">PowerShell 5.1 要打 ____，才不會變成 Invoke-WebRequest。</p><div class="btns"><input class="blank" aria-label="填空" data-a="curl.exe"><button class="chk">檢查</button><button class="rev">看答案</button></div></li><li><p class="qq">新增成功的狀態碼是 ____。</p><div class="btns"><input class="blank" aria-label="填空" data-a="201"><button class="chk">檢查</button><button class="rev">看答案</button></div></li></ol><h3>默寫題</h3><ol class="qlist"><li><p class="qq">不看筆記，寫出一個 POST 的 fetch：送出 JSON、檢查狀態碼、取出 data。</p><textarea class="essay" rows="7" aria-label="作答"></textarea><div class="btns"><button class="rev2">顯示參考答案</button></div><div class="fb"><pre><code>const response = await fetch('/api/notes', {
+  method: 'POST', // 動作：新增
+  headers: { 'Content-Type': 'application/json' }, // 說明 body 是 JSON
+  body: JSON.stringify({ title: '買牛奶' }), // 物件轉成文字
+})
+const result = await response.json() // 讀出 body
+if (!response.ok) throw new Error(result.message) // 400、500 要自己丟錯
+console.log(result.data) // 成功的資料</code></pre></div></li></ol></section>
+<section class="card">
+<h2>資料來源</h2>
+<table><thead><tr><th>主題</th><th>連結</th><th>版本或時間</th></tr></thead><tbody><tr><th scope="row">route.js 檔名、HTTP 方法、params</th><td><a href="https://nextjs.org/docs/app/api-reference/file-conventions/route" target="_blank" rel="noopener">Next.js route.js</a></td><td>canary 分支文件；專案使用 Next.js 15</td></tr><tr><th scope="row">小括號資料夾</th><td><a href="https://nextjs.org/docs/app/api-reference/file-conventions/route-groups" target="_blank" rel="noopener">Next.js Route Groups</a></td><td>canary 分支文件</td></tr><tr><th scope="row">fetch 不因 4xx、5xx reject、credentials</th><td><a href="https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch" target="_blank" rel="noopener">MDN Using Fetch</a></td><td>持續更新</td></tr><tr><th scope="row">trigger 與 fetcher 的參數</th><td><a href="https://swr.vercel.app/docs/mutation" target="_blank" rel="noopener">SWR Mutation</a></td><td>SWR 2</td></tr><tr><th scope="row">HTTP 狀態碼</th><td><a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> §15</td><td>Internet Standard，2022 年 6 月</td></tr><tr><th scope="row">curl 參數</th><td><a href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener">curl manpage</a></td><td>本機實測版本 8.21.0</td></tr><tr><th scope="row">curl 別名</th><td><a href="https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-5.1" target="_blank" rel="noopener">Invoke-WebRequest</a></td><td>Windows PowerShell 5.1</td></tr><tr><th scope="row">raw 與 Content-Type</th><td><a href="https://learning.postman.com/docs/sending-requests/create-requests/parameters/" target="_blank" rel="noopener">Postman 參數與 body</a></td><td>v12</td></tr><tr><th scope="row">匯入 curl</th><td><a href="https://learning.postman.com/docs/getting-started/importing-and-exporting/importing-curl-commands/" target="_blank" rel="noopener">Postman 匯入</a></td><td>v12</td></tr><tr><th scope="row">Network 面板</th><td><a href="https://developer.chrome.com/docs/devtools/network/reference" target="_blank" rel="noopener">Chrome DevTools</a></td><td>2024-07-16 更新</td></tr></tbody></table>
+<p class="fine">範例程式的測試範圍：service、route、note-api.js 用真的 HTTP 請求跑過，資料庫換成記憶體版；schema 通過 prisma validate；page.js 只做過 lint，沒有在瀏覽器執行。</p>
+</section>
+</main>
+</div>
+<script>
+var FLOW={"ok": {"name": "新增成功", "s": [["page", "使用者按「新增」，handleSubmit 呼叫 addNote({ title })。"], ["api", "fetch 送出 POST /api/notes，body 是 JSON 文字。"], ["route", "POST 函式用 await request.json() 取出 body，交給 createNote。"], ["service", "zod 驗證通過，寫入資料庫：用 Prisma 是 prisma.note.create，用 SQL driver 是 pool.query 執行 INSERT。"], ["db", "資料表多一筆，新資料回到 service。"], ["route", "service 回 ok: true，route 回傳 201。"], ["api", "response.ok 是 true，取出 result.data。"], ["page", "mutate() 重新抓列表，畫面出現新的一筆。"]]}, "bad": {"name": "標題空白", "s": [["page", "使用者沒填標題就送出。"], ["api", "fetch 送出 POST，body 是 {\"title\":\"\"}。"], ["route", "JSON 格式正確，交給 createNote。"], ["service", "zod 驗證失敗，回傳 ok: false。沒有碰到資料庫。"], ["route", "route 回傳 400 與 message。"], ["api", "fetch 沒有丟錯。response.ok 是 false，由程式 throw new Error(message)。"], ["page", "catch 接到錯誤，畫面顯示「標題必填，最多 50 個字」。"]]}, "down": {"name": "伺服器沒開", "s": [["page", "使用者按「新增」。"], ["api", "連不上伺服器，沒有任何回應。fetch 自己 reject，丟出 TypeError。"], ["page", "catch 接到網路錯誤。DevTools 看不到狀態碼。"]]}}; // 三種情境；每一步是 [方框名稱, 說明]
+(function(){
+  var i=0; // 目前在第幾步，從 0 開始
+  var $=function(id){return document.getElementById(id);}; // 用 id 找元素的簡寫
+  /** 依目前的情境與步驟更新圖、說明與按鈕 @returns {void} */
+  function draw(){
+    var s=FLOW[$('sc').value].s; // 目前情境的全部步驟
+    document.querySelectorAll('#flow .node').forEach(function(n){n.classList.toggle('on',n.id==='n-'+s[i][0]);}); // 只標出現在這一格
+    $('say').textContent=s[i][1]; // 顯示這一步的說明
+    $('cnt').textContent=(i+1)+' / '+s.length; // 顯示進度
+    $('prev').disabled=i===0; // 第一步不能再往前
+    $('next').disabled=i===s.length-1; // 最後一步不能再往後
+  }
+  $('sc').onchange=function(){i=0;draw();}; // 換情境就從頭開始
+  $('prev').onclick=function(){i--;draw();};
+  $('next').onclick=function(){i++;draw();};
+  draw(); // 先畫第一步
+  // 是非題：標出選的答案對不對，並顯示說明
+  document.querySelectorAll('.tf').forEach(function(b){b.onclick=function(){
+    var li=b.closest('li'); // 這一題
+    li.querySelectorAll('.tf').forEach(function(x){x.classList.remove('good','bad');}); // 清掉上次的顏色
+    b.classList.add(b.dataset.ok===b.dataset.v?'good':'bad');
+    li.querySelector('.fb').classList.add('show');
+  };});
+  // 填空題：檢查，或直接填入答案
+  document.querySelectorAll('.chk,.rev').forEach(function(b){b.onclick=function(){
+    var inp=b.parentElement.querySelector('.blank'); // 同一題的輸入框
+    if(b.classList.contains('rev'))inp.value=inp.dataset.a; // 看答案
+    var ok=inp.value.trim().toLowerCase()===inp.dataset.a; // 忽略大小寫與前後空白
+    inp.classList.toggle('good',ok);inp.classList.toggle('bad',!ok);
+  };});
+  // 默寫題：切換參考答案
+  document.querySelectorAll('.rev2').forEach(function(b){b.onclick=function(){
+    var on=b.closest('li').querySelector('.fb').classList.toggle('show'); // on：現在是不是顯示
+    b.textContent=on?'收起參考答案':'顯示參考答案';
+  };});
+})();
+</script>
+<script src="../assets/notes.js" defer></script>
+<script src="../assets/note-mask.js"></script>
+<script>
+(function () {
+  /** 兩條路線各自要亮起的方框與線，以及說明文字 */
+  var ROUTE = {
+    A: { nodes: ['t-term', 't-file', 't-miss'], lines: ['l-file', 'l-miss'], say: '路線 A：指令要讀檔案（node mini.mjs、curl 的 @body.json）。相對路徑從終端機的目前資料夾 C:\\ 開始找，找不到就報錯。' },
+    B: { nodes: ['t-term', 't-lo', 't-srv'], lines: ['l-lo', 'l-srv'], say: '路線 B：指令只連網路（Invoke-RestMethod http://localhost:4000）。作業系統依 localhost 和 port 找到佔著 4000 的程式，跟終端機在哪個資料夾無關。' }
+  };
+  /** 標出選到的路線 @param {string} k 路線代號 A 或 B @returns {void} */
+  function show(k) {
+    var r = ROUTE[k]; // r：這條路線的設定
+    document.querySelectorAll('#tn .node').forEach(function (n) { n.classList.toggle('on', r.nodes.indexOf(n.id) >= 0); }); // 只標這條路線的方框
+    document.querySelectorAll('#tn .ln').forEach(function (l) { l.classList.toggle('on', r.lines.indexOf(l.id) >= 0); }); // 只標這條路線的線
+    document.getElementById('bA').classList.toggle('on', k === 'A'); // 按鈕 A 的選取狀態
+    document.getElementById('bB').classList.toggle('on', k === 'B'); // 按鈕 B 的選取狀態
+    document.getElementById('tsay').textContent = r.say; // 顯示這條路線的說明
+  }
+  document.getElementById('bA').onclick = function () { show('A'); }; // 點 A 顯示讀檔案路線
+  document.getElementById('bB').onclick = function () { show('B'); }; // 點 B 顯示連網路路線
+  show('B'); // 預設先顯示這次的問題：連網路
+})();
+</script>
+</body>
+</html>

@@ -375,6 +375,27 @@ let l = 1;
 <code>let</code>/<code>const</code> 把兩件事都修好（鎖在區塊內＋TDZ 擋提早用），但它們是<strong>兩個獨立的保護機制</strong>。<br />
 一句話：<strong>作用域決定「進不進得去」，TDZ 決定「到了沒」。</strong></p>
 </blockquote>
+<h3 id="tdz-time">TDZ 看的是「執行時間」，不是「程式寫在哪一行」</h3>
+<p class="bridge">上面的例子是在宣告之前直接讀變數。Express 的路由函式寫在 <code>const users</code> 下面，但它在收到請求時才執行，所以要看的是「執行時，宣告那一行跑過了沒」。</p>
+<pre data-no-sentence-break><code class="language-js">const users = [{ id: 1, name: "Amy" }];   // 啟動時跑到這行，users 完成初始化
+
+app.get("/api/users", (req, res) =&gt; {
+  res.json(users);   // 收到 GET /api/users 才執行；這時 users 早就初始化好了
+});
+</code></pre>
+<p>這個函式讀的是外面的 <code>users</code>。<code>app.get</code> 只登記函式，不會馬上執行它。函式要等前端送來 GET /api/users 才執行，這時整個 server.js 已經跑完，<code>users</code> 已經初始化，所以不會碰到 TDZ。</p>
+<p>如果函式在宣告那一行跑完之前就被呼叫，結果是：<span class="fine">（Node.js 24.14.0，2026-12-22 實測）</span></p>
+<table>
+<thead><tr><th>情況</th><th>結果</th></tr></thead>
+<tbody>
+<tr><th scope="row">const，宣告那行跑完後才呼叫</th><td>正常，拿到陣列</td></tr>
+<tr><th scope="row">const，宣告那行跑完前就呼叫</th><td>馬上丟 ReferenceError：Cannot access 'users' before initialization。錯誤訊息直接指出變數名稱</td></tr>
+<tr><th scope="row">var，宣告那行跑完前就呼叫</th><td>先拿到 undefined，不報錯。等到下一步讀 users.length 才丟 TypeError：Cannot read properties of undefined，錯誤訊息裡沒有提到 users 太早被讀</td></tr>
+</tbody>
+</table>
+<p><strong>所以 TDZ 比 var 安全。</strong>TDZ 讓錯誤在「太早讀」的那一行就出現。var 給 undefined，讓程式繼續跑，錯誤要晚一步才出現，也比較難看出原因。</p>
+<p>MDN 的說法是：TDZ 取決於執行順序（時間），不是程式碼的書寫順序（位置）。<span class="fine">（<a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let#temporal_dead_zone_tdz">MDN let：Temporal dead zone</a>）</span></p>
+
 <h3 id="3-settimeout">坑 3：迴圈 + setTimeout 經典差異</h3>
 <pre><code class="language-js">for (var i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));   // 3 3 3
 for (let i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));   // 0 1 2
@@ -409,9 +430,9 @@ for (let i = 0; i &lt; 3; i++) setTimeout(() =&gt; console.log(i));   // 0 1 2
 <td>MDN 現行版本，2026-09-17 查證</td>
 </tr>
 <tr>
-<td>MDN — let</td>
-<td>https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let</td>
-<td>MDN 現行版本，2026-09-17 查證</td>
+<td>MDN — let（TDZ 取決於執行順序，不是書寫位置）</td>
+<td>https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let#temporal_dead_zone_tdz</td>
+<td>頁面最後修改 2026-11-17，2026-12-22 查證</td>
 </tr>
 <tr>
 <td>ECMA-262 — Declarations and the Variable Statement</td>

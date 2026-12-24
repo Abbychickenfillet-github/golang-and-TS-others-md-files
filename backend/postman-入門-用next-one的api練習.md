@@ -1,5 +1,7 @@
 # Postman 入門：用 next-one 的 API 練習
 
+API 的檔案怎麼建、fetch 與 curl 怎麼寫：[完整 API 怎麼建](完整API怎麼建-從資料表到fetch-curl與Postman觀察-互動版.html)
+
 ## 用途
 
 - 不經過前端，直接對 API 送請求，看狀態碼與回應內容
@@ -51,7 +53,8 @@
 | 密碼錯誤 | 帳號存在，密碼不對 |
 | 系統暫時無法連線資料庫，請稍後再試 | 資料庫連不上 |
 
-- 本專案錯誤也回 HTTP `200`，要看 Body 的 `status` 與 `message`
+- 登入失敗會回 `400`（欄位格式錯）、`401`（帳號或密碼不對）、`500`（系統錯誤）
+- 註冊 `POST /api/users` 失敗仍回 `200`，要看 Body 的 `status` 與 `message`
 - 登入成功會設定 `ACCESS_TOKEN` cookie，回應區 `Cookies` 分頁可看
 
 ## 練習 3：登入後帶 cookie
@@ -121,7 +124,7 @@ Send 後看回應區 `Test Results`。
 |---|---|
 | `Could not get response` | 網址打錯、伺服器沒開、本機沒跑 `npm run dev` |
 | 回 `Unexpected token <` | Body 沒選 JSON，或打到前端頁面而不是 API |
-| 狀態碼 200 但內容是 error | 本專案 `errorResponse` 預設回 200 |
+| 狀態碼 200 但內容是 error | `errorResponse` 沒寫第三個參數時回 200，例如註冊 |
 | 瀏覽器失敗、Postman 成功 | 可能是 CORS 或 cookie 問題 |
 
 未查證：Postman 介面選單名稱依記憶整理，新版本可能改名。

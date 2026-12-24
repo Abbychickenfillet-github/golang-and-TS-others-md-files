@@ -4,7 +4,7 @@ type: topic-note
 tags: [css, custom-properties, css-variables, var, theming, dark-mode]
 related:
   - "[[前端開發工具-打包編譯Lint與Parser]]"
-updated: 2026-12-18
+updated: 2026-12-21
 ---
 
 # CSS 自訂屬性（`--bg` 與 `var()`）
@@ -46,6 +46,29 @@ body {
 ```css
 color: var(--text, #333);   /* --text 沒設就用 #333 */
 ```
+
+**實例：共用 CSS 沒載入，SVG 方塊變全黑**
+
+遇到的問題：同一份筆記 HTML，用 Chrome 打開時流程圖正常，在 Claude 桌面版的預覽窗打開時方塊全黑。這段要回答為什麼。
+
+```mermaid
+flowchart LR
+  A["預覽窗沒有套用<br/>assets/note-theme.css"] --> B["--card 沒有被宣告"]
+  B --> C["fill: var(--card)<br/>沒有備用值，宣告失效"]
+  C --> D["fill 改用繼承值<br/>上層也沒設，就是初始值 black"]
+  D --> E["方塊全黑"]
+```
+
+| 檢查項目 | 結果 |
+|---|---|
+| 引入路徑 `../assets/note-theme.css` 對不對 | 對，檔案存在，`--card` 就宣告在裡面 |
+| 用 Chrome 直接開同一個檔案 | 共用 CSS 有載入，方塊正常 |
+| 預覽窗怎麼顯示這個檔案 | 筆記不在 Claude 當時開啟的專案資料夾裡，預覽工具回報這種頁面會關閉 script |
+| 預覽窗為什麼連 CSS 也沒套用 | ⚠️ 推論：和上一列是同一個限制。工具只明說關閉 script，沒有提到 CSS |
+
+所以問題不在 CSS 檔案，而在打開它的環境。解法是替關鍵顏色加備用值：`fill: var(--card, oklch(0.98 0.01 240))`。
+
+案例筆記：[[ADK-Go-接通Gemini-API-Key與SSE串流-互動版.html]]
 
 ## (d) 它會「繼承」而且「跟著層疊（cascade）」——所以能做主題/暗色模式
 
@@ -116,6 +139,8 @@ document.documentElement.style.setProperty('--bg', '#123');
 |---|---|---|
 | CSS 自訂屬性（Custom Properties／CSS variables） | https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties | MDN，2026-09-09 查 |
 | `var()` 函式與 fallback | https://developer.mozilla.org/en-US/docs/Web/CSS/var | MDN，2026-09-09 查 |
+| 變數不存在又沒有備用值時，宣告失效（第 (c) 節） | https://www.w3.org/TR/css-variables-1/#invalid-variables | W3C Candidate Recommendation Snapshot，2022-06-16，2026-12-21 查 |
+| SVG `fill` 的初始值是 black、會繼承（第 (c) 節） | https://www.w3.org/TR/SVG2/painting.html#FillProperty | W3C SVG 2，2026-12-21 查 |
 | `--*`（自訂屬性語法） | https://developer.mozilla.org/en-US/docs/Web/CSS/--* | MDN，2026-09-09 查 |
 | `var()` 不能用在屬性名稱與選擇器（第 (h) 節） | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/var | MDN，頁面 Last modified 2026-09-10，2026-12-18 查 |
 | 類別選擇器 `.class_name`（第 (h) 節） | https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Class_selectors | MDN，頁面 Last modified 2025-11-07，2026-12-18 查 |

@@ -38,6 +38,7 @@ ul,ol{margin:8px 0 8px 4px;}
 </head><body><div class="wrap">
 <header class="note-head"><h1 class="title">PowerShell 多指令分隔（分號）與 netsh 開防火牆埠</h1>
 <div class="pills"><span class="pill">#gemini</span><span class="pill">#powershell</span><span class="pill">#cli</span><span class="pill">#netsh</span><span class="pill">#firewall</span><span class="pill">#windows</span></div>
+<div class="pills"><span class="pill term" tabindex="0" data-def="前面有 - 的參數，靠名字對應，位置不限">named parameter（具名參數）</span><span class="pill term" tabindex="0" data-def="沒寫名字的值，照順序對應到位置 0、1…的參數">positional parameter（位置參數）</span><span class="pill">多指令要加分號</span><span class="pill">&gt;&gt; 代表指令沒打完</span></div>
 <div class="pills osi-layers"><span class="pill gl-term" tabindex="0" data-gl="OSI L4">L4 Transport（傳輸層）：TCP</span></div><div class="meta">更新：2026-06-25　· 來源：<a href="https://gemini.google.com/app/f8e466ade0f3c24f" target="_blank">來源1</a></div>
 <div class="toolbar"><span class="btn" onclick="toggleAll(false)">🙈 隱藏所有答案</span>
 <span class="btn" onclick="toggleAll(true)">👀 顯示所有答案</span></div>
@@ -62,7 +63,42 @@ netsh advfirewall firewall add rule name=&quot;Dev Backend 8080&quot; dir=in act
 <p><code>netsh advfirewall firewall add rule</code> 各參數：<code>name</code>（規則名）、<code>dir=in</code>（入站）、<code>action=allow</code>（允許）、<code>protocol=TCP</code>、<code>localport</code>（要開放的埠）。前端 Vite 預設 5173、後端 8080 是常見的本機開發埠。</p>
 <div class="callout" style="border-left-color:#BBFABB"><div class="callout-title">💡 為什麼要開這兩個埠</div><div class="callout-body"><p><mark style="background: #ADCCFFA6;color: oklch(0.22 0.03 260);">想讓同網段的手機／其他裝置連到本機開發伺服器（例如手機掃 QR Code 測試）</mark>，就要在 Windows 防火牆開放 5173 / 8080 的入站連線。</p></div></div>
 
-<h3>3. 順帶記下的小排錯（OBS / YouTube 直播）</h3>
+<p>同一個錯誤也會發生在 <code>cd</code> 後面直接接別的指令：</p>
+<pre data-no-sentence-break><code class="language-powershell"># ❌ 錯：Set-Location : 找不到接受引數 'Set-Content' 的位置參數
+cd backend Set-Content -Encoding utf8 test-env.js 'console.log("hi")'
+
+# ✅ 對：用分號分成兩條指令
+cd backend; Set-Content -Encoding utf8 test-env.js 'console.log("hi")'
+</code></pre>
+<p><code>cd</code> 是 <code>Set-Location</code> 的別名。<code>Set-Location</code> 只有一個位置參數 Path，<code>backend</code> 用掉了它，後面的 <code>Set-Content</code> 沒有位置可放，所以報錯。</p>
+
+<h3>3. 錯誤訊息「找不到接受引數 … 的位置參數」：參數怎麼對應</h3>
+<p class="bridge">上面兩個錯誤的根本原因一樣：PowerShell 把多出來的字當成參數，卻找不到位置放。要看懂這個錯誤，要先知道 PowerShell 怎麼把字對應到參數。</p>
+<table>
+<thead><tr><th>種類</th><th>怎麼寫</th><th>怎麼對應</th></tr></thead>
+<tbody>
+<tr><th scope="row">具名參數（named parameter）</th><td>前面有 <code>-</code>，例如 <code>-Encoding utf8</code></td><td>靠名字對應，放在哪個位置都可以</td></tr>
+<tr><th scope="row">位置參數（positional parameter）</th><td>沒有 <code>-</code>，只寫值</td><td>照順序對應：第 1 個沒名字的值給位置 0 的參數，第 2 個給位置 1，依此類推</td></tr>
+</tbody>
+</table>
+<p>Set-Content 的位置參數只有兩個：Path（檔名）在位置 0，Value（內容）在位置 1。Set-Location 只有 Path 在位置 0。<span class="fine">（Windows PowerShell 5.1.26100，用 <code>(Get-Command Set-Content).Parameters</code> 查出，2026-12-23）</span></p>
+<pre data-no-sentence-break><code class="language-powershell"># 三行效果一樣：-Encoding 是具名參數，放前放後都可以
+Set-Content -Encoding utf8 test-env.js 'console.log("hi")'
+Set-Content test-env.js 'console.log("hi")' -Encoding utf8
+Set-Content -Path test-env.js -Value 'console.log("hi")' -Encoding utf8   # 全部寫名字，就不用記順序
+</code></pre>
+<table>
+<thead><tr><th>打錯的指令</th><th>PowerShell 怎麼理解</th><th>錯誤訊息</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Set-Content Encoding utf8 test-env.js '…'</code>（少了 -）</th><td>Encoding 當成檔名（位置 0），utf8 當成內容（位置 1），test-env.js 沒有位置可放</td><td>找不到接受引數 'test-env.js' 的位置參數</td></tr>
+<tr><th scope="row"><code>cd backend Set-Content …</code>（少了 ;）</th><td>backend 當成 Path（位置 0），Set-Content 沒有位置可放</td><td>找不到接受引數 'Set-Content' 的位置參數</td></tr>
+<tr><th scope="row"><code>Set-Content -Encoding utf8 test-env.js 'console.log(…</code>（單引號沒有結尾）</th><td>字串還沒結束，繼續等你輸入</td><td>沒有錯誤訊息，提示字元變成 <code>&gt;&gt;</code>，按 Ctrl+C 取消</td></tr>
+</tbody>
+</table>
+<p>內容用單引號包起來，是因為裡面已經有雙引號。單引號裡的 <code>$</code> 也會照字面寫進檔案，不會被當成變數。</p>
+<p><code>Set-Content</code> 成功時什麼都不會印出來。要確認檔案建好了，就執行 <code>Get-Content 檔名</code> 看內容。檔案會建在提示字元顯示的那個資料夾，例如 <code>PS C:\coding\pracice-api&gt;</code> 就建在 pracice-api，不會建在 backend。</p>
+
+<h3>4. 順帶記下的小排錯（OBS / YouTube 直播）</h3>
 <div class="callout" style="border-left-color:#D2B3FF"><div class="callout-title">📝 這段屬生活雜項，僅留關鍵結論</div><div class="callout-body"><ul>
 <li><strong>OBS 看不到自己的臉</strong>：要手動在「來源」面板按 <code>+ → 影像擷取裝置</code>，選實體鏡頭（如 ACER QHD User Facing），<mark style="background: #FF5582A6;--c-l: oklch(0.22 0.03 260);--c-d: oklch(0.96 0.01 258);">不要選 OBS Virtual Camera</mark>。</li>
 <li><strong>鏡頭黑畫面</strong>：相機一次只能給一個程式用，先關掉占用的瀏覽器分頁／Zoom；再到 Windows「隱私權與安全性 → 相機」確認「讓傳統型應用程式存取相機」已開、OBS 在允許清單。必要時以系統管理員身分開 OBS。</li>
@@ -75,6 +111,9 @@ netsh advfirewall firewall add rule name=&quot;Dev Backend 8080&quot; dir=in act
 <ol>
 <li>（是非題）PowerShell 一行內把兩條 <code>netsh</code> 指令直接接著寫即可一次執行。
    答案：<span class="spoiler">✗。中間沒有分隔符會被當成同一條指令的重複引數，要用分號 <code>;</code> 或換行分隔。</span></li>
+<li>（是非題）<code>Set-Content test-env.js 'hi' -Encoding utf8</code> 會出錯，因為 -Encoding 一定要寫在檔名前面。
+   答案：<span class="spoiler">✗。-Encoding 是具名參數，放在哪裡都可以。只有沒寫名字的值要照順序：第 1 個是檔名，第 2 個是內容。</span></li>
+<li>（填空）<code>cd backend Set-Content …</code> 報錯，是因為 cd（Set-Location）只有 <span class="spoiler">1</span> 個位置參數，修正方法是在 backend 後面加 <span class="spoiler">分號 ;</span>。</li>
 <li>（填空）要開放本機防火牆入站埠，<code>netsh advfirewall firewall add rule</code> 中設定埠號的參數是 <span class="spoiler">localport</span>，方向用 <span class="spoiler">dir=in</span>。</li>
 <li>（申論題）直播到 YouTube 為什麼不需要開 OBS 虛擬相機？
    答案：<span class="spoiler">虛擬相機是把 OBS 畫面模擬成一個鏡頭，給 Zoom/Meet 之類軟體抓取用。直播是透過「串流金鑰」直接把 OBS 畫面送到 YouTube，與虛擬相機無關；反而開了虛擬相機可能占用實體鏡頭造成黑屏。</span></li>

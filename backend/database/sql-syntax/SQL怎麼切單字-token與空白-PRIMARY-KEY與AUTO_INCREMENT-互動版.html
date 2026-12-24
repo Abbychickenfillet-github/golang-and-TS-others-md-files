@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>SQL 怎麼切單字：PRIMARY KEY 與 AUTO_INCREMENT 之間為什麼一個空格就夠</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../../assets/note-theme.css">
+<link rel="stylesheet" href="../../../assets/notes.css">
+<style>
+  body { padding: 40px 16px 80px; }
+  .tk-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+  .tk { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 8px 12px; text-align: center; animation: tk-in .35s both; }
+  .tk code { display: block; font-size: 15px; background: none; }
+  .tk small { color: var(--sub); letter-spacing: 0; }
+  .tk.bad { border: 2px solid var(--juice-coral); }
+  @keyframes tk-in { from { opacity: 0; transform: translateX(-10px); } }
+  @media (prefers-reduced-motion: reduce) { .tk { animation: none; } }
+  #sql { width: 100%; box-sizing: border-box; font: 15px/1.6 monospace; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .presets button { font: 13px/1.5 monospace; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .flow text { font-size: 15px; fill: var(--ink); text-anchor: middle; }
+  .flow .s { font-size: 12px; fill: var(--sub); }
+  .flow .b { fill: var(--card); stroke: var(--juice-coral); stroke-width: 2; }
+  .flow .a { stroke: var(--sub); stroke-width: 2; marker-end: url(#ah); }
+  td code, th code { white-space: nowrap; }
+  details { margin: 10px 0; } summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="container">
+<h1>SQL 怎麼切單字：一個空格就夠</h1>
+<div class="pills">
+  <span class="pill gl-term" tabindex="0" data-gl="lexer">lexer（詞法分析器）</span>
+  <span class="pill gl-term" tabindex="0" data-gl="SQL token">SQL token（語法的最小單位）</span>
+  <span class="pill">一個空格等於多個空格</span>
+  <span class="pill">底線不會切開單字</span>
+  <span class="pill">欄位屬性用空格並列</span>
+  <span class="pill">最後一欄後面不加逗號</span>
+</div>
+
+<section class="card">
+<h2>遇到的問題</h2>
+<p>建立 user 資料表時，寫了 <code>id INT PRIMARY KEY AUTO_INCREMENT</code>。PRIMARY KEY 和 AUTO_INCREMENT 是兩個不同的設定，中間卻只有一個空格。MySQL 怎麼知道它們要分開？</p>
+<p>建資料表是<a href="../../完整API怎麼建-從資料表到fetch-curl與Postman觀察-互動版.html">完整 API 的檔案順序</a>裡的第 1 步。那篇用 Prisma 的 <code>model</code> 描述資料表，這裡是自己寫 SQL。</p>
+<p><b>MySQL 先用空格切成三個單字，再用語法規則把 PRIMARY 和 KEY 合成一組。</b>空格只負責切開，不負責分組。</p>
+</section>
+
+<section class="card">
+<h2>主軸圖：兩道關卡</h2>
+<svg class="flow" viewBox="0 0 900 190" role="img" aria-label="SQL 文字經 lexer 切成 token，再由 parser 分組成兩個欄位屬性" style="width:100%;height:auto;display:block;max-width:100%">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+  <path class="b" d="M22 60H190L172 130H4z"/><text x="97" y="90">SQL 文字</text><text class="s" x="97" y="112">一長串字元</text>
+  <line class="a" x1="184" y1="95" x2="222" y2="95"/>
+  <rect class="b" x="226" y="60" width="140" height="70"/><text x="296" y="90" data-gl="lexer">lexer</text><text class="s" x="296" y="112">遇到空白就切開</text>
+  <line class="a" x1="368" y1="95" x2="404" y2="95"/>
+  <path class="b" d="M424 60H596L578 130H406z"/><text x="501" y="90">3 個 token</text><text class="s" x="501" y="112">PRIMARY、KEY、AUTO_INC…</text>
+  <line class="a" x1="590" y1="95" x2="626" y2="95"/>
+  <rect class="b" x="630" y="60" width="110" height="70"/><text x="685" y="90">parser</text><text class="s" x="685" y="112">照語法規則分組</text>
+  <line class="a" x1="742" y1="95" x2="776" y2="95"/>
+  <path class="b" d="M794 60H898L884 130H778z"/><text x="838" y="90">2 個屬性</text><text class="s" x="838" y="112">主鍵、自動遞增</text>
+</svg>
+</section>
+
+<section class="card">
+<h2>第一關：lexer 切單字</h2>
+<p class="bridge">圖的第一關要回答：從哪裡切？</p>
+<p>lexer 從左往右讀。只要字元屬於「可以組成名稱的字元」，它就繼續讀；讀到別的字元，單字就結束。接著它跳過所有連續的空白，再讀下一個單字。<span class="fine">（<a href="https://github.com/mysql/mysql-server/blob/8.4/sql/sql_lex.cc">sql_lex.cc</a> 的 MY_LEX_START 與 MY_LEX_IDENT）</span></p>
+<table>
+<thead><tr><th>字元</th><th>lexer 怎麼做</th><th>所以</th></tr></thead>
+<tbody>
+<tr><th scope="row">空格、換行、Tab</th><td>結束目前的單字，連續的空白全部跳過</td><td>1 個空格、10 個空格、換行，結果都一樣</td></tr>
+<tr><th scope="row">英文字母、數字、<code>_</code>、<code>$</code></th><td>視為同一個單字，繼續讀 <span class="fine">（<a href="https://dev.mysql.com/doc/refman/8.4/en/identifiers.html">MySQL 8.4 §11.2</a>）</span></td><td><code>AUTO_INCREMENT</code> 有底線，所以是 1 個單字</td></tr>
+<tr><th scope="row">逗號、括號</th><td>自己就是一個 token</td><td><code>user(</code> 沒有空格，也切得開</td></tr>
+</tbody>
+</table>
+<p>切完後，lexer 拿單字去查關鍵字表。<code>PRIMARY</code>、<code>KEY</code>、<code>AUTO_INCREMENT</code> 在表裡是三筆獨立的資料。<span class="fine">（<a href="https://github.com/mysql/mysql-server/blob/8.4/sql/lex.h">lex.h</a>）</span></p>
+</section>
+
+<section class="card">
+<h2>第二關：parser 分組</h2>
+<p class="bridge">第一關交出三個單字，但設定只有兩個，所以第二關要決定誰跟誰一組。</p>
+<p>parser 拿著 token，逐一比對「欄位屬性」的規則。一個欄位後面可以連續接好幾個屬性，屬性之間不用逗號。<span class="fine">（<a href="https://github.com/mysql/mysql-server/blob/8.4/sql/sql_yacc.yy">sql_yacc.yy</a> 的 column_attribute_list）</span></p>
+<table>
+<thead><tr><th>規則</th><th>意思</th><th>這一行怎麼對上</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>opt_primary KEY</code></th><td>KEY 前面可以有 PRIMARY，也可以省略</td><td>PRIMARY 加 KEY，湊成第 1 個屬性：主鍵</td></tr>
+<tr><th scope="row"><code>AUTO_INC</code></th><td>AUTO_INCREMENT 一個單字就是完整的屬性</td><td>自己成為第 2 個屬性：自動遞增</td></tr>
+</tbody>
+</table>
+<p>規則裡沒有「KEY 後面接 AUTO_INCREMENT」的組合，所以讀完 KEY，主鍵這個屬性就完整了。兩個屬性對調，寫成 <code>AUTO_INCREMENT PRIMARY KEY</code> 也符合規則。</p>
+</section>
+
+<section class="card juice-card">
+<h2>動手試：改空格，看單字怎麼變</h2>
+<p class="bridge">把兩道關卡接起來，親手改一次最快懂。</p>
+<label for="sql">欄位定義（可以直接改）</label>
+<input id="sql" spellcheck="false" value="id INT PRIMARY KEY AUTO_INCREMENT">
+<div class="presets" id="presets">
+  <button type="button">id INT PRIMARY KEY AUTO_INCREMENT</button>
+  <button type="button">id INT PRIMARY      KEY   AUTO_INCREMENT</button>
+  <button type="button">id INT AUTO_INCREMENT PRIMARY KEY</button>
+  <button type="button">id INT PRIMARY KEYAUTO_INCREMENT</button>
+  <button type="button">id INT PRIMARY KEY AUTO INCREMENT</button>
+</div>
+<div class="tk-row" id="tokens"></div>
+<div class="juice-out" id="result" aria-live="polite"></div>
+<p class="fine">這是教學用的簡化版，只認得 PRIMARY KEY、KEY、AUTO_INCREMENT 三種屬性寫法，不是真的 MySQL。</p>
+</section>
+
+<section class="card">
+<h2>同一段 SQL 的逗號問題</h2>
+<p class="bridge">屬性之間用空格，那逗號用在哪裡？逗號用來隔開「欄位」。欄位長度怎麼訂，見<a href="資料庫建立-面試回答-欄位型別與為何用SQL和ORM-互動版.html">資料庫建立面試回答</a>。</p>
+<pre><code>CREATE TABLE user(
+    id INT PRIMARY KEY AUTO_INCREMENT,   -- 逗號後面必須還有下一個欄位
+)</code></pre>
+<p>規則是「<code>欄位清單 ',' 欄位</code>」，逗號後面一定要再接一個欄位。這裡逗號後面直接是 <code>)</code>，不符合規則，會是語法錯誤。</p>
+<pre><code>CREATE TABLE user(
+    id INT PRIMARY KEY AUTO_INCREMENT    -- 最後一欄，不加逗號
+);</code></pre>
+</section>
+
+<section class="card">
+<h2>自我測驗</h2>
+<details><summary>1. 把 AUTO_INCREMENT 換到下一行寫，結果會變嗎？</summary><p>不會。換行也是空白，lexer 一樣跳過。</p></details>
+<details><summary>2. 為什麼 AUTO_INCREMENT 不會被切成 AUTO 和 INCREMENT？</summary><p>底線是可以組成名稱的字元，lexer 讀到底線不會停。</p></details>
+<details><summary>3. 誰決定 PRIMARY 和 KEY 是一組？</summary><p>parser。lexer 只切單字，parser 才照語法規則分組。</p></details>
+</section>
+
+<section class="card">
+<h2>資料來源（含查證時間）</h2>
+<table data-no-compare>
+<thead><tr><th>主題</th><th>連結</th><th>版本／時間</th></tr></thead>
+<tbody>
+<tr><td>切單字、跳過空白</td><td class="fine"><a href="https://github.com/mysql/mysql-server/blob/8.4/sql/sql_lex.cc">mysql-server：sql/sql_lex.cc</a></td><td class="fine">8.4 分支，2026-12-21 查證</td></tr>
+<tr><td>欄位屬性與逗號的語法規則</td><td class="fine"><a href="https://github.com/mysql/mysql-server/blob/8.4/sql/sql_yacc.yy">mysql-server：sql/sql_yacc.yy</a>（column_attribute、opt_primary、table_element_list）</td><td class="fine">8.4 分支，2026-12-21 查證</td></tr>
+<tr><td>關鍵字表</td><td class="fine"><a href="https://github.com/mysql/mysql-server/blob/8.4/sql/lex.h">mysql-server：sql/lex.h</a></td><td class="fine">8.4 分支，2026-12-21 查證</td></tr>
+<tr><td>名稱可用的字元</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/identifiers.html">MySQL Reference Manual §11.2</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+<tr><td>CREATE TABLE 語法</td><td class="fine"><a href="https://dev.mysql.com/doc/refman/8.4/en/create-table.html">MySQL Reference Manual §15.1.20</a></td><td class="fine">MySQL 8.4，2026-12-21 查證</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+<script>
+// 取得輸入框，使用者在這裡改 SQL
+const input = document.getElementById('sql');
+// 取得放 token 方塊的容器
+const box = document.getElementById('tokens');
+// 取得顯示分組結果的區塊
+const result = document.getElementById('result');
+
+/**
+ * 第一關：把 SQL 文字切成 token
+ * @param {string} text 使用者輸入的 SQL 文字
+ * @returns {string[]} 切好的單字陣列，不含空白
+ */
+function tokenize(text) {
+  // 連續的英數、底線、$ 是一個單字；其他非空白字元各自一個；空白不符合任何一種，所以被跳過
+  return text.match(/[A-Za-z0-9_$]+|[^\sA-Za-z0-9_$]/g) || [];
+}
+
+/**
+ * 第二關：從第 3 個 token 開始，照規則分組成屬性
+ * @param {string[]} tokens tokenize 切好的單字陣列
+ * @returns {{groups: string[], bad: number}} groups 是屬性清單，bad 是出錯的位置（-1 表示沒有錯）
+ */
+function parseAttributes(tokens) {
+  // 存放已經湊好的屬性
+  const groups = [];
+  // 前兩個 token 是欄位名稱與型別，所以從索引 2 開始
+  let i = 2;
+  // 還有 token 沒讀完就繼續
+  while (i < tokens.length) {
+    // 關鍵字不分大小寫，先轉成大寫再比對
+    const word = tokens[i].toUpperCase();
+    // 看下一個單字；沒有下一個就用空字串
+    const next = (tokens[i + 1] || '').toUpperCase();
+    // PRIMARY 後面接 KEY：兩個單字合成一組，所以往前走 2 格
+    if (word === 'PRIMARY' && next === 'KEY') { groups.push('PRIMARY KEY（主鍵）'); i += 2; }
+    // 只寫 KEY 也是主鍵，往前走 1 格
+    else if (word === 'KEY') { groups.push('KEY（主鍵）'); i += 1; }
+    // AUTO_INCREMENT 自己就是一組，往前走 1 格
+    else if (word === 'AUTO_INCREMENT') { groups.push('AUTO_INCREMENT（自動遞增）'); i += 1; }
+    // PRIMARY 後面不是 KEY：錯在下一個單字；其他情況錯在目前這個單字
+    else return { groups, bad: word === 'PRIMARY' ? i + 1 : i };
+  }
+  // 全部讀完都符合規則
+  return { groups, bad: -1 };
+}
+
+/** 重新切單字、分組，並更新畫面 @returns {void} */
+function render() {
+  // 第一關的產物：單字陣列
+  const tokens = tokenize(input.value);
+  // 第二關的產物：屬性清單與出錯位置
+  const { groups, bad } = parseAttributes(tokens);
+  // 清掉上一次的方塊
+  box.replaceChildren();
+  // 每個單字做一個方塊；word 是單字，n 是它的索引
+  tokens.forEach((word, n) => {
+    // 建立方塊外框
+    const el = document.createElement('div');
+    // 出錯的那一格加上 bad，邊框會變珊瑚色
+    el.className = n === bad ? 'tk bad' : 'tk';
+    // 每一格晚 60 毫秒出現，看得出從左到右
+    el.style.animationDelay = n * 60 + 'ms';
+    // 建立顯示單字的元素
+    const code = document.createElement('code');
+    // 用 textContent 放文字，輸入的內容不會被當成 HTML
+    code.textContent = word;
+    // 建立顯示編號的小字
+    const small = document.createElement('small');
+    // 編號從 1 開始
+    small.textContent = 'token ' + (n + 1);
+    // 把單字與編號放進方塊
+    el.append(code, small);
+    // 把方塊放進容器
+    box.append(el);
+  });
+  // 欄位名稱或型別還沒寫
+  if (tokens.length < 2) result.textContent = '請先寫欄位名稱與型別，例如 id INT。';
+  // 有錯：說出卡在哪個單字；超出陣列代表後面少了 KEY
+  else if (bad !== -1) result.textContent = '語法錯誤：' + (tokens[bad] ? '卡在「' + tokens[bad] + '」，沒有規則接得上它。' : 'PRIMARY 後面少了 KEY。');
+  // 沒錯：列出分好的屬性
+  else result.textContent = '切成 ' + tokens.length + ' 個 token，分成 ' + groups.length + ' 個屬性：' + (groups.join('、') || '沒有屬性');
+}
+
+// 使用者每打一個字就重新計算
+input.addEventListener('input', render);
+// 點範例按鈕時，把按鈕上的 SQL 填進輸入框
+document.getElementById('presets').addEventListener('click', (e) => {
+  // 找出被點的按鈕；點到空白處會是 null
+  const btn = e.target.closest('button');
+  // 不是按鈕就不處理
+  if (!btn) return;
+  // 填入範例文字，textContent 會保留多個空格
+  input.value = btn.textContent;
+  // 更新畫面
+  render();
+});
+// 頁面載入後先算一次
+render();
+</script>
+<script src="../../../assets/wikilink.js" data-root="../../../"></script>
+<script src="../../../assets/notes.js" defer></script>
+<script src="../../../assets/note-mask.js"></script>
+</body>
+</html>

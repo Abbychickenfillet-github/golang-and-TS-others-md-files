@@ -17,6 +17,16 @@ updated: 2026-08-15
 
 # Node.js 底層架構：V8 + libuv + C++ Bindings
 
+> [!important] 怎麼建立 Node.js 後端
+> **`npm init -y` 只會產生 `package.json`**，它不會安裝 Node.js，也不會安裝 Express。
+> 1. 電腦先裝好 Node.js，`npm` 會一起裝好。
+> 2. `npm init -y`：產生 `package.json`。
+> 3. `npm install express`：安裝 Express。
+> 4. 自己寫 `server.js`。
+> 5. `node server.js`：啟動後端。
+>
+> 完整說明見 [[Node-global與process物件屬性逐行解釋-互動版]]。
+
 > 本篇重點 (a)–(h)，共 8 個。起點：[[00-V8引擎完整管線-Parse到Deoptimization]] 裡「Node.js 把 V8 抽出來，外面包一層 libuv」這句話的延伸追問。
 
 ---

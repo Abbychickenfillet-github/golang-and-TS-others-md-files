@@ -79,6 +79,8 @@ const { data } = useQuery({
 
 ### CORS 如何運作？
 
+> ⚠️ 更正（2026-12-23）：不是每個跨來源請求都會預檢。方法是 GET、HEAD、POST，而且標頭都在 CORS 安全清單內（Content-Type 只能是 application/x-www-form-urlencoded、multipart/form-data、text/plain）時，瀏覽器直接送出，不預檢。送 application/json 或帶 Authorization 才會預檢。詳見 [[fetch-Response-ok與HTTP狀態碼-Request-url-互動版|fetch 筆記第 5 節]]（出處：[Fetch Standard CORS-safelisted request-header](https://fetch.spec.whatwg.org/#cors-safelisted-request-header)）。
+
 1. **瀏覽器**發送請求時，會先發送「預檢請求」(preflight) 詢問伺服器
 2. **伺服器**回傳 CORS headers，告訴瀏覽器「我允許這個來源存取」
 3. **瀏覽器**檢查 headers，如果允許就繼續，否則就擋掉
